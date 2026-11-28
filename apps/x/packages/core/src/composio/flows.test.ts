@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     getToolkit: vi.fn(), listAuthConfigs: vi.fn(), createAuthConfig: vi.fn(), linkConnectedAccount: vi.fn(), getConnectedAccount: vi.fn(),
-    isConnected: vi.fn(), saveAccount: vi.fn(), updateAccountStatus: vi.fn(), publish: vi.fn(), openExternalUrl: vi.fn(), close: vi.fn(), invalidate: vi.fn(),
+    isConnected: vi.fn(), saveAccount: vi.fn(), updateAccountStatus: vi.fn(), publish: vi.fn(), openInSystemBrowser: vi.fn(), close: vi.fn(), invalidate: vi.fn(),
     openLoopback: vi.fn(), triggerGmailSync: vi.fn(), triggerCalendarSync: vi.fn(),
 }));
 vi.mock("./client.js", () => ({ getToolkit: mocks.getToolkit, listAuthConfigs: mocks.listAuthConfigs, createAuthConfig: mocks.createAuthConfig, linkConnectedAccount: mocks.linkConnectedAccount, getConnectedAccount: mocks.getConnectedAccount }));
 vi.mock("./repo.js", () => ({ composioAccountsRepo: { isConnected: mocks.isConnected, saveAccount: mocks.saveAccount, updateAccountStatus: mocks.updateAccountStatus } }));
-vi.mock("../auth/url-opener.js", () => ({ openExternalUrl: mocks.openExternalUrl }));
+vi.mock("../auth/url-opener.js", () => ({ openInSystemBrowser: mocks.openInSystemBrowser }));
 vi.mock("../auth/connector-events.js", () => ({ composioConnectBus: { publish: mocks.publish } }));
 vi.mock("../auth/loopback-server.js", () => ({ openLoopback: mocks.openLoopback }));
 vi.mock("../runtime/assembly/copilot/instructions.js", () => ({ invalidateCopilotInstructionsCache: mocks.invalidate }));
@@ -35,7 +35,7 @@ describe("Composio OAuth flow", () => {
         const result = await initiateConnection("gmail");
         expect(mocks.linkConnectedAccount).toHaveBeenCalledWith({ auth_config_id: "ac_1", user_id: "rowboat-user", callback_url: "http://localhost:8081/oauth/callback" });
         expect(result).toEqual({ success: true, redirectUrl: "https://connect.composio.dev/link", connectedAccountId: "ca_1" });
-        expect(mocks.openExternalUrl).toHaveBeenCalledWith(result.redirectUrl);
+        expect(mocks.openInSystemBrowser).toHaveBeenCalledWith(result.redirectUrl);
         expect(mocks.saveAccount).toHaveBeenCalledWith(expect.objectContaining({ id: "ca_1", authConfigId: "ac_1", status: "INITIATED" }));
         await completeCallback();
         expect(mocks.getConnectedAccount).toHaveBeenCalledWith("ca_1");
@@ -60,7 +60,7 @@ describe("Composio OAuth flow", () => {
         mocks.linkConnectedAccount.mockRejectedValueOnce(new Error("Composio unavailable"));
         expect(await initiateConnection("gmail")).toEqual({ success: false, error: "Composio unavailable" });
         expect(mocks.saveAccount).not.toHaveBeenCalled();
-        expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+        expect(mocks.openInSystemBrowser).not.toHaveBeenCalled();
     });
     it("ends the flow by asking Composio when the browser never comes back to this machine (28/11/2026)", async () => {
         mocks.getConnectedAccount.mockResolvedValueOnce({ status: "INITIATED" }).mockResolvedValue({ status: "ACTIVE" });

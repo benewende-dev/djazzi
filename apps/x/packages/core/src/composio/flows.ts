@@ -1,4 +1,4 @@
-import { openExternalUrl } from '../auth/url-opener.js';
+import { openInSystemBrowser } from '../auth/url-opener.js';
 import { composioConnectBus } from '../auth/connector-events.js';
 import { openLoopback } from '../auth/loopback-server.js';
 import * as composioClient from '../composio/client.js';
@@ -211,8 +211,9 @@ export async function initiateConnection(toolkitSlug: string): Promise<{
             timeout: cleanupTimeout,
         });
 
-        // Open browser for OAuth
-        void openExternalUrl(redirectUrl);
+        // DJAZZI(28/11/2026): Safari or Edge, not the default browser: an ad
+        // blocker there cuts Composio's consent page (docs/djazzi/DIVERGENCES.md).
+        void openInSystemBrowser(redirectUrl);
 
         return {
             success: true,
