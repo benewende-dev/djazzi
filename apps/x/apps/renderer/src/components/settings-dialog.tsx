@@ -26,6 +26,7 @@ import * as analytics from "@/lib/analytics"
 import posthog from "posthog-js"
 import { useTheme } from "@/contexts/theme-context"
 import { toast } from "sonner"
+import { showConnectLinkHelp } from '@/lib/connect-link-help' // DJAZZI(28/11/2026)
 import { AnthropicIcon, DiscordIcon, GitHubIcon, OpenAIIcon } from "@/components/onboarding/provider-icons"
 import { AccountSettings } from "@/components/settings/account-settings"
 import { UsageSettings } from "@/components/settings/usage-settings"
@@ -674,6 +675,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
     setConnectingToolkit(toolkitSlug)
     try {
       const result = await window.ipc.invoke("composio:initiate-connection", { toolkitSlug })
+      showConnectLinkHelp(result.redirectUrl) // DJAZZI(28/11/2026): opens in Safari or Edge
       if (!result.success) {
         toast.error(result.error || "Failed to connect")
         setConnectingToolkit(null)

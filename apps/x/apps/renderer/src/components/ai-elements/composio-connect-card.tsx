@@ -8,6 +8,7 @@ import {
   XCircleIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { showConnectLinkHelp } from "@/lib/connect-link-help"; // DJAZZI(28/11/2026)
 
 interface ComposioConnectCardProps {
   toolkitSlug: string;
@@ -59,6 +60,7 @@ export function ComposioConnectCard({
       const result = await window.ipc.invoke("composio:initiate-connection", {
         toolkitSlug,
       });
+      showConnectLinkHelp(result.redirectUrl); // DJAZZI(28/11/2026): opens in Safari or Edge
       if (!result.success) {
         setConnectionState("error");
         setErrorMessage(result.error || "Failed to initiate connection");

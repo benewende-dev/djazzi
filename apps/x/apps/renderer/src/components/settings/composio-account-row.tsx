@@ -2,6 +2,7 @@ import * as React from "react"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { dismissConnectLinkHelp, showConnectLinkHelp } from "@/lib/connect-link-help"
 
 // DJAZZI(28/11/2026): one main account (Outlook) connected through Composio,
 // in the same row as the others, while Djazzi has no Microsoft app of its own.
@@ -34,6 +35,7 @@ export function ComposioAccountRow({ toolkitSlug, name, icon, description, conne
 
   React.useEffect(() => window.ipc.on('composio:didConnect', (event) => {
     if (event.toolkitSlug !== toolkitSlug) return
+    dismissConnectLinkHelp()
     setConnecting(false)
     setConnected(event.success)
     if (event.success) toast.success(`Connected to ${name}`, { description: connectedMessage, duration: 8000 })
@@ -44,6 +46,7 @@ export function ComposioAccountRow({ toolkitSlug, name, icon, description, conne
     setConnecting(true)
     try {
       const result = await window.ipc.invoke('composio:initiate-connection', { toolkitSlug })
+      showConnectLinkHelp(result.redirectUrl)
       if (!result.success) {
         toast.error(result.error || `Failed to connect to ${name}`)
         setConnecting(false)
