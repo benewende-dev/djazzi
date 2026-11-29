@@ -4,10 +4,11 @@ import { composioConnect } from '@x/shared';
 
 import type { useConnection } from '@/lib/connection';
 
-// DJAZZI(29/11/2026): an account (Gmail, Outlook, Google Calendar) connected
-// from the phone. Composio's consent page opens in the system's sheet over the
-// app (SFSafariViewController, Chrome Custom Tabs): no browser to choose, no
-// ad blocker in the way. The sheet closes by itself once the account is
+// DJAZZI(29/11/2026): an app (Gmail, Outlook, Google Calendar, Slack…)
+// connected from the phone, for « Connect apps » (connect.tsx). Composio's
+// consent page opens in the system's sheet over the app
+// (SFSafariViewController, Chrome Custom Tabs): no browser to choose, no ad
+// blocker in the way. The sheet closes by itself once the account is
 // connected (iOS); on Android one comes back to the app with « back ».
 
 type Rpc = NonNullable<ReturnType<typeof useConnection>['rpc']>;
@@ -47,8 +48,4 @@ export function connectAccount(rpc: Rpc, toolkitSlug: string): Promise<composioC
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => Date.now(),
   });
-}
-
-export async function disconnectAccount(rpc: Rpc, toolkitSlug: string): Promise<void> {
-  await rpc.call('composio:disconnect', { toolkitSlug });
 }

@@ -87,8 +87,6 @@ export default function RootLayout() {
             <Stack.Screen name="apps" options={{ title: 'Apps and prompts' }} />
             <Stack.Screen name="settings" options={{ title: 'Settings' }} />
             <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
-            {/* DJAZZI(29/11/2026): Gmail, Outlook, Google Calendar connected from the phone. */}
-            <Stack.Screen name="connections" options={{ title: 'Connections' }} />
             <Stack.Screen name="partner-code" options={{ title: 'Partner code' }} />
             {/* DJAZZI(07/10/2026): the admin console's messages, behind the home tab's bell. */}
             <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />

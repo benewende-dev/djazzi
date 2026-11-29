@@ -89,7 +89,6 @@ export default function SettingsScreen() {
         {partner?.partner ? <SRow label="Recommended by" value={partner.partner} /> : null}
         {partner?.canRedeem && !partner.partner ? <SRow label="Partner code" value="›" onPress={() => router.push('/partner-code')} /> : null}
         <SRow label="Default model" value={models.display?.name ?? 'Automatic'} />
-        <SRow label="Connections" value="›" onPress={() => router.push('/connections')} />
         <SRow label="Notifications" onPress={() => router.push('/notifications')} />
       </View>
 
@@ -101,7 +100,7 @@ export default function SettingsScreen() {
         {pairing ? <SRow label="Unpair" danger onPress={() => { analytics.mobileUnpaired('user'); void unpair().then(() => router.replace('/sign-in')); }} /> : null}
       </View>
       <Text style={{ marginHorizontal: 20, marginTop: 8, fontSize: 13, lineHeight: 18, color: colors.tertiaryLabel }}>
-        The language and the theme follow your phone.
+        The language and the theme follow your phone. Connections (Gmail, WhatsApp…) are set up in Djazzi on your computer.
       </Text>
     </ScrollView>
   );

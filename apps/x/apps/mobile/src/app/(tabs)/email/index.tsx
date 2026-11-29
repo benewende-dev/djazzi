@@ -47,7 +47,7 @@ export default function EmailScreen() {
     if (status === 'connected') void load();
   }, [load, status]);
 
-  // Back from Connections with a mailbox connected (29/11/2026).
+  // Back from Connect apps with a mailbox connected (29/11/2026).
   useFocusEffect(useCallback(() => {
     if (!connected && status === 'connected') void load();
   }, [connected, status, load]));
@@ -102,7 +102,7 @@ export default function EmailScreen() {
             <View>
               <Empty title="No mailbox connected" text="Connect Gmail or Outlook: your emails show up here." />
               {/* DJAZZI(29/11/2026): connected from the phone too (lib/composio-connect.ts). */}
-              <Pressable onPress={() => router.push('/connections')} accessibilityRole="button"
+              <Pressable onPress={() => router.push('/connect')} accessibilityRole="button"
                 style={({ pressed }) => ({ alignSelf: 'center', marginTop: 16, paddingHorizontal: 20, height: 44, borderRadius: 12, justifyContent: 'center', backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 })}>
                 <Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>Connect a mailbox</Text>
               </Pressable>
