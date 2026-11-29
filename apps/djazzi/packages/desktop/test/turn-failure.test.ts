@@ -5,9 +5,9 @@ vi.mock('@/djazzi-i18n/mobile/runtime', () => import('../src/i18n/mobile/runtime
 vi.mock('@/lib/usage-reset', () => import('../../../../x/apps/renderer/src/lib/usage-reset.js'));
 
 const { setLanguage } = await import('../src/i18n/mobile/runtime.js');
-const { frenchDates } = await import('../src/i18n/translate.js');
+const { frenchFormats } = await import('../src/i18n/translate.js');
 // What runtime.ts does on a French phone: the dates written in English come out in French.
-frenchDates();
+frenchFormats();
 const { quotaFailure, turnFailure } = await import('../assets/mobile/turn-failure.js');
 
 // What the phone receives when the control plane refuses (llm-proxy.ts, 429 quota_reached).

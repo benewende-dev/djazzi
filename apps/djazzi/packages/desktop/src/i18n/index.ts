@@ -1,7 +1,7 @@
 // Loaded first by the renderer's entry (one line added by scripts/brand.mjs):
 // the app in the person's language. French when the app or the system says so.
 import { FR } from './fr.js';
-import { frenchDates, pickLang, startTranslation, translate } from './translate.js';
+import { frenchFormats, pickLang, startTranslation, translate } from './translate.js';
 
 let saved: string | null = null;
 try {
@@ -16,7 +16,7 @@ if (lang === 'fr') {
   // the translation must never stop the interface (decided 02/10/2026).
   const start = () => {
     try {
-      frenchDates();
+      frenchFormats();
       // For text the page writes into a field (a field's value is not a text
       // node the layer sees): the renderer asks here, English when absent.
       (window as { __djazziText?: (text: string) => string }).__djazziText = (text) => translate(FR, text, 'attr') ?? text;

@@ -3,12 +3,12 @@
 // phone is in French. Whatever goes wrong, the English the upstream wrote is
 // shown, never nothing.
 import { FR } from '../fr.js';
-import { frenchDates, pickLang, translate } from '../translate.js';
+import { frenchFormats, pickLang, translate } from '../translate.js';
 
 let lang: 'fr' | 'en' = 'en';
 try {
   lang = pickLang(null, Intl.DateTimeFormat().resolvedOptions().locale);
-  if (lang === 'fr') frenchDates();
+  if (lang === 'fr') frenchFormats();
 } catch {
   // No Intl: English.
 }
