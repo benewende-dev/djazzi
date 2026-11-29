@@ -21,14 +21,14 @@ describe('quotaReached', () => {
 
   it('names the day when the session starts over after midnight', () => {
     const q = quotaReached(refusal('session', '2026-11-30T01:30:00.000Z'))!
-    expect(quotaReachedWhen(q, Date.parse('2026-11-29T22:00:00Z'))).toBe('It starts over lundi 30 nov. at 01:30 GMT.')
+    expect(quotaReachedWhen(q, Date.parse('2026-11-29T22:00:00Z'))).toBe('It starts over Monday, Nov 30 at 01:30 GMT.')
   })
 
   it('reads the week refusal and the day it renews', () => {
     const q = quotaReached(refusal('week', '2026-12-02T09:00:00.000Z'))!
     expect(q.window).toBe('week')
     expect(quotaReachedTitle(q.window)).toBe('Weekly limit reached')
-    expect(quotaReachedWhen(q, NOW)).toBe('It renews mercredi 2 déc. at 09:00 GMT.')
+    expect(quotaReachedWhen(q, NOW)).toBe('It renews Wednesday, Dec 2 at 09:00 GMT.')
   })
 
   it('says no time it was not given', () => {

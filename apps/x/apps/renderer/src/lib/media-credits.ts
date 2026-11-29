@@ -1,12 +1,12 @@
 import type { MediaCredits, MediaHistoryEntry } from '@x/shared/dist/billing.js'
 import { say } from '@/lib/say'
-import { USAGE_TIME_ZONE } from '@/lib/usage-reset'
+import { usageDate } from '@/lib/usage-reset'
 
 // The words of the media credits on the usage page (Djazzi, 03/10/2026).
 
 export const MEDIA: Record<string, string> = { image: 'Image', video: 'Video', speech: 'Voice', music: 'Music' }
 
-export const when = new Intl.DateTimeFormat('fr-FR', { timeZone: USAGE_TIME_ZONE, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+export const when = usageDate({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** "Top-up", "Video · Veo 3.1 Fast", "Refund · Veo 3.1 Fast". */
 export function entryLabel(e: MediaHistoryEntry): string {

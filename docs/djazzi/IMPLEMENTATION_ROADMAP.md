@@ -202,7 +202,7 @@ L'ordre de l'addendum (§90), appliqué à ce que les fournisseurs permettent vr
 | Étape | Contenu | Condition pour commencer |
 |---|---|---|
 | 9a | `@djazzi/payments` : intentions, mandats, moteur de politique, ledger, budgets, arrêt d'urgence, avec un **faux fournisseur** | Phase 3 finie |
-| 9b | Adaptateur LigdiCash (fournisseurs §4.4) ; **abonnement Djazzi** en premier | **Réponse écrite de LigdiCash sur son agrément et validation juridique** (fournisseurs §4.5) |
+| 9b | **Abonnement Djazzi** : en Côte d'Ivoire par Wave et Orange Money, leurs API directes ; ailleurs par l'adaptateur LigdiCash (fournisseurs §4.4 et §4.7, décidé 29/11/2026) ; la carte plus tard | Documentation de Wave et d'Orange lue et écrite (fournisseurs §4.7), un contrat marchand chez chacun ; **réponse écrite de LigdiCash sur son agrément et validation juridique** (fournisseurs §4.5) |
 | 9c | Dépenses d'agents par la page du marchand (chemin A, fournisseurs §4.6) | 9a + phase 4 |
 | 9d | Paiement pour compte de tiers (chemin D) | Réponse de LigdiCash à la question 2 (fournisseurs §8) |
 | Plus tard | Cartes virtuelles, achats autonomes, crypto, routage avancé | Fournisseurs aujourd'hui UNAVAILABLE |

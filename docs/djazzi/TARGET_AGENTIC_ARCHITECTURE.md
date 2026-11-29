@@ -244,7 +244,7 @@ Les vrais envois (agrégateur SMS, service d'email) et les applications OAuth ch
 | Pro | 100 € | 65 000 F | mois | 9,96 $ | 2,49 $ |
 | Pro | 200 € | 130 000 F | mois | 19,96 $ | 4,99 $ |
 
-- **Semaine** est l'Essentiel d'une seule semaine, payé d'avance : LigdiCash ne sait pas prélever de façon récurrente, et le marché connaît le prépayé (crédit téléphonique).
+- **Semaine** est l'Essentiel d'une seule semaine, payé d'avance : le mobile money ne se prélève pas de façon récurrente sans le code du client, et le marché connaît le prépayé (crédit téléphonique).
 - **Pro** existe en deux niveaux d'utilisation, environ 5 et 10 fois l'Essentiel.
 **Accès Chat et Work (13/10/2026, validé par le fondateur).** Découverte ouvre Chat, la recherche web avec sources, l’analyse de fichiers, la rédaction, la traduction, la dictée et la conversation vocale, dans ses quotas existants. Work regroupe les projets, agents personnalisés, tâches, routines, code et Studio et nécessite un forfait payant actif ou un essai payant valide. Les médias restent accessibles à tous les forfaits avec des crédits médias séparés : ce droit n’ouvre pas Work. Les prix et les fenêtres d’utilisation ne changent pas. `desktop/assets/mobile/work-policy.ts` et `assets/work-runtime.ts` appliquent le contrôle au build du serveur et du bureau : requêtes Work avant invocation, agents personnalisés, outils Work même depuis Chat, tâches autonomes et écritures dans les dossiers réservés. Une vérification échouée refuse l’action ; aucune autorisation ne survit à un changement de compte. Les arrêts restent disponibles. Le plan de contrôle refuse les nouveaux rendus, aperçus et revues Studio à Découverte, même avec des crédits médias ; les exports existants restent lisibles. Les textes communs aux offres du site, du bureau et du mobile sont dans `control/src/plan-access-copy.ts` ; les clients le copient au build et conservent les prix et les quotas servis par le compte.
 
@@ -253,7 +253,7 @@ Les vrais envois (agrégateur SMS, service d'email) et les applications OAuth ch
 Le budget d'une offre payante se déduit de son prix, dans cet ordre (`apps/djazzi/packages/control/src/pricing.ts`) :
 
 1. le prix converti en dollars, la monnaie des modèles, au taux de référence BCE du jour de la décision (parité fixe pour le franc CFA) ;
-2. moins une **réserve de change** de 5 % (si l'euro baisse face au dollar) et une **réserve de frais de paiement** de 5 % plus 0,35 $ par paiement, à vérifier contre la réponse écrite de LigdiCash (fournisseurs §8) : c'est le revenu net ;
+2. moins une **réserve de change** de 5 % (si l'euro baisse face au dollar) et une **réserve de frais de paiement** de 5 % plus 0,35 $ par paiement, à vérifier contre les frais de Wave et d'Orange Money en Côte d'Ivoire et ceux de LigdiCash ailleurs (fournisseurs §4.7, décidé 29/11/2026) : c'est le revenu net ;
 3. 45 % du revenu net au plus pour les modèles, **divisé par 1,055**, la commission d'OpenRouter sur l'achat de crédits ;
 4. on garde **la devise la moins favorable**, pour que toutes tiennent la marge ; un mois se répartit sur 52/12 semaines.
 

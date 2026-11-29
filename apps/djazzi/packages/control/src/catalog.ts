@@ -15,8 +15,9 @@ export const ASSUMPTIONS: PricingAssumptions = {
   usdPerUnit: { EUR: EUR_USD, XOF: EUR_USD * EUR_PER_CFA, XAF: EUR_USD * EUR_PER_CFA },
   fxBufferRate: 0.05,
   // Reserve for the worst rail (an international card: a share plus a fixed
-  // part). To check against LigdiCash's written answer on its fees
-  // (providers doc §8) before the first real payment.
+  // part). To check against Wave's and Orange Money's fees in Côte d'Ivoire
+  // and LigdiCash's elsewhere (providers doc §4.7, decided 29/11/2026)
+  // before the first real payment.
   paymentFeeRate: 0.05,
   paymentFixedUsd: 0.35,
   // OpenRouter charges 5.5 % on credit purchases.
@@ -58,7 +59,7 @@ export const OFFERS: Offer[] = [
   // The cheapest tool-capable models only: about 150 calls a week at 0.05
   // cent each.
   { id: 'decouverte', category: 'free', displayName: 'Découverte', billing: { kind: 'free', weekBudgetUsd: 0.08 }, models: DISCOVERY_MODELS },
-  // The prepaid week, for mobile money: LigdiCash has no recurring debit.
+  // The prepaid week, for mobile money: no recurring debit without the client's code.
   { id: 'semaine', category: 'starter', displayName: 'Semaine', billing: { kind: 'paid', period: 'week', prices: prices(5) } },
   { id: 'essentiel', category: 'starter', displayName: 'Essentiel', billing: { kind: 'paid', period: 'month', prices: prices(20) } },
   { id: 'pro-100', category: 'pro', displayName: 'Pro', billing: { kind: 'paid', period: 'month', prices: prices(100) } },
