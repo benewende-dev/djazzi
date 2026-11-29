@@ -23,6 +23,8 @@ import { ChatMessageAttachments } from '@/components/chat-message-attachments'
 import { BillingErrorNotice } from '@/components/billing-error-notice'
 import { TokenUsageMenu } from '@/components/token-usage-menu'
 import { BUSY_MODEL_TEXT, isBusyModelError, matchBillingError } from '@/lib/billing-error'
+import { QuotaReachedNotice } from '@/components/quota-reached-notice'
+import { quotaReached } from '@/lib/usage-reset'
 import { shownSteps } from '@/lib/chat-steps'
 import { segmentTurns } from '@/lib/work-steps'
 import { WorkBlock } from '@/components/work-steps'
@@ -401,6 +403,9 @@ export function TurnConversation({
     }
 
     if (isErrorMessage(item)) {
+      // DJAZZI(29/11/2026): the plan's limit, before the billing and busy cases (QuotaReachedNotice).
+      const quota = quotaReached(item.message)
+      if (quota) return <QuotaReachedNotice key={item.id} id={item.id} quota={quota} />
       const billingMatch = matchBillingError(item.message)
       if (billingMatch) {
         return <BillingErrorNotice key={item.id} id={item.id} match={billingMatch} />

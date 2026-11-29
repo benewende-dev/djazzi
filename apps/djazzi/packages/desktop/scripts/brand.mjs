@@ -973,8 +973,9 @@ export function mobilePlan() {
       edit(`${mobile}/src/app/chat.tsx`, "            boxShadow: '0 1px 6px rgba(0,0,0,0.06)',\n", "            boxShadow: '0 1px 6px rgba(0,0,0,0.06)',\n            ...(webWide ? { alignSelf: 'center', width: '100%', maxWidth: 760, marginBottom: 16, borderRadius: 18, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8 } : {}),\n"),
       edit(`${mobile}/src/app/chat.tsx`, "            contentContainerStyle={{ paddingTop: top, paddingHorizontal: 16, paddingBottom: 16, gap: 4 }}", "            contentContainerStyle={{ paddingTop: top, paddingHorizontal: 16, paddingBottom: 16, gap: 4, ...(webWide ? { width: '100%', maxWidth: 760, alignSelf: 'center' } : {}) }}"),
       // DJAZZI(09/11/2026): a failed turn in one plain line, never the provider's raw error and its links (djazzi-turn-failure.ts).
-      edit(`${mobile}/src/components/turn-view.tsx`, "<Text style={styles.error}>Turn failed: {String(state.terminal.error ?? 'unknown error')}</Text>", "<Text style={styles.error}>{turnFailure(state.terminal.error)}</Text>"),
-      edit(`${mobile}/src/components/turn-view.tsx`, "import { ReplyActions } from './reply-actions';\n", "import { ReplyActions } from './reply-actions';\nimport { turnFailure } from '@/lib/djazzi-turn-failure';\n"),
+      // 29/11/2026: the plan's limit with its window, when it comes back and the plans (djazzi-turn-failure-view.tsx).
+      edit(`${mobile}/src/components/turn-view.tsx`, "<Text style={styles.error}>Turn failed: {String(state.terminal.error ?? 'unknown error')}</Text>", "<TurnFailure error={state.terminal.error} style={styles.error} />"),
+      edit(`${mobile}/src/components/turn-view.tsx`, "import { ReplyActions } from './reply-actions';\n", "import { ReplyActions } from './reply-actions';\nimport { TurnFailure } from './djazzi-turn-failure-view';\n"),
       // DJAZZI(09/11/2026): in the browser the models open as the desktop's menu, by the pill, with a search (the founder found the phone's sheet across the whole screen).
       edit(`${mobile}/src/components/model-picker.tsx`, "import { useEffect, useState } from 'react';", "import { useEffect, useRef, useState } from 'react';"),
       edit(`${mobile}/src/components/model-picker.tsx`, "import { Modal, Pressable, ScrollView, Text, View } from 'react-native';", "import { Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';\nimport { useWebScreen } from '@/components/djazzi-web-pages';"),
@@ -1064,6 +1065,7 @@ export function mobilePlan() {
       ['assets/mobile/web/web-pages.tsx', `${mobile}/src/components/djazzi-web-pages.tsx`],
       ['assets/mobile/web/web-voice.ts', `${mobile}/src/lib/djazzi-web-voice.ts`],
       ['assets/mobile/turn-failure.ts', `${mobile}/src/lib/djazzi-turn-failure.ts`],
+      ['assets/mobile/turn-failure-view.tsx', `${mobile}/src/components/djazzi-turn-failure-view.tsx`],
       ['assets/mobile/djazzi-text.tsx', `${mobile}/src/components/djazzi-text.tsx`],
       ...MOBILE_FONTS.map(([file]) => [`assets/fonts/mobile/${file}`, `${mobile}/assets/fonts/${file}`]),
     ],
