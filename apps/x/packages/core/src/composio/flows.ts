@@ -1,4 +1,3 @@
-import { openInSystemBrowser } from '../auth/url-opener.js';
 import { composioConnectBus } from '../auth/connector-events.js';
 import { openLoopback } from '../auth/loopback-server.js';
 import * as composioClient from '../composio/client.js';
@@ -211,9 +210,10 @@ export async function initiateConnection(toolkitSlug: string): Promise<{
             timeout: cleanupTimeout,
         });
 
-        // DJAZZI(28/11/2026): Safari or Edge, not the default browser: an ad
-        // blocker there cuts Composio's consent page (docs/djazzi/DIVERGENCES.md).
-        void openInSystemBrowser(redirectUrl);
+        // DJAZZI(29/11/2026): no browser is opened from here. The app lists the
+        // browsers installed and the person picks one (renderer
+        // lib/connect-link-help.tsx): an ad blocker in the default one may cut
+        // Composio's consent page (docs/djazzi/DIVERGENCES.md).
 
         return {
             success: true,

@@ -1,0 +1,72 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// DJAZZI(29/11/2026): the person picks the browser a sign-in page opens in.
+
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn(), custom: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
+import { ConnectBrowserPicker, showConnectLinkHelp } from './connect-link-help'
+
+const link = 'https://connect.composio.dev/link/lk_1'
+const browsers = [{ id: 'safari', name: 'Safari' }, { id: 'comet', name: 'Comet' }]
+
+function stubIpc(handler: (channel: string, args: unknown) => unknown) {
+  const invoke = vi.fn(async (channel: string, args: unknown) => handler(channel, args))
+  vi.stubGlobal('ipc', { invoke })
+  ;(window as unknown as { ipc: unknown }).ipc = { invoke }
+  return invoke
+}
+
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('showConnectLinkHelp', () => {
+  it('asks which browser to use, with no browser opened on its own', async () => {
+    const invoke = stubIpc((channel) => (channel === 'shell:listBrowsers' ? { browsers } : { ok: true }))
+    showConnectLinkHelp(link)
+    await waitFor(() => expect(toast.custom).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ id: 'composio-connect-link', duration: Infinity })))
+    expect(invoke).toHaveBeenCalledTimes(1)
+    expect(invoke).toHaveBeenCalledWith('shell:listBrowsers', {})
+  })
+
+  it('says nothing without a link', () => {
+    showConnectLinkHelp(undefined)
+    expect(toast.custom).not.toHaveBeenCalled()
+  })
+})
+
+describe('ConnectBrowserPicker', () => {
+  it('opens the page in the browser picked', async () => {
+    const invoke = stubIpc(() => ({ ok: true }))
+    render(<ConnectBrowserPicker url={link} browsers={browsers} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Comet' }))
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('shell:openInBrowser', { id: 'comet', url: link }))
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('says when the browser could not be opened', async () => {
+    stubIpc(() => ({ ok: false, error: 'browser not found' }))
+    render(<ConnectBrowserPicker url={link} browsers={browsers} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Safari' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not open this browser'))
+  })
+
+  it('copies the link', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    render(<ConnectBrowserPicker url={link} browsers={browsers} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Link copied'))
+    expect(writeText).toHaveBeenCalledWith(link)
+  })
+
+  it('opens a new tab where no browser can be listed (web app)', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    render(<ConnectBrowserPicker url={link} browsers={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open sign-in page' }))
+    expect(open).toHaveBeenCalledWith(link, '_blank', 'noopener,noreferrer')
+  })
+})

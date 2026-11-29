@@ -44,10 +44,17 @@ function DialogOverlay({
   )
 }
 
+// DJAZZI(29/11/2026): a click on a toast (its « Copy link » action, say) is
+// not a click outside the dialog — the settings dialog closed under it.
+export function isToastInteraction(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("[data-sonner-toaster]") !== null
+}
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -61,6 +68,10 @@ function DialogContent({
           "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border-none p-6 shadow-[var(--rowboat-shadow)] duration-200 outline-none sm:max-w-lg",
           className
         )}
+        onInteractOutside={(event) => {
+          if (isToastInteraction(event.target)) event.preventDefault()
+          onInteractOutside?.(event)
+        }}
         {...props}
       >
         {children}

@@ -65,6 +65,7 @@ import { checkRecommendationUpdate, markRecommendationSeen, resolveRecommendatio
 import { captureProviderConnected, captureProviderDisconnected } from '@x/core/dist/analytics/model-providers.js';
 import { getDefaultModelAndProvider } from '@x/core/dist/models/defaults.js';
 import { isSignedIn } from '@x/core/dist/account/account.js';
+import { listBrowsers, openInBrowser } from '@x/core/dist/auth/browsers.js';
 import type { IModelConfigRepo } from '@x/core/dist/models/repo.js';
 import type { IOAuthRepo } from '@x/core/dist/auth/repo.js';
 import { getChatGPTStatus, signOutChatGPT } from '@x/core/dist/auth/chatgpt-auth.js';
@@ -2436,6 +2437,9 @@ export function setupIpcHandlers() {
       const error = await shell.openPath(filePath);
       return { error: error || undefined };
     },
+    // DJAZZI(29/11/2026): always this machine's browsers, even with a remote server.
+    'shell:listBrowsers': async () => ({ browsers: listBrowsers() }),
+    'shell:openInBrowser': async (_event, args) => openInBrowser(args.id, args.url),
     'shell:showItemInFolder': async (_event, args) => {
       const filePath = resolveShellPath(args.path);
       shell.showItemInFolder(filePath);

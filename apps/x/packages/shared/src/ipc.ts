@@ -2567,6 +2567,16 @@ export const ipcSchemas = {
     req: z.object({ path: z.string() }),
     res: z.object({ data: z.string(), mimeType: z.string(), size: z.number() }),
   },
+  // DJAZZI(29/11/2026): the browsers installed on this machine, to open a
+  // sign-in page in the one the person picks (core auth/browsers.ts).
+  'shell:listBrowsers': {
+    req: z.object({}),
+    res: z.object({ browsers: z.array(z.object({ id: z.string(), name: z.string() })) }),
+  },
+  'shell:openInBrowser': {
+    req: z.object({ id: z.string(), url: z.string() }),
+    res: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
   // Spreadsheet viewer: windowed read of a local .xlsx/.xls/.csv/.tsv file.
   // `path` is the local file; with `space` (a space file, by asset id) or
   // `attachment` (a message blob) it is only the display name.

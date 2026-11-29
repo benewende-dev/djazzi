@@ -9,12 +9,6 @@ export interface IUrlOpener {
   open(url: string): Promise<void> | void;
   /** Bring the client's window back to front after a browser round-trip. */
   focusClient?(): void;
-  /**
-   * DJAZZI(28/11/2026): open in the browser the system ships with (Safari,
-   * Edge), whatever the default one is. Composio's consent page calls its
-   * backend cross-site, which ad blockers (Comet, Brave…) cut.
-   */
-  openInSystemBrowser?(url: string): Promise<void> | void;
 }
 
 let opener: IUrlOpener | null = null;
@@ -30,15 +24,6 @@ export async function openExternalUrl(url: string): Promise<void> {
     );
   }
   await opener.open(url);
-}
-
-/** DJAZZI(28/11/2026): the system's own browser when the host has one, else the default. */
-export async function openInSystemBrowser(url: string): Promise<void> {
-  if (opener?.openInSystemBrowser) {
-    await opener.openInSystemBrowser(url);
-    return;
-  }
-  await openExternalUrl(url);
 }
 
 export function focusClient(): void {
