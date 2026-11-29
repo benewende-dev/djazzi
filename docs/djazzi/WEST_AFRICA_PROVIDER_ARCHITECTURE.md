@@ -154,7 +154,13 @@ Depuis l'instruction BCEAO n° 001-01-2024 sur les services de paiement dans l'U
 
 ### 4.7 L'abonnement Djazzi
 
-Le flux le plus simple, et le premier à construire : LigdiCash en **encaissement avec redirection** (ou sans, pour l'application mobile), Djazzi marchand, dans les sept pays. Faute de paiement récurrent, un abonnement est une **suite de paiements** : un rappel avant l'échéance, un paiement par période, une période de grâce en cas d'échec. Même logique que les forfaits prépayés que les utilisateurs connaissent déjà (crédit téléphonique).
+**Décidé (29/11/2026, choix du propriétaire) : en Côte d'Ivoire, l'abonnement se paie par Wave et par Orange Money, avec leurs propres API ; dans les six autres pays, par l'agrégateur (LigdiCash, §4.2 et §4.3).** Un contrat Wave ou Orange se signe pays par pays (marchand enregistré dans son pays, une API et des clés par pays, d'après des sources tierces lues le 29/11/2026, non confirmé par leurs documentations) : un contrat ivoirien ne ferait donc pas payer un client de Dakar. LigdiCash n'a pas Wave en Côte d'Ivoire (§4.3), d'où le direct là. La carte bancaire viendra plus tard. LigdiCash reste aussi ce qu'il était pour les dépenses des agents (§4.4 à §4.6).
+
+À demander à Wave et à Orange avant de signer : un contrat ivoirien peut-il encaisser des clients d'autres pays ? Si oui, l'agrégateur ne sert plus qu'aux pays et opérateurs qu'ils n'ont pas.
+
+Ce que chaque API directe permet (paiement avec ou sans redirection, notification du résultat, environnement de test, frais, contrat marchand) n'a pas encore été lu dans leur documentation : **RESEARCH_REQUIRED**, à écrire ici avant de construire, avec les mêmes règles que l'adaptateur LigdiCash (§4.4 : notre identifiant d'abord, jamais de nouvel envoi après une réponse perdue).
+
+Le flux le plus simple, et le premier à construire : Djazzi marchand, un paiement Wave ou Orange Money par période. Faute de paiement récurrent, un abonnement est une **suite de paiements** : un rappel avant l'échéance, un paiement par période, une période de grâce en cas d'échec. Même logique que les forfaits prépayés que les utilisateurs connaissent déjà (crédit téléphonique).
 
 ### 4.8 Crypto et stablecoins
 
@@ -234,8 +240,9 @@ C'est là que la mission demande le plus de prudence : les API ouvertes sont rar
 
 | Catégorie | CI | BF | BJ | SN | TG | ML | NE |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| Abonnement Djazzi : mobile money (LigdiCash) | D | D | D | D | D | D (Orange seul) | D |
-| Abonnement Djazzi : carte Visa (LigdiCash) | D | D | D | D | D | D | D |
+| Abonnement Djazzi : Wave et Orange Money, API directes (décidé 29/11/2026) | R | — | — | — | — | — | — |
+| Abonnement Djazzi : mobile money par LigdiCash (décidé 29/11/2026) | — | D | D | D | D | D (Orange seul) | D |
+| Abonnement Djazzi : carte bancaire | plus tard | plus tard | plus tard | plus tard | plus tard | plus tard | plus tard |
 | Dépense d'agent : page du marchand (chemin A) | N | N | N | N | N | N | N |
 | Dépense d'agent : pour compte de tiers LigdiCash (chemin D) | R | R | R | R | R | R | R |
 | Dépense d'agent : débit pré-autorisé | U | U | U | U | U | U | U |
