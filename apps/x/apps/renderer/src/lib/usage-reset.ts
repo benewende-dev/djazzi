@@ -7,7 +7,7 @@ export const USAGE_TIME_ZONE = 'Africa/Abidjan'
 
 // 29/11/2026: dates in the person's language, never French on an English
 // device. Written in English ('en-US'); in French the i18n layer
-// (translate.ts frenchDates) turns 'en-US' into French. Built at each call,
+// (translate.ts frenchFormats) turns 'en-US' into French. Built at each call,
 // because that layer may start after this module is loaded (the phone).
 export function usageDate(options: Intl.DateTimeFormatOptions): { format: (date: number | Date) => string } {
   return { format: (date) => new Intl.DateTimeFormat('en-US', { timeZone: USAGE_TIME_ZONE, hourCycle: 'h23', ...options }).format(date) }

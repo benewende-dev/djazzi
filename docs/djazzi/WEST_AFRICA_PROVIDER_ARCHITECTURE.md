@@ -162,6 +162,12 @@ Ce que chaque API directe permet (paiement avec ou sans redirection, notificatio
 
 Le flux le plus simple, et le premier à construire : Djazzi marchand, un paiement Wave ou Orange Money par période. Faute de paiement récurrent, un abonnement est une **suite de paiements** : un rappel avant l'échéance, un paiement par période, une période de grâce en cas d'échec. Même logique que les forfaits prépayés que les utilisateurs connaissent déjà (crédit téléphonique).
 
+**Décidé (29/11/2026, choix du propriétaire) : sur iPhone, les forfaits se vendent aussi par Apple, en achat intégré, à un prix qui ajoute la commission d'Apple au prix du site.** Comme Claude, dont l'achat intégré coûte plus cher que sur le web. Raison : la règle 3.1.3(b) de l'App Store veut qu'un service vendu sur plusieurs plateformes soit aussi achetable dans l'app iPhone, et, hors de la vitrine américaine, l'app ne peut ni montrer ni lier un paiement fait ailleurs. Le site (Wave, Orange Money, LigdiCash, puis la carte) garde son prix ; l'app Mac, distribuée hors du Mac App Store, n'a pas de commission.
+
+- **Le prix dans l'app** : le prix du site divisé par (1 − la commission), arrondi au palier de prix d'Apple le plus proche au-dessus. La commission publiée par Apple est de 30 %, ou de 15 % pour un abonnement après sa première année et pour les développeurs du *Small Business Program* (moins d'un million de dollars par an) : à relire chez Apple avant de fixer les prix. Les paliers et la monnaie de chaque vitrine (dont la Côte d'Ivoire et le Sénégal) : **RESEARCH_REQUIRED**.
+- **Un seul droit par compte** : un abonnement Apple ouvre le même forfait que le site, sur tous les appareils du compte. Le plan de contrôle l'apprend par les notifications serveur d'Apple (*App Store Server Notifications*) et vérifie chaque achat auprès d'Apple ; il ne croit jamais l'app sur parole.
+- **Pas deux abonnements en même temps** : un compte déjà abonné par le site ne voit pas l'achat Apple, et inversement ; le changer de l'un à l'autre attend la fin de la période payée.
+
 ### 4.8 Crypto et stablecoins
 
 **UNAVAILABLE en V1.** L'abstraction du modèle reste (modèle §7.1, `CRYPTO_WALLET`), mais aucun fournisseur n'est retenu. Le cadre réglementaire des actifs numériques dans l'UMOA est à étudier avec le juriste. RESEARCH_REQUIRED.

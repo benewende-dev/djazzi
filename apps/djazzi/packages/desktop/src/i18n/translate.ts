@@ -227,11 +227,13 @@ function translateNode(dict: Dictionary, node: Node): void {
 }
 
 /**
- * Dates and times in French. Some screens ask for 'en-US' outright
- * ("Oct 2, 3:45 PM"); in French every request for English, or for the
- * default, gets French instead ("2 oct., 15:45").
+ * Dates, times and numbers in French. Some screens ask for 'en-US' outright
+ * ("Oct 2, 3:45 PM", "€5", "3,280 F CFA"); in French every request for
+ * English, or for the default, gets French instead ("2 oct., 15:45", "5 €",
+ * "3 280 F CFA"). Numbers since 29/11/2026: amounts follow the device's
+ * language, like the dates.
  */
-export function frenchDates(locale = 'fr-FR'): void {
+export function frenchFormats(locale = 'fr-FR'): void {
   const swap = (l: unknown) => (l === undefined || l === 'en-US' || l === 'en' || (Array.isArray(l) && (l.length === 0 || l[0] === 'en-US')) ? locale : l);
   const date = Date.prototype;
   for (const name of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'] as const) {
@@ -247,6 +249,18 @@ export function frenchDates(locale = 'fr-FR'): void {
   Object.defineProperty(Patched, 'supportedLocalesOf', { value: Native.supportedLocalesOf.bind(Native) });
   Object.defineProperty(Patched, 'prototype', { value: Native.prototype });
   Intl.DateTimeFormat = Patched;
+  const number = Number.prototype;
+  const toLocale = number.toLocaleString;
+  number.toLocaleString = function (this: number, l?: unknown, options?: Intl.NumberFormatOptions) {
+    return toLocale.call(this, swap(l) as string, options);
+  } as typeof number.toLocaleString;
+  const NativeNumber = Intl.NumberFormat;
+  const PatchedNumber = function (this: unknown, l?: unknown, options?: Intl.NumberFormatOptions) {
+    return new NativeNumber(swap(l) as string, options);
+  } as unknown as typeof Intl.NumberFormat;
+  Object.defineProperty(PatchedNumber, 'supportedLocalesOf', { value: NativeNumber.supportedLocalesOf.bind(NativeNumber) });
+  Object.defineProperty(PatchedNumber, 'prototype', { value: NativeNumber.prototype });
+  Intl.NumberFormat = PatchedNumber;
 }
 
 /**

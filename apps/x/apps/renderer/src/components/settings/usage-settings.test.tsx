@@ -57,7 +57,7 @@ describe('UsageView', () => {
     expect(screen.getByText('120')).toBeTruthy()
     expect(screen.getByText('Image · Seedream')).toBeTruthy()
     expect(screen.getByText('-4')).toBeTruthy()
-    expect(screen.getByText('5 €')).toBeTruthy()
+    expect(screen.getByText('€5')).toBeTruthy()
     expect(screen.getByText('Coming soon')).toBeTruthy()
     expect(screen.getByText('4 credits')).toBeTruthy()
   })

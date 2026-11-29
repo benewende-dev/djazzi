@@ -5,10 +5,11 @@
         "allowJs": true,
         "checkJs": false,
         "types": ["node"],
-        // 29/11/2026: the phone's aliases, as brand.mjs places these copies (test/turn-failure.test.ts).
+        // 29/11/2026: the phone's aliases, as brand.mjs places these copies (test/turn-failure.test.ts, test/french-formats.test.ts).
         "paths": {
             "@/djazzi-i18n/mobile/runtime": ["./src/i18n/mobile/runtime.ts"],
-            "@/lib/usage-reset": ["../../../x/apps/renderer/src/lib/usage-reset.ts"]
+            "@/lib/usage-reset": ["../../../x/apps/renderer/src/lib/usage-reset.ts"],
+            "@/lib/say": ["../../../x/apps/renderer/src/lib/say.ts"]
         }
     },
     "include": [
