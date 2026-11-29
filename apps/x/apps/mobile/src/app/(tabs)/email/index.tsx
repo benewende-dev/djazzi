@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import type { blocks } from '@x/shared';
 
 import { Empty, Row, Segmented, Separator, senderName, when } from '@/components/djazzi-ui';
@@ -46,6 +46,11 @@ export default function EmailScreen() {
     setThreads(null);
     if (status === 'connected') void load();
   }, [load, status]);
+
+  // Back from Connections with a mailbox connected (29/11/2026).
+  useFocusEffect(useCallback(() => {
+    if (!connected && status === 'connected') void load();
+  }, [connected, status, load]));
 
   const refresh = async () => {
     setRefreshing(true);
@@ -93,7 +98,16 @@ export default function EmailScreen() {
         )}
         ListEmptyComponent={
           threads === null ? <ActivityIndicator style={{ marginTop: 32 }} />
-          : !connected ? <Empty title="No mailbox connected" text="Connect Gmail or Outlook in Djazzi on your computer: your emails show up here." />
+          : !connected ? (
+            <View>
+              <Empty title="No mailbox connected" text="Connect Gmail or Outlook: your emails show up here." />
+              {/* DJAZZI(29/11/2026): connected from the phone too (lib/composio-connect.ts). */}
+              <Pressable onPress={() => router.push('/connections')} accessibilityRole="button"
+                style={({ pressed }) => ({ alignSelf: 'center', marginTop: 16, paddingHorizontal: 20, height: 44, borderRadius: 12, justifyContent: 'center', backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 })}>
+                <Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>Connect a mailbox</Text>
+              </Pressable>
+            </View>
+          )
           : <Empty title="Nothing here" />
         }
       />
