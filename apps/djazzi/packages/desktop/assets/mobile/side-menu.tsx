@@ -11,7 +11,6 @@ import { useConnection } from '@/lib/connection';
 import { searchKey } from '@/lib/team-directory';
 import { useWebWide } from '@/components/djazzi-web-frame';
 import { useColors } from '@/theme/colors';
-import { DjazziBotsGlyph } from '@/components/djazzi-bots-glyph';
 import { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';
 
 // DJAZZI(23/11/2026): the menu on the left (the founder's call, after the new
@@ -20,6 +19,9 @@ import { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';
 // agents, the routines, the library, email and meetings, the recent chats and
 // the account. Paid places lead to Work's gate on the free plan, as the
 // settings do (settings.tsx).
+// DJAZZI(30/11/2026): Email and Djazzi Bots moved to the bar at the foot with
+// Code (soft-style mockup, claude.ai/artifact/2xeKbLgiwoHEKwbsLMRHUK); Groups,
+// Tasks and Studio, which left it, come here, beside Meetings.
 
 type Entry = sessionsShared.SessionIndexEntry;
 type Path = Parameters<typeof router.push>[0];
@@ -106,11 +108,12 @@ function SideMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
 
   const places: Array<{ label: string; icon: string; onPress: () => void }> = [
     { label: 'New chat', icon: 'sf:square.and.pencil', onPress: () => go({ pathname: '/chat', params: { id: '' } }) },
-    { label: 'Djazzi Bots', icon: 'djazzi-d', onPress: () => work('/baarasseurs') },
+    { label: 'Groups', icon: 'sf:person.2', onPress: () => work('/(tabs)/spaces') },
+    { label: 'Meetings', icon: 'sf:calendar', onPress: () => work('/(tabs)/meetings') },
+    { label: 'Tasks', icon: 'sf:checkmark.square', onPress: () => go('/(tabs)/todo') },
+    { label: 'Studio', icon: 'sf:play.rectangle', onPress: () => work('/studio') },
     { label: 'Routines', icon: 'sf:clock', onPress: () => work('/routines') },
     { label: 'Library', icon: 'sf:books.vertical', onPress: () => go('/notes') },
-    { label: 'Email', icon: 'sf:envelope', onPress: () => work('/(tabs)/email') },
-    { label: 'Meetings', icon: 'sf:calendar', onPress: () => work('/(tabs)/meetings') },
     { label: 'Connect apps', icon: 'sf:square.grid.2x2', onPress: () => go('/connect') },
   ];
 
@@ -142,7 +145,7 @@ function SideMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
         ListHeaderComponent={<>
           {!needle && places.map(place => <Pressable key={place.label} accessibilityRole="button" onPress={place.onPress}
             style={({ pressed }) => ({ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, borderRadius: 12, backgroundColor: pressed ? colors.background : 'transparent' })}>
-            {place.icon === 'djazzi-d' ? <DjazziBotsGlyph size={20} color={colors.label} /> : <Image source={place.icon} style={{ width: 20, height: 20 }} tintColor={colors.label} />}
+            <Image source={place.icon} style={{ width: 20, height: 20 }} tintColor={colors.label} />
             <Text style={{ flex: 1, fontSize: 16, color: colors.label }}>{translate(place.label)}</Text>
           </Pressable>)}
           {found.length > 0 && <Text style={{ paddingHorizontal: 10, paddingTop: needle ? 4 : 18, paddingBottom: 6, fontSize: 13, fontWeight: '600', color: colors.secondaryLabel }}>{needle ? translate('Conversations found') : translate('Recent chats')}</Text>}

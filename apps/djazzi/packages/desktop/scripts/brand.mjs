@@ -449,11 +449,8 @@ export function corePlan() {
 }
 
 
-/** The thinking orbs (24/11/2026): thinking-orbs' engine, unchanged (assets/orbs/README.md), and Djazzi's drawing of it. */
-const ORB_FILES = [
-  ...['braid', 'core', 'index', 'lattice', 'morph', 'orbits', 'profiles', 'registry', 'ribbon', 'types', 'web'].map((f) => `engine/${f}.ts`),
-  'presets.ts', 'theme.ts', 'types.ts', 'orb-for.ts', 'thinking-orb.tsx',
-];
+/** The thinking orbs (24/11/2026); since 30/11/2026 Djazzi's own drawings (assets/orbs/README.md), not thinking-orbs' engine. */
+const ORB_FILES = ['drawings.ts', 'theme.ts', 'types.ts', 'orb-for.ts', 'thinking-orb.tsx'];
 
 export function desktopPlan() {
   const main = 'apps/x/apps/main';
