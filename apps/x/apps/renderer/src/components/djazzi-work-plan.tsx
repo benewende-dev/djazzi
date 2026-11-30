@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Check, ChevronRight } from 'lucide-react'
 import { ThinkingOrb } from '@/components/djazzi-orbs/thinking-orb'
 import { cn } from '@/lib/utils'

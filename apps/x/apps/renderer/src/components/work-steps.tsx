@@ -56,10 +56,15 @@ export function workEntries(steps: WorkStep[]): WorkEntry[] {
   const out: WorkEntry[] = []
   for (const step of steps) {
     // A step opened by words has its own id; one without (« Getting ready ») takes its first item's.
+    // DJAZZI(30/11/2026): the words that open a section come with the call
+    // that opens it, so the section heads them rather than following them.
+    const opening = step.items.find((item) => sectionOf(item))
+    const section = (item: ConversationItem): WorkEntry => ({ kind: 'section', id: item.id, title: sectionOf(item)!, at: isToolCall(item) ? item.timestamp : 0 })
+    if (opening) out.push(section(opening))
     if (step.id !== step.items[0]?.id) out.push({ kind: 'said', id: step.id, text: (step.said ?? step.title).trim() })
     for (const item of step.items) {
-      const title = sectionOf(item)
-      if (title) out.push({ kind: 'section', id: item.id, title, at: isToolCall(item) ? item.timestamp : 0 })
+      if (item === opening) continue
+      if (sectionOf(item)) out.push(section(item))
       else if (!isPlanItem(item)) out.push({ kind: 'item', id: item.id, item })
     }
   }

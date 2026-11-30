@@ -51,7 +51,12 @@ export function phoneSteps(state: turns.TurnState, textOf: (call: turns.ModelCal
   // DJAZZI(30/11/2026): a section opened by a call that shows no step heads the next one.
   const sectionsOf = (index: number) => state.toolCalls.filter((tc) => tc.modelCallIndex === index).map(sectionOf).filter((t): t is string => !!t);
   let section: string | null = null;
-  const last = calls[calls.length - 1];
+  // DJAZZI(30/11/2026): a finished turn may tick its plan after its answer;
+  // a call that only does that is not the end of the work.
+  const allTools = (index: number) => state.toolCalls.filter((tc) => tc.modelCallIndex === index && tc.toolName !== 'ask-human');
+  let end = calls.length - 1;
+  while (state.terminal && end > 0 && !textOf(calls[end]).trim() && allTools(calls[end].index).length > 0 && allTools(calls[end].index).every((tc) => isPlanTool(tc.toolName))) end--;
+  const last = calls[end];
   const answer = last && last.response && toolsOf(last.index).length === 0 && textOf(last).trim() ? last.index : -1;
   const steps: PhoneStep[] = [];
   for (const call of calls) {

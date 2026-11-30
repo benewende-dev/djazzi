@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationItem, ToolCall } from './chat-conversation'
 import { isPlanItem, latestPlan, planOf, sectionOf } from './work-plan'
+import { segmentTurns } from './work-steps'
+import { sectionsOf, workEntries } from '@/components/work-steps'
 
 // DJAZZI(30/11/2026): Djazzi works by steps (mockup « Djazzi par étapes »).
 const tool = (id: string, name: string, input: unknown): ToolCall =>
@@ -40,5 +42,27 @@ describe('the plan Djazzi shows', () => {
     expect(sectionOf(tool('s', 'work-section', {}))).toBeNull()
     expect(isPlanItem(tool('s', 'work-section', { title: 'Lecture' }))).toBe(true)
     expect(isPlanItem(tool('t', 'workspace-readFile', {}))).toBe(false)
+  })
+})
+
+describe('the work cut into sections', () => {
+  it('heads a section with the words that open it, and keeps the plan out', () => {
+    const items: ConversationItem[] = [
+      { id: 'u', role: 'user', content: 'Fais le devis', timestamp: 0 },
+      plan('p', ['in_progress', 'pending']),
+      { id: 'a1', role: 'assistant', content: 'Je lis le modèle.', timestamp: 1 },
+      tool('s1', 'work-section', { title: 'Lecture' }),
+      tool('t1', 'workspace-readFile', { path: 'devis.md' }),
+      { id: 'a2', role: 'assistant', content: 'J’écris le devis.', timestamp: 2 },
+      tool('s2', 'work-section', { title: 'Rédaction' }),
+      tool('t2', 'workspace-writeFile', { path: 'devis-2.md' }),
+      { id: 'a3', role: 'assistant', content: 'Voici.', timestamp: 3 },
+    ]
+    const work = segmentTurns(items, false).find((s) => s.kind === 'work')
+    if (!work || work.kind !== 'work') throw new Error('no work')
+    const sections = sectionsOf(workEntries(work.steps))
+    expect(sections.map((s) => s.title)).toEqual(['Lecture', 'Rédaction'])
+    expect(sections[0].entries.map((e) => e.id)).toEqual(['a1', 't1'])
+    expect(sections[1].entries.map((e) => e.id)).toEqual(['a2', 't2'])
   })
 })
