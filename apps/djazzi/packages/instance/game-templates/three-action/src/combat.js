@@ -11,7 +11,7 @@ export const WEAPON = { mag: 30, reserve: 90, rpm: 620, damage: 26, headshot: 2.
 // Réglé à l'essai (30/11/2026) : avec 260 coups/min et 0,55 s de réaction, un joueur immobile tombait en 5 s.
 export const ENEMY = { health: 100, speed: 3.1, sight: 45, fov: Math.cos(THREE.MathUtils.degToRad(65)), rpm: 150, damage: 6, reaction: 0.9, keepDistance: 14, grace: 4, miss: 0.045 };
 
-export function createCombat({ scene, camera, RAPIER, physics, player, world, fx, audio, hud, settings }) {
+export function createCombat({ scene, camera, RAPIER, physics, player, world, fx, audio, hud, settings, kit = null }) {
   const pw = physics.world;
   const weapon = { ammo: WEAPON.mag, reserve: WEAPON.reserve, cooldown: 0, reloading: 0, kick: 0 };
   const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
@@ -31,7 +31,7 @@ export function createCombat({ scene, camera, RAPIER, physics, player, world, fx
     const body = pw.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(at.x, at.y + 0.95, at.z));
     const collider = pw.createCollider(RAPIER.ColliderDesc.capsule(0.55, 0.35), body);
     const ctl = pw.createCharacterController(0.02); ctl.enableAutostep(0.4, 0.25, false); ctl.enableSnapToGround(0.5);
-    const model = makeSoldier({ uniform: '#6b5a48', gear: '#3a2f27', helmet: '#5b4e3f' }); scene.add(model.root);
+    const model = makeSoldier({ uniform: '#6b5a48', gear: '#3a2f27', helmet: '#5b4e3f' }, kit); scene.add(model.root);
     const e = { body, collider, ctl, model, health: ENEMY.health, state: 'patrol', alive: true, home: at.clone(), target: at.clone(), yaw: Math.random() * 6, cooldown: 0, seen: 0, lostT: 0, lastKnown: new THREE.Vector3(), vy: 0, deadT: 0, strafe: Math.random() > 0.5 ? 1 : -1, id: i };
     newPatrolPoint(e); enemies.push(e); byCollider.set(collider.handle, e); return e;
   }
@@ -75,7 +75,7 @@ export function createCombat({ scene, camera, RAPIER, physics, player, world, fx
     e.ctl.computeColliderMovement(e.collider, move); const mv = e.ctl.computedMovement();
     e.body.setNextKinematicTranslation({ x: p.x + mv.x, y: p.y + mv.y, z: p.z + mv.z });
     e.model.root.position.set(p.x + mv.x, p.y + mv.y - 0.95, p.z + mv.z); e.model.root.rotation.y = e.yaw;
-    e.model.animate(dt, { speed: Math.hypot(mv.x, mv.z) / Math.max(dt, 1e-4), aimPitch: e.state === 'attack' ? -Math.asin(THREE.MathUtils.clamp(toP.y / Math.max(dist, 0.01), -1, 1)) * 0.5 : 0 });
+    e.model.animate(dt, { speed: Math.hypot(mv.x, mv.z) / Math.max(dt, 1e-4), aimPitch: e.state === 'attack' ? Math.asin(THREE.MathUtils.clamp(toP.y / Math.max(dist, 0.01), -1, 1)) : 0, aiming: e.state !== 'patrol' });
   }
 
   function enemyShoot(e, dist, time) {
@@ -97,9 +97,9 @@ export function createCombat({ scene, camera, RAPIER, physics, player, world, fx
     weapon.cooldown -= dt; weapon.kick = Math.max(0, weapon.kick - dt * 6);
     if (weapon.reloading > 0) { weapon.reloading -= dt; if (weapon.reloading <= 0) { const n = Math.min(WEAPON.mag - weapon.ammo, weapon.reserve); weapon.ammo += n; weapon.reserve -= n; } }
     if (player.state.alive) {
-      if (input.reload && weapon.reloading <= 0 && weapon.ammo < WEAPON.mag && weapon.reserve > 0) { weapon.reloading = WEAPON.reload; audio.play('reload'); }
+      if (input.reload && weapon.reloading <= 0 && weapon.ammo < WEAPON.mag && weapon.reserve > 0) { weapon.reloading = WEAPON.reload; audio.play('reload'); player.model.reload(); }
       if (input.fire && weapon.cooldown <= 0 && weapon.reloading <= 0) {
-        if (weapon.ammo > 0) shoot(time); else { weapon.cooldown = 0.25; audio.play('empty'); if (weapon.reserve > 0) { weapon.reloading = WEAPON.reload; audio.play('reload'); } }
+        if (weapon.ammo > 0) shoot(time); else { weapon.cooldown = 0.25; audio.play('empty'); if (weapon.reserve > 0) { weapon.reloading = WEAPON.reload; audio.play('reload'); player.model.reload(); } }
       }
     }
     for (const e of enemies) updateEnemy(e, dt, time);
@@ -124,7 +124,7 @@ export function createCombat({ scene, camera, RAPIER, physics, player, world, fx
     const e = byCollider.get(hit.collider.handle);
     if (e && e.alive) {
       const head = hit.point.y > e.body.translation().y + 0.55;
-      e.health -= WEAPON.damage * (head ? WEAPON.headshot : 1);
+      e.health -= WEAPON.damage * (head ? WEAPON.headshot : 1); e.model.hit();
       fx.blood(hit.point, dir.clone().negate());
       if (e.state !== 'attack') { e.state = 'attack'; e.seen = 1; e.lastKnown.copy(player.chest()); }
       if (e.health <= 0) { e.alive = false; pw.removeCollider(e.collider, false); byCollider.delete(e.collider.handle); hud.hit(true, head); audio.play('kill'); hud.kills(enemies.filter((x) => !x.alive).length, enemies.length); }

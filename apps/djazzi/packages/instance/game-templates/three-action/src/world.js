@@ -26,7 +26,34 @@ function grainTexture(r, size = 256, base = 200, spread = 50, repeat = 8) {
   return t;
 }
 
-export function buildWorld({ scene, RAPIER, physics, seed = 7, palette = {} }) {
+// Surfaces photographiées (Poly Haven, CC0), déclarées dans game.json :
+// « surfaces » donne pour chaque rôle (wall, ground) un dossier qui contient
+// diffuse.jpg et normal.jpg, celui d'une texture de l'image (vendor/textures/…)
+// ou d'une texture téléchargée par game_assets (assets/textures/…). Depuis le
+// 30/11/2026 (étape 1 « jeux haut de gamme ») les murs et le sol en ont par
+// défaut ; une surface absente garde la matière dessinée par code.
+export async function loadSurfaces(cfg = {}) {
+  const loader = new THREE.TextureLoader(), out = {};
+  await Promise.all(Object.entries(cfg).map(async ([role, dir]) => {
+    if (!/^(vendor|assets)\/textures\/[A-Za-z0-9_-]{1,80}$/.test(dir)) return;
+    try {
+      const [map, normal] = await Promise.all([loader.loadAsync(`./${dir}/diffuse.jpg`), loader.loadAsync(`./${dir}/normal.jpg`)]);
+      map.colorSpace = THREE.SRGBColorSpace;
+      for (const t of [map, normal]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+      out[role] = { map, normal };
+    } catch { /* la matière dessinée reste */ }
+  }));
+  return out;
+}
+
+// Une boîte texturée à l'échelle du monde : une tuile par `tile` mètres sur chaque face.
+function boxUV(geo, w, h, d, tile) {
+  const uv = geo.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / tile, uv.getY(i) * dims[f][1] / tile); }
+  return geo;
+}
+
+export function buildWorld({ scene, RAPIER, physics, seed = 7, palette = {}, surfaces = {} }) {
   const r = rand(seed);
   const col = (k, d) => new THREE.Color(palette[k] ?? d);
   const grain = grainTexture(r);
@@ -40,6 +67,12 @@ export function buildWorld({ scene, RAPIER, physics, seed = 7, palette = {} }) {
     leaf: new THREE.MeshStandardMaterial({ color: col('leaf', '#5c6b3a'), roughness: 0.9, flatShading: true }),
     bark: new THREE.MeshStandardMaterial({ color: col('bark', '#4a3a2c'), roughness: 1 }),
   };
+  if (surfaces.wall) Object.assign(mats.concrete, { map: surfaces.wall.map, normalMap: surfaces.wall.normal, bumpMap: null, roughnessMap: null, roughness: 0.92 }).color.set(palette.concrete ?? '#ffffff');
+  if (surfaces.ground) {
+    for (const t of Object.values(surfaces.ground)) t.repeat.set(55, 55);
+    Object.assign(mats.ground, { map: surfaces.ground.map, normalMap: surfaces.ground.normal, roughnessMap: null, roughness: 1 });
+    mats.ground.normalScale.set(0.6, 0.6);
+  }
   const solids = [];
   const addStatic = (mesh, desc) => { mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); const c = physics.world.createCollider(desc); solids.push(c); return mesh; };
 
@@ -49,13 +82,16 @@ export function buildWorld({ scene, RAPIER, physics, seed = 7, palette = {} }) {
   const sandC = col('sand', '#c8a47a'), grassC = col('grass', '#7d7a46'), dirtC = col('dirt', '#8c6446'), tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), y = groundHeight(x, z); pos.setY(i, y);
     const slope = Math.abs(groundHeight(x + 1, z) - y) + Math.abs(groundHeight(x, z + 1) - y), n = r() * 0.08;
-    tmp.copy(sandC).lerp(grassC, THREE.MathUtils.clamp(y / 6 + n, 0, 0.7)).lerp(dirtC, THREE.MathUtils.clamp(slope * 0.9, 0, 0.8)); colors.set([tmp.r, tmp.g, tmp.b], i * 3); }
+    tmp.copy(sandC).lerp(grassC, THREE.MathUtils.clamp(y / 6 + n, 0, 0.7)).lerp(dirtC, THREE.MathUtils.clamp(slope * 0.9, 0, 0.8));
+    // Avec la photo de sable, la couleur ne fait plus que teinter : le sable reste tel quel, l'herbe et la terre le colorent.
+    if (surfaces.ground) tmp.setRGB(Math.min(1.2, tmp.r / sandC.r), Math.min(1.2, tmp.g / sandC.g), Math.min(1.2, tmp.b / sandC.b));
+    colors.set([tmp.r, tmp.g, tmp.b], i * 3); }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3)); geo.computeVertexNormals();
   const ground = new THREE.Mesh(geo, mats.ground); ground.receiveShadow = true; scene.add(ground);
   physics.world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(pos.array), new Uint32Array(geo.index.array)));
 
   const box = (w, h, d, x, z, mat, rotY = 0, lift = 0) => {
-    const y = groundHeight(x, z) + h / 2 + lift, m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.y = rotY;
+    const y = groundHeight(x, z) + h / 2 + lift, m = new THREE.Mesh(mat.map ? boxUV(new THREE.BoxGeometry(w, h, d), w, h, d, 2.5) : new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.y = rotY;
     const q = new THREE.Quaternion().setFromEuler(m.rotation);
     return addStatic(m, RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(q));
   };

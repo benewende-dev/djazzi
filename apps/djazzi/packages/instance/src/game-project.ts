@@ -14,10 +14,24 @@ export interface Template {
   label: string;
   /** Vendor folders copied from the image into dist/vendor/ (web only). */
   vendor: string[];
+  /** CREDITS.md of a new game, for the CC0 assets its vendor brings. */
+  credits?: string;
 }
 
+// 30/11/2026, step 1 of « jeux haut de gamme »: the 3D action template ships
+// with animated soldiers (Quaternius' Universal Animation Library) and two
+// photographed surfaces (Poly Haven). Both are CC0; we credit them anyway.
+const ACTION_CREDITS = `# Crédits
+
+Ressources CC0 (domaine public), citées par courtoisie.
+
+- Soldats : mannequin et animations de la Universal Animation Library, par Quaternius — https://quaternius.com/packs/universalanimationlibrary.html
+- Béton des murs : Concrete Wall 008, Poly Haven — https://polyhaven.com/a/concrete_wall_008
+- Sable du sol : Sand 01, Poly Haven — https://polyhaven.com/a/sand_01
+`;
+
 export const TEMPLATES: Record<string, Template> = {
-  'three-action': { kind: 'web', label: '3D action (three.js, Rapier physics, post-processing)', vendor: ['three', 'postprocessing', 'rapier'] },
+  'three-action': { kind: 'web', label: '3D action (three.js, Rapier physics, post-processing)', vendor: ['three', 'postprocessing', 'rapier', 'characters', 'textures'], credits: ACTION_CREDITS },
   'phaser-adventure': { kind: 'web', label: '2D adventure / platformer (Phaser)', vendor: ['phaser'] },
   'godot-adventure': { kind: 'godot', label: '3D adventure (Godot 4, exports to web, Windows, Linux, macOS)', vendor: [] },
 };
@@ -86,6 +100,7 @@ export async function createGame(opts: {
   }
   const title = plain(opts.title, 60), tagline = plain(opts.tagline, 120);
   await fill(files, { TITLE: title, TAGLINE: tagline });
+  if (tpl.credits) await fs.writeFile(path.join(root, 'CREDITS.md'), tpl.credits);
   if (tpl.kind === 'web') {
     await fs.writeFile(path.join(root, 'rowboat-app.json'), JSON.stringify({ schemaVersion: 1, name: opts.slug, version: '0.1.0', description: tagline || title, capabilities: [] }, null, 2) + '\n');
   }

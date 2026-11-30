@@ -1,0 +1,9 @@
+# Ressources CC0 que l'image télécharge pour les gabarits (30/11/2026, étape 1
+# « jeux haut de gamme »). Une ligne : sha256, adresse, chemin sous /tmp/game/assets.
+# Changer une ressource : nouvelle adresse et nouvelle empreinte (shasum -a 256),
+# puis les crédits dans packages/instance/src/game-project.ts.
+18ff1a7215f4852b320203e8aaf02a1578b5c8eef9027fbaedfcedc7b85a3ac2 https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip ual.zip
+a203166d280d3cfc6a91bbc9ffdae406eb9555b4a4f658cd92619063eb17c147 https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_008/concrete_wall_008_diff_1k.jpg textures/concrete_wall_008/diffuse.jpg
+83cd3fa2c7cbf4c81402386065daf8fa6f72e1f1f77e02ccb1eedb28496909ae https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_008/concrete_wall_008_nor_gl_1k.jpg textures/concrete_wall_008/normal.jpg
+a73b90eaa6d675ef57e7d48a8cf23e1f412e353ab2e29cf73930b8ecd4e76875 https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_diff_1k.jpg textures/sand_01/diffuse.jpg
+73984aecdc35b1ffbc322d64b7f8d8165b06970d11f37dd47010609fcb532704 https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_nor_gl_1k.jpg textures/sand_01/normal.jpg

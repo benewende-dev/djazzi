@@ -60,7 +60,21 @@ RUN python3 -m venv /opt/djazzi-game/earshot \
  && /opt/djazzi-game/earshot/bin/earshot --version
 COPY apps/djazzi/engines/game/ /tmp/game/engines/
 RUN cd /tmp/game/engines && npm ci --ignore-scripts --no-audit --no-fund \
- && node copy-vendor.mjs node_modules /opt/djazzi-game/vendor && rm -rf /tmp/game/engines
+ && node copy-vendor.mjs node_modules /opt/djazzi-game/vendor
+# The CC0 soldiers and surfaces of the 3D action template (assets.lock): each
+# file checked against its sha256, then the soldier trimmed to the animations
+# the template plays (make-characters.py).
+RUN set -eu; cd /tmp/game/engines; A=/tmp/game/assets; \
+    grep -v '^#' assets.lock | while read -r sum url dest; do \
+      [ -n "$sum" ] || continue; mkdir -p "$(dirname "$A/$dest")"; \
+      curl -fsSLo "$A/$dest" "$url"; echo "$sum  $A/$dest" | sha256sum -c -; \
+    done; \
+    cp -r "$A/textures" /opt/djazzi-game/vendor/textures; \
+    printf 'Poly Haven, CC0 1.0 (domaine public) : https://polyhaven.com/license\n' > /opt/djazzi-game/vendor/textures/LICENSE.txt; \
+    unzip -q -j "$A/ual.zip" '*/Godot/AnimationLibrary_Godot_Standard.glb' -d "$A"; \
+    python3 -I make-characters.py "$A/AnimationLibrary_Godot_Standard.glb" /opt/djazzi-game/vendor/characters; \
+    mkdir -p /opt/djazzi-game/library && cp "$A/AnimationLibrary_Godot_Standard.glb" /opt/djazzi-game/library/; \
+    rm -rf "$A" /tmp/game/engines
 COPY apps/djazzi/packages/instance/game-templates /opt/djazzi-game/templates
 # A Godot template that does not run fails the image, not the person's first game.
 RUN set -eu; for t in /opt/djazzi-game/templates/godot-*; do \

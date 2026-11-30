@@ -8,7 +8,7 @@ import { makeSoldier } from './characters.js';
 const WALK = 4.6, SPRINT = 7.4, AIM = 2.6, JUMP = 6.2, GRAVITY = -20, HEIGHT = 1.8, RADIUS = 0.35;
 const SHOULDER = new THREE.Vector3(0.95, 1.7, -3.3) // assez à droite pour que le personnage ne cache pas le réticule, FIRST = new THREE.Vector3(0, 1.62, 0.1);
 
-export function createPlayer({ scene, camera, RAPIER, physics, spawn, look }) {
+export function createPlayer({ scene, camera, RAPIER, physics, spawn, look, kit = null }) {
   const world = physics.world;
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn.x, spawn.y + HEIGHT / 2 + 0.2, spawn.z));
   const collider = world.createCollider(RAPIER.ColliderDesc.capsule(HEIGHT / 2 - RADIUS, RADIUS), body);
@@ -16,7 +16,7 @@ export function createPlayer({ scene, camera, RAPIER, physics, spawn, look }) {
   controller.enableAutostep(0.45, 0.25, true); controller.enableSnapToGround(0.4);
   controller.setMaxSlopeClimbAngle(THREE.MathUtils.degToRad(48)); controller.setApplyImpulsesToDynamicBodies(true);
 
-  const model = makeSoldier({ uniform: look.playerUniform ?? '#4f5a3c', accent: look.accent ?? '#F2B544' });
+  const model = makeSoldier({ uniform: look.playerUniform ?? '#4f5a3c', accent: look.accent ?? '#F2B544' }, kit);
   scene.add(model.root);
 
   const state = { yaw: Math.PI, pitch: -0.05, vy: 0, grounded: false, first: false, health: 100, lastHurt: -99, aimBlend: 0, speed: 0, stepT: 0, alive: true };
@@ -53,7 +53,7 @@ export function createPlayer({ scene, camera, RAPIER, physics, spawn, look }) {
     model.root.position.set(t.x + mv.x, t.y + mv.y - HEIGHT / 2, t.z + mv.z);
     model.root.rotation.y = state.yaw;
     model.root.visible = !state.first;
-    model.animate(dt, { speed: state.speed, aimPitch: -state.pitch, airborne: !state.grounded });
+    model.animate(dt, { speed: state.speed, aimPitch: state.pitch, airborne: !state.grounded });
     placeCamera(dt);
   }
 
@@ -78,9 +78,9 @@ export function createPlayer({ scene, camera, RAPIER, physics, spawn, look }) {
     camera.fov = THREE.MathUtils.lerp(look.fov ?? 70, (look.fov ?? 70) * 0.72, state.aimBlend); camera.updateProjectionMatrix();
   }
 
-  function hurt(amount, time) { if (!state.alive) return; state.health -= amount; state.lastHurt = time; if (state.health <= 0) { state.health = 0; state.alive = false; } }
+  function hurt(amount, time) { if (!state.alive) return; state.health -= amount; state.lastHurt = time; model.hit(); if (state.health <= 0) { state.health = 0; state.alive = false; } }
 
-  function reset(at) { body.setTranslation({ x: at.x, y: at.y + HEIGHT / 2 + 0.2, z: at.z }, true); state.health = 100; state.alive = true; state.vy = 0; state.yaw = Math.PI; state.pitch = -0.05; model.root.rotation.x = 0; }
+  function reset(at) { body.setTranslation({ x: at.x, y: at.y + HEIGHT / 2 + 0.2, z: at.z }, true); state.health = 100; state.alive = true; state.vy = 0; state.yaw = Math.PI; state.pitch = -0.05; model.reset(); }
 
   return { state, model, body, collider, update, hurt, reset, position, chest: () => new THREE.Vector3(model.root.position.x, model.root.position.y + 1.35, model.root.position.z) };
 }

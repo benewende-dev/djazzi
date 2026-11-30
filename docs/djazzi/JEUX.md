@@ -27,6 +27,16 @@ Un jeu part d'un gabarit qui se joue déjà bien (`packages/instance/game-templa
 | `phaser-adventure` | Plateforme, aventure 2D, RPG vu de dessus, arcade | Phaser 4.2.1 |
 | `godot-adventure` | Aventure 3D à télécharger (Windows, Linux, macOS), aussi en web | Godot 4.7.2 |
 
+Le gabarit `three-action` a depuis le 30/11/2026 de vrais soldats animés : le
+mannequin de la Universal Animation Library de Quaternius (CC0), avec ses
+captures de marche, course, sprint, visée en haut, en face et en bas,
+rechargement, touché, mort et saut. Les jambes courent pendant que le buste
+vise. Le casque, le gilet, le sac et l'arme sont posés sur ses os ; un jeu change
+leurs couleurs ou en ajoute. Les murs et le sol sont des photographies Poly Haven
+(béton et sable), déclarées dans `game.json` (`surfaces`). Une texture téléchargée
+par `game_assets` les remplace en nommant son dossier. Le soldat en formes simples
+reste quand le fichier manque (un jeu fait avant), avec la même interface.
+
 Les gabarits web lisent deux conventions que l'essai automatique utilise :
 `?autoplay=1` lance la partie sans clic, `window.__game` donne l'état
 (`playing`, `win`, `lose`, `error`) et les images par seconde. Les moteurs sont
@@ -73,7 +83,11 @@ version et empreinte SHA-256 : Godot et les seuls modèles d'export utilisés
 (web sans threads, Linux x86_64, Windows x86_64, macOS, pas les 1,28 Go
 complets), butler, earshot dans son propre environnement Python, et les moteurs
 web depuis `apps/djazzi/engines/game/package-lock.json`
-(`copy-vendor.mjs` les range comme dans un jeu). Elle lance aussi chaque
+(`copy-vendor.mjs` les range comme dans un jeu). Les soldats et les surfaces
+viennent de `engines/game/assets.lock` (adresse et empreinte par fichier) ;
+`make-characters.py` ne garde du pack que les 19 animations que le gabarit
+joue (2,8 Mo au lieu de 6,5 Mo), et la bibliothèque complète reste dans l'image
+(`/opt/djazzi-game/library/`). Elle lance aussi chaque
 gabarit Godot quelques images : un script qui ne s'exécute pas fait échouer
 l'image, pas le premier jeu de quelqu'un.
 

@@ -4,6 +4,7 @@
   "template": "three-action",
   "engine": { "three": "0.187.0", "postprocessing": "6.39.6", "rapier": "0.21.0" },
   "seed": 7,
+  "surfaces": { "wall": "vendor/textures/concrete_wall_008", "ground": "vendor/textures/sand_01" },
   "look": {
     "fov": 70,
     "sunElevation": 9,

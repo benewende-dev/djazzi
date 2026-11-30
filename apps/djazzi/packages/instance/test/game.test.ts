@@ -21,7 +21,7 @@ beforeEach(async () => {
   workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'djazzi-game-'));
   vendorDir = path.join(workDir, '..', `${path.basename(workDir)}-vendor`);
   // A vendor folder shaped like the image's, with one-line files.
-  for (const f of ['three/three.module.js', 'three/three.core.js', ...THREE_ADDONS.map((a) => `three/addons/${a}`), 'postprocessing/index.js', 'rapier/rapier.mjs', 'phaser/phaser.min.js']) {
+  for (const f of ['three/three.module.js', 'three/three.core.js', ...THREE_ADDONS.map((a) => `three/addons/${a}`), 'postprocessing/index.js', 'rapier/rapier.mjs', 'phaser/phaser.min.js', 'characters/soldier.glb', 'textures/sand_01/diffuse.jpg']) {
     await fs.mkdir(path.dirname(path.join(vendorDir, f)), { recursive: true });
     await fs.writeFile(path.join(vendorDir, f), `// ${f}\n`);
   }
@@ -50,6 +50,9 @@ describe('game_new and versions', () => {
     expect(JSON.parse(await fs.readFile(path.join(root, 'dist', 'game.json'), 'utf8')).title).toBe('Front Est');
     await fs.access(path.join(root, 'dist', 'vendor', 'three', 'addons', 'objects', 'Sky.js'));
     await fs.access(path.join(root, 'dist', 'vendor', 'rapier', 'rapier.mjs'));
+    await fs.access(path.join(root, 'dist', 'vendor', 'characters', 'soldier.glb'));
+    await fs.access(path.join(root, 'dist', 'vendor', 'textures', 'sand_01', 'diffuse.jpg'));
+    expect(await fs.readFile(path.join(root, 'CREDITS.md'), 'utf8')).toContain('Quaternius');
     expect(await fs.readFile(path.join(root, 'CHANGELOG.md'), 'utf8')).toContain('## 0.1.0');
     expect(text(await t.run('game_versions', { folder: 'apps/front-est' }))).toMatch(/^0\.1\.0 · \d{4}-\d\d-\d\d · Créé depuis le gabarit three-action$/);
   });
