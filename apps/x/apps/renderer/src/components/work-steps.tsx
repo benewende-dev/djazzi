@@ -7,6 +7,8 @@ import type { OrbState } from '@/components/djazzi-orbs/types'
 import { cn } from '@/lib/utils'
 import { getToolRowSummary, isToolCall, type ConversationItem } from '@/lib/chat-conversation'
 import type { WorkStep } from '@/lib/work-steps'
+import { PlanCard, SectionHeader } from '@/components/djazzi-work-plan'
+import { isPlanItem, latestPlan, sectionOf } from '@/lib/work-plan'
 
 // DJAZZI(09/10/2026): the agent's work, folded (mockup validated by the
 // founder).
@@ -46,6 +48,8 @@ function useNow(live: boolean): number {
 export type WorkEntry =
   | { kind: 'said'; id: string; text: string }
   | { kind: 'item'; id: string; item: ConversationItem }
+  // DJAZZI(30/11/2026): a section the agent opened (lib/work-plan.ts); its plan is drawn apart.
+  | { kind: 'section'; id: string; title: string; at: number }
 
 /** The work in the order it happened: the agent's words, then what it did. */
 export function workEntries(steps: WorkStep[]): WorkEntry[] {
@@ -53,7 +57,11 @@ export function workEntries(steps: WorkStep[]): WorkEntry[] {
   for (const step of steps) {
     // A step opened by words has its own id; one without (« Getting ready ») takes its first item's.
     if (step.id !== step.items[0]?.id) out.push({ kind: 'said', id: step.id, text: (step.said ?? step.title).trim() })
-    for (const item of step.items) out.push({ kind: 'item', id: item.id, item })
+    for (const item of step.items) {
+      const title = sectionOf(item)
+      if (title) out.push({ kind: 'section', id: item.id, title, at: isToolCall(item) ? item.timestamp : 0 })
+      else if (!isPlanItem(item)) out.push({ kind: 'item', id: item.id, item })
+    }
   }
   return out
 }
@@ -61,6 +69,7 @@ export function workEntries(steps: WorkStep[]): WorkEntry[] {
 /** DJAZZI(24/11/2026): the orb for what Djazzi is doing now (assets/orbs/orb-for.ts); none while it gets ready. */
 function orbOf(entry: WorkEntry | undefined): OrbState | null {
   if (!entry) return null
+  if (entry.kind === 'section') return orbFor({ kind: 'thinking' })
   if (entry.kind === 'said') return orbFor({ kind: 'said' })
   return isToolCall(entry.item) ? orbForTool(entry.item.name) : orbFor({ kind: 'thinking' })
 }
@@ -68,6 +77,7 @@ function orbOf(entry: WorkEntry | undefined): OrbState | null {
 /** What Djazzi is doing now, for the status line. */
 function CurrentAction({ entry }: { entry: WorkEntry | undefined }) {
   if (!entry) return <span>Getting ready</span>
+  if (entry.kind === 'section') return <span data-no-translate>{entry.title}</span>
   if (entry.kind === 'said') return <span data-no-translate>{entry.text.split('\n')[0]}</span>
   if (isToolCall(entry.item)) {
     const row = getToolRowSummary(entry.item)
@@ -81,13 +91,71 @@ function CurrentAction({ entry }: { entry: WorkEntry | undefined }) {
   return <span>Thinking...</span>
 }
 
-function Timeline({ entries, renderItems, tail }: {
+function Entry({ entry, renderItems }: { entry: WorkEntry; renderItems: (items: ConversationItem[]) => React.ReactNode }) {
+  if (entry.kind === 'section') return null
+  return entry.kind === 'said' ? (
+    <p className="whitespace-pre-wrap py-0.5 text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]" data-no-translate>
+      {entry.text}
+    </p>
+  ) : (
+    <div className="djazzi-timeline-item min-w-0 [&>*]:!my-0">{renderItems([entry.item])}</div>
+  )
+}
+
+type Section = { id: string; title: string | null; at: number; entries: WorkEntry[] }
+
+/** DJAZZI(30/11/2026): the work cut where the agent opened its sections; what comes before the first has no title. */
+export function sectionsOf(entries: WorkEntry[]): Section[] {
+  const out: Section[] = []
+  for (const entry of entries) {
+    if (entry.kind === 'section') out.push({ id: entry.id, title: entry.title, at: entry.at, entries: [] })
+    else {
+      if (!out.length) out.push({ id: `${entry.id}-lead`, title: null, at: 0, entries: [] })
+      out[out.length - 1].entries.push(entry)
+    }
+  }
+  return out
+}
+
+const actionCount = (entries: WorkEntry[]) => entries.filter((e) => e.kind === 'item' && isToolCall(e.item)).length
+
+/** A section: open while it is the one under way, folded into one line once done. */
+function SectionBlock({ section, next, live, renderItems }: {
+  section: Section
+  next: Section | undefined
+  live: boolean
+  renderItems: (items: ConversationItem[]) => React.ReactNode
+}) {
+  const underway = live && !next
+  const [folded, setFolded] = React.useState(!underway)
+  React.useEffect(() => { if (!underway) setFolded(true) }, [underway])
+  const time = next && section.at > 0 && next.at > section.at ? workDuration(next.at - section.at) : null
+  const body = <div className="flex flex-col gap-1">{section.entries.map((e) => <Entry key={e.id} entry={e} renderItems={renderItems} />)}</div>
+  if (!section.title) return body
+  return (
+    <div className="flex flex-col gap-1">
+      <SectionHeader title={section.title} actions={actionCount(section.entries)} time={time} folded={underway ? null : folded} onToggle={() => setFolded((v) => !v)} />
+      {(underway || !folded) && body}
+    </div>
+  )
+}
+
+function Timeline({ entries, renderItems, tail, live = false }: {
   entries: WorkEntry[]
   renderItems: (items: ConversationItem[]) => React.ReactNode
   /** Show only the last `tail` entries until the person asks for all. */
   tail?: number
+  live?: boolean
 }) {
   const [all, setAll] = React.useState(false)
+  if (entries.some((e) => e.kind === 'section')) {
+    const sections = sectionsOf(entries)
+    return (
+      <div className="djazzi-timeline ml-[9px] flex flex-col gap-2 border-l border-border pl-4">
+        {sections.map((section, i) => <SectionBlock key={section.id} section={section} next={sections[i + 1]} live={live} renderItems={renderItems} />)}
+      </div>
+    )
+  }
   const hidden = !all && tail !== undefined ? Math.max(0, entries.length - tail) : 0
   const shown = hidden ? entries.slice(hidden) : entries
   return (
@@ -97,15 +165,7 @@ function Timeline({ entries, renderItems, tail }: {
           {`${hidden} earlier actions`}
         </button>
       )}
-      {shown.map((entry) =>
-        entry.kind === 'said' ? (
-          <p key={entry.id} className="whitespace-pre-wrap py-0.5 text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]" data-no-translate>
-            {entry.text}
-          </p>
-        ) : (
-          <div key={entry.id} className="djazzi-timeline-item min-w-0 [&>*]:!my-0">{renderItems([entry.item])}</div>
-        ),
-      )}
+      {shown.map((entry) => <Entry key={entry.id} entry={entry} renderItems={renderItems} />)}
     </div>
   )
 }
@@ -130,11 +190,14 @@ export function WorkBlock({ steps, active, startedAt, endedAt, renderItems, forc
   const actions = entries.filter((e) => e.kind === 'item' && isToolCall(e.item)).length
   const current = entries[entries.length - 1]
   const orb = orbOf(current)
+  // DJAZZI(30/11/2026): the plan the agent keeps for a request of several steps (lib/work-plan.ts).
+  const plan = React.useMemo(() => latestPlan(steps.flatMap((step) => step.items)), [steps])
 
   if (active) {
     return (
       <div className={cn('djazzi-work is-active flex flex-col gap-3', waiting && 'is-waiting')} data-work-block>
-        {entries.length > 0 && <Timeline entries={entries} renderItems={renderItems} tail={waiting ? undefined : LIVE_TAIL} />}
+        {plan && <PlanCard plan={plan} live />}
+        {entries.length > 0 && <Timeline entries={entries} renderItems={renderItems} tail={waiting ? undefined : LIVE_TAIL} live />}
         <div role="status" className="flex min-w-0 items-center gap-2.5 text-sm">
           <span className="relative flex size-6 shrink-0 items-center justify-center">
             <DjazziMark motion={MOTION[waiting ? 1 : 0]} size={22} className="text-foreground" />
@@ -146,7 +209,11 @@ export function WorkBlock({ steps, active, startedAt, endedAt, renderItems, forc
           {!waiting && (
             <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
               {orb && <ThinkingOrb key={orb} state={orb} size={20} diameter={16} />}
-              <span className="min-w-0 truncate"><CurrentAction entry={current} /></span>
+              <span className="min-w-0 truncate">
+                {plan && <span className="tabular-nums">{`Step ${plan.current + 1} of ${plan.total}`}</span>}
+                {plan && <span data-no-translate>{' · '}</span>}
+                <CurrentAction entry={current} />
+              </span>
             </span>
           )}
           <span className="ml-auto shrink-0 pl-2 text-xs tabular-nums text-muted-foreground" data-no-translate>{total}</span>
@@ -166,6 +233,13 @@ export function WorkBlock({ steps, active, startedAt, endedAt, renderItems, forc
         <DjazziMark size={16} className="shrink-0" />
         <span>Worked</span>
         <span className="tabular-nums" data-no-translate>{total}</span>
+        {plan && (
+          <>
+            <span data-no-translate>·</span>
+            <span className="tabular-nums" data-no-translate>{plan.total}</span>
+            <span>{plan.total === 1 ? 'step' : 'steps'}</span>
+          </>
+        )}
         {actions > 0 && (
           <>
             <span data-no-translate>·</span>
@@ -176,7 +250,8 @@ export function WorkBlock({ steps, active, startedAt, endedAt, renderItems, forc
         <ChevronRight className={cn('size-3 shrink-0 transition-transform', open && 'rotate-90')} />
       </button>
       {open && (
-        <div className="mt-2">
+        <div className="mt-2 flex flex-col gap-3">
+          {plan && <PlanCard plan={plan} live={false} />}
           <Timeline entries={entries} renderItems={renderItems} />
         </div>
       )}

@@ -41,6 +41,10 @@ export const COPILOT_BASE_TOOLS: readonly string[] = [
     // essential on the Command Center channel, useful in any chat, and like
     // todo-add it has no skill signal to trigger on.
     "home-status",
+    // DJAZZI(30/11/2026): the plan and the sections of a request of several
+    // steps (tools/domains/work-plan.ts); no skill signal to trigger on.
+    "work-plan",
+    "work-section",
     // Ghostwriter: "write this into my email" from the companion must work
     // without a skill hop — availability-gated to macOS + registered service.
     "paste-at-cursor",

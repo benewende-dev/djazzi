@@ -1,4 +1,5 @@
 import type { turns } from '@x/shared';
+import { isPlanTool, sectionOf } from './work-plan';
 
 // DJAZZI(09/10/2026): the phone's twin of the desktop chat's steps
 // (renderer lib/work-steps.ts, mockup validated by the founder). Each model
@@ -13,6 +14,8 @@ export interface PhoneStep {
   tools: turns.ToolCallState[];
   failed: boolean;
   running: boolean;
+  /** DJAZZI(30/11/2026): the section this step opens (lib/work-plan.ts), or null. */
+  section: string | null;
 }
 
 const TITLE_MAX = 90;
@@ -44,12 +47,16 @@ export function workDuration(ms: number): string {
  */
 export function phoneSteps(state: turns.TurnState, textOf: (call: turns.ModelCallState) => string): { steps: PhoneStep[]; answer: number } {
   const calls = state.modelCalls;
-  const toolsOf = (index: number) => state.toolCalls.filter((tc) => tc.modelCallIndex === index && tc.toolName !== 'ask-human');
+  const toolsOf = (index: number) => state.toolCalls.filter((tc) => tc.modelCallIndex === index && tc.toolName !== 'ask-human' && !isPlanTool(tc.toolName));
+  // DJAZZI(30/11/2026): a section opened by a call that shows no step heads the next one.
+  const sectionsOf = (index: number) => state.toolCalls.filter((tc) => tc.modelCallIndex === index).map(sectionOf).filter((t): t is string => !!t);
+  let section: string | null = null;
   const last = calls[calls.length - 1];
   const answer = last && last.response && toolsOf(last.index).length === 0 && textOf(last).trim() ? last.index : -1;
   const steps: PhoneStep[] = [];
   for (const call of calls) {
     if (call.index === answer) continue;
+    section = sectionsOf(call.index).pop() ?? section;
     const tools = toolsOf(call.index);
     const words = textOf(call).trim();
     if (!words && tools.length === 0) continue;
@@ -61,7 +68,9 @@ export function phoneSteps(state: turns.TurnState, textOf: (call: turns.ModelCal
       tools,
       failed: tools.some((t) => t.result?.result.isError === true) || !!call.error,
       running: !state.terminal && (!call.response || tools.some((t) => !t.result)),
+      section,
     });
+    section = null;
   }
   return { steps, answer };
 }
