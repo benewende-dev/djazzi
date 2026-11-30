@@ -203,7 +203,7 @@ L'ordre de l'addendum (§90), appliqué à ce que les fournisseurs permettent vr
 |---|---|---|
 | 9a | `@djazzi/payments` : intentions, mandats, moteur de politique, ledger, budgets, arrêt d'urgence, avec un **faux fournisseur** | Phase 3 finie |
 | 9b | **Abonnement Djazzi** : en Côte d'Ivoire par Wave et Orange Money, leurs API directes ; ailleurs par l'adaptateur LigdiCash (fournisseurs §4.4 et §4.7, décidé 29/11/2026) ; la carte plus tard | Documentation de Wave et d'Orange lue et écrite (fournisseurs §4.7), un contrat marchand chez chacun ; **réponse écrite de LigdiCash sur son agrément et validation juridique** (fournisseurs §4.5) |
-| 9c | **Achat intégré sur iPhone** : les forfaits vendus par Apple, au prix du site plus la commission d'Apple, un seul droit par compte vérifié par le plan de contrôle (fournisseurs §4.7, décidé 29/11/2026) | Compte Apple Developer ; prix et paliers d'Apple relus par vitrine (fournisseurs §4.7) ; produits d'abonnement créés dans App Store Connect |
+| 9c | **Achat intégré sur iPhone** : les forfaits vendus par Apple, au prix du site plus la commission d'Apple, un seul droit par compte vérifié par le plan de contrôle (fournisseurs §4.7, décidé 29/11/2026) | Compte Apple Developer inscrit au *Small Business Program* (commission de 15 %) ; monnaie et prix d'Apple relus par vitrine dans App Store Connect (fournisseurs §4.7) ; produits d'abonnement créés dans App Store Connect |
 | 9c | Dépenses d'agents par la page du marchand (chemin A, fournisseurs §4.6) | 9a + phase 4 |
 | 9d | Paiement pour compte de tiers (chemin D) | Réponse de LigdiCash à la question 2 (fournisseurs §8) |
 | Plus tard | Cartes virtuelles, achats autonomes, crypto, routage avancé | Fournisseurs aujourd'hui UNAVAILABLE |
