@@ -36,6 +36,7 @@ ARG BUTLER_VERSION=15.32.0
 ARG BUTLER_SHA256=5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3
 ARG EARSHOT_COMMIT=7a7f7c5c70d4a763a1eca4b3666af7c77e313f97
 WORKDIR /tmp/game
+# The butler zip keeps its files under linux-amd64/ ; -j puts butler and its 7z libraries side by side.
 RUN set -eu \
  && G=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable \
  && curl -fsSLo godot.zip "$G/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
@@ -51,7 +52,7 @@ RUN set -eu \
  && rm templates.tpz \
  && curl -fsSLo butler.zip "https://github.com/itchio/butler/releases/download/v${BUTLER_VERSION}/butler-linux-amd64.zip" \
  && echo "${BUTLER_SHA256}  butler.zip" | sha256sum -c - \
- && mkdir -p /opt/djazzi-game/butler && unzip -q butler.zip -d /opt/djazzi-game/butler && rm butler.zip \
+ && mkdir -p /opt/djazzi-game/butler && unzip -q -j butler.zip -d /opt/djazzi-game/butler && rm butler.zip \
  && chmod +x /opt/djazzi-game/butler/butler /opt/djazzi-game/godot/godot
 # earshot in its own venv, on the same Debian Python as the final image.
 RUN python3 -m venv /opt/djazzi-game/earshot \
