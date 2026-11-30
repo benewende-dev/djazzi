@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { MODE_DRAWS } from './engine/registry';
-import { resolvePreset } from './presets';
+import { CX, CY, ORB_LABELS, STILL, VIEW, orbFrame, orbInk, type OrbShape } from './drawings';
 import { useReducedMotion, useResolvedDark } from './theme';
 import type { OrbSize, OrbState, OrbTheme } from './types';
 
@@ -8,18 +7,26 @@ import type { OrbSize, OrbState, OrbTheme } from './types';
 // Adapted from thinking-orbs' src/ThinkingOrb.tsx (MIT, see ./README.md):
 // one shared clock keeps every orb in phase, each pauses offscreen and on a
 // hidden page, and Reduce Motion gets one still frame.
+// DJAZZI(30/11/2026): it paints Djazzi's own drawings (./drawings.ts, the
+// soft-style mockup), no longer thinking-orbs' engine.
 
-const LABELS: Record<OrbState, string> = {
-  working: 'Working…',
-  searching: 'Searching…',
-  solving: 'Thinking…',
-  listening: 'Listening…',
-  connecting: 'Connecting…',
-  weaving: 'Planning…',
-  composing: 'Writing…',
-  breathing: 'Thinking…',
-  shaping: 'Creating…',
-};
+/** Paints one frame's shapes, in the drawings' coordinates. */
+function paint(ctx: CanvasRenderingContext2D, shapes: OrbShape[], ink: string) {
+  ctx.fillStyle = ink;
+  ctx.strokeStyle = ink;
+  for (const s of shapes) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, s.a));
+    if (s.kind === 'dot') { ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); }
+    else if (s.kind === 'ellipse') { ctx.beginPath(); ctx.ellipse(s.x, s.y, s.rx, s.ry, 0, 0, Math.PI * 2); ctx.fill(); }
+    else if (s.kind === 'rect') ctx.fillRect(s.x, s.y, s.w, s.h);
+    else {
+      const path = new Path2D(s.d);
+      if (s.stroke) { ctx.lineWidth = s.stroke; ctx.stroke(path); }
+      else ctx.fill(path, s.evenOdd ? 'evenodd' : 'nonzero');
+    }
+  }
+  ctx.globalAlpha = 1;
+}
 
 export function ThinkingOrb({ state = 'working', size = 20, diameter, theme = 'auto', className }: {
   state?: OrbState;
@@ -43,18 +50,18 @@ export function ThinkingOrb({ state = 'working', size = 20, diameter, theme = 'a
     canvas.width = Math.round(px * dpr);
     canvas.height = Math.round(px * dpr);
 
-    const { mode, speed, opts } = resolvePreset(state, size);
-    const draw = MODE_DRAWS[mode];
-    const scale = px / size;
+    const k = px / VIEW;
+    const ink = orbInk(dark);
     const frame = (t: number) => {
-      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
-      ctx.clearRect(0, 0, size, size);
-      draw(ctx, size, t, dark, opts);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (px / 2 - CX * k), dpr * (px / 2 - CY * k));
+      paint(ctx, orbFrame(state, size, t), ink);
     };
-    const now = () => (performance.now() / 1000) * speed;
+    const now = () => performance.now() / 1000;
 
     if (reduced) {
-      frame(0.6);
+      frame(STILL);
       return;
     }
 
@@ -98,5 +105,5 @@ export function ThinkingOrb({ state = 'working', size = 20, diameter, theme = 'a
     };
   }, [state, size, px, dark, reduced]);
 
-  return <canvas ref={ref} role="img" aria-label={LABELS[state]} className={className} style={{ width: px, height: px, display: 'block', flexShrink: 0 }} />;
+  return <canvas ref={ref} role="img" aria-label={ORB_LABELS[state]} className={className} style={{ width: px, height: px, display: 'block', flexShrink: 0 }} />;
 }

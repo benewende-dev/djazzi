@@ -1,39 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AppState, useColorScheme, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import Svg, { Circle, Line } from 'react-native-svg';
+import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 import { useReducedMotion } from '@/components/agent-avatar';
 import { interfaceText } from '@/djazzi-i18n/mobile/runtime';
-import { MODE_FRAMES } from './engine/registry';
-import { resolvePreset } from './presets';
-import type { OrbFrame } from './engine/types';
+import { CX, CY, ORB_LABELS, STILL, VIEW, orbFrame, orbInk, type OrbShape } from './drawings';
 import type { OrbSize, OrbState } from './types';
 
 // DJAZZI(24/11/2026): the orb on the phone, drawn with react-native-svg (already
-// in the app, where thinking-orbs' own port needs Skia). The geometry is the
-// web engine's, unchanged (see ./README.md): this file only draws its dots.
-// It runs while the screen shows and the app is in front, at 30 images a
-// second (plenty for dots this small); Reduce Motion gets one still frame.
-
-const LABELS: Record<OrbState, string> = {
-  working: 'Working…',
-  searching: 'Searching…',
-  solving: 'Thinking…',
-  listening: 'Listening…',
-  connecting: 'Connecting…',
-  weaving: 'Planning…',
-  composing: 'Writing…',
-  breathing: 'Thinking…',
-  shaping: 'Creating…',
-};
+// in the app). It runs while the screen shows and the app is in front, at 30
+// images a second (plenty for shapes this small); Reduce Motion gets one still
+// frame.
+// DJAZZI(30/11/2026): the same drawings as the desktop (./drawings.ts, the
+// soft-style mockup), no longer thinking-orbs' engine.
 
 const FRAME_MS = 1000 / 30;
+/** The drawings' square, around the D's centre. */
+const VIEW_BOX = `${CX - VIEW / 2} ${CY - VIEW / 2} ${VIEW} ${VIEW}`;
 
-/** The engine's ink (0 = darkest) as a grey, mirrored on a dark page, as the web painter does. */
-function ink(white: number, dark: boolean): string {
-  const w = Math.min(1, Math.max(0, white));
-  const g = Math.round((dark ? 1 - w : w) * 255);
-  return `rgb(${g},${g},${g})`;
+const now = () => Date.now() / 1000;
+
+function Shape({ s, ink }: { s: OrbShape; ink: string }) {
+  const a = Math.max(0, Math.min(1, s.a));
+  switch (s.kind) {
+    case 'dot': return <Circle cx={s.x} cy={s.y} r={s.r} fill={ink} fillOpacity={a} />;
+    case 'ellipse': return <Ellipse cx={s.x} cy={s.y} rx={s.rx} ry={s.ry} fill={ink} fillOpacity={a} />;
+    case 'rect': return <Rect x={s.x} y={s.y} width={s.w} height={s.h} fill={ink} fillOpacity={a} />;
+    case 'path': return s.stroke
+      ? <Path d={s.d} fill="none" stroke={ink} strokeOpacity={a} strokeWidth={s.stroke} />
+      : <Path d={s.d} fill={ink} fillOpacity={a} fillRule={s.evenOdd ? 'evenodd' : 'nonzero'} />;
+  }
 }
 
 export function ThinkingOrb({ state = 'working', size = 20, diameter }: {
@@ -53,41 +49,34 @@ export function ThinkingOrb({ state = 'working', size = 20, diameter }: {
     return () => subscription.remove();
   }, []);
 
-  const { mode, speed, opts } = useMemo(() => resolvePreset(state, size), [state, size]);
-  const build = MODE_FRAMES[mode];
-  const now = useCallback(() => (Date.now() / 1000) * speed, [speed]);
-  const [frame, setFrame] = useState<OrbFrame>(() => build(size, reduced ? 0.6 : now(), opts));
+  const [shapes, setShapes] = useState<OrbShape[]>(() => orbFrame(state, size, reduced ? STILL : now()));
 
   useEffect(() => {
     if (reduced) {
-      setFrame(build(size, 0.6, opts));
+      setShapes(orbFrame(state, size, STILL));
       return;
     }
-    setFrame(build(size, now(), opts));
+    setShapes(orbFrame(state, size, now()));
     if (!focused || !foreground) return;
     let raf = 0;
     let last = 0;
     const loop = (at: number) => {
       if (at - last >= FRAME_MS) {
         last = at;
-        setFrame(build(size, now(), opts));
+        setShapes(orbFrame(state, size, now()));
       }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [build, size, opts, now, reduced, focused, foreground]);
+  }, [state, size, reduced, focused, foreground]);
 
   const px = diameter ?? size;
+  const ink = orbInk(dark);
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={interfaceText(LABELS[state])} style={{ width: px, height: px }}>
-      <Svg width={px} height={px} viewBox={`0 0 ${size} ${size}`}>
-        {frame.lines.map((l, i) => (
-          <Line key={`l${i}`} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={ink(l.white, dark)} strokeOpacity={l.a ?? 1} strokeWidth={l.w} />
-        ))}
-        {frame.dots.map((d, i) => (
-          <Circle key={i} cx={d.x} cy={d.y} r={d.r} fill={ink(d.white, dark)} fillOpacity={d.a ?? 1} />
-        ))}
+    <View accessible accessibilityRole="image" accessibilityLabel={interfaceText(ORB_LABELS[state])} style={{ width: px, height: px }}>
+      <Svg width={px} height={px} viewBox={VIEW_BOX}>
+        {shapes.map((s, i) => <Shape key={i} s={s} ink={ink} />)}
       </Svg>
     </View>
   );

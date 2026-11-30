@@ -88,6 +88,8 @@ export function desktopLayoutEdits() {
     // DJAZZI(07/11/2026): one sidebar, as in Claude Code (the founder's
     // call): the everyday pages first, the rest folded under « More ». On
     // Découverte a paid page wears a padlock and opens its explanation.
+    // 30/11/2026: Email, Code and Djazzi Bots first, in the order of the
+    // phone's bar (soft-style mockup, claude.ai/artifact/2xeKbLgiwoHEKwbsLMRHUK).
     edit('components/djazzi-sidebar-content.tsx', sidebarNavigation, `  const locked = workspace.access === 'denied'
   const PAID: string[] = ['coworkers', 'routines', 'code', 'email', 'meetings', 'apps', 'spaces', 'studio']
   const lock = (id: string, node: React.ReactNode) => locked && PAID.includes(id) && React.isValidElement(node) ? React.cloneElement(node as React.ReactElement<{ className?: string }>, { className: 'djazzi-locked' }) : node
@@ -97,11 +99,11 @@ export function desktopLayoutEdits() {
   }
   menuRun.push(<SidebarMenuItem key="new"><SidebarMenuButton className="djazzi-new-action" onClick={() => onNewChat?.()}><SquarePen className="size-4 shrink-0" /><span>New chat</span></SidebarMenuButton></SidebarMenuItem>)
   menuRun.push(<SidebarMenuItem key="search"><SidebarMenuButton onClick={onSearch}><Search className="size-4" /><span>Search</span></SidebarMenuButton></SidebarMenuItem>)
-  for (const id of ['coworkers', 'routines', 'code', 'todo', 'library'] as SidebarPage[]) { const node = page(id); if (node) menuRun.push(node) }
+  for (const id of ['email', 'code', 'coworkers', 'routines', 'todo', 'library'] as SidebarPage[]) { const node = page(id); if (node) menuRun.push(node) }
   flushMenu()
-  const more: React.ReactNode[] = (['email', 'meetings', 'prompts'] as SidebarPage[]).map(page).filter(Boolean)
+  const more: React.ReactNode[] = (['meetings', 'prompts'] as SidebarPage[]).map(page).filter(Boolean)
   more.push(lock('studio', <SidebarMenuItem key="studio"><SidebarMenuButton isActive={activeNav === 'studio'} onClick={onOpenStudio}><Clapperboard className="size-4" /><span>Studio</span></SidebarMenuButton></SidebarMenuItem>))
-  const moreActive = ['email', 'meetings', 'prompts', 'studio'].includes(activeNav ?? '')
+  const moreActive = ['meetings', 'prompts', 'studio'].includes(activeNav ?? '')
   sidebarBlocks.push(<details key="more" className="djazzi-more" open={moreActive || undefined}><summary>More</summary><SidebarGroup className="flex flex-col py-0"><SidebarGroupContent><SidebarMenu>{more}</SidebarMenu></SidebarGroupContent></SidebarGroup></details>)
   // 23/11/2026 (founder): the groups in the one sidebar, beside the chats, after ChatGPT's group chats; no Spaces | Local switch.
   if (SPACES_ENABLED && sidebarRows.some(row => row.id === 'spaces')) sidebarBlocks.push(<DjazziSpacesSection key="groups" className={locked ? 'djazzi-locked' : undefined} active={activeNav === 'spaces'} activeSpace={activeSpace} onOpenSpace={(orgId, spaceId) => onOpenSpace?.(orgId, spaceId)} onOpenSpaces={onOpenSpaces} />)`),
