@@ -97,9 +97,9 @@ export function createCombat({ scene, camera, RAPIER, physics, player, world, fx
     weapon.cooldown -= dt; weapon.kick = Math.max(0, weapon.kick - dt * 6);
     if (weapon.reloading > 0) { weapon.reloading -= dt; if (weapon.reloading <= 0) { const n = Math.min(WEAPON.mag - weapon.ammo, weapon.reserve); weapon.ammo += n; weapon.reserve -= n; } }
     if (player.state.alive) {
-      if (input.reload && weapon.reloading <= 0 && weapon.ammo < WEAPON.mag && weapon.reserve > 0) { weapon.reloading = WEAPON.reload; audio.play('reload'); player.model.reload(); }
+      if (input.reload && weapon.reloading <= 0 && weapon.ammo < WEAPON.mag && weapon.reserve > 0) { weapon.reloading = WEAPON.reload; audio.play('reload'); player.model.reload(WEAPON.reload); }
       if (input.fire && weapon.cooldown <= 0 && weapon.reloading <= 0) {
-        if (weapon.ammo > 0) shoot(time); else { weapon.cooldown = 0.25; audio.play('empty'); if (weapon.reserve > 0) { weapon.reloading = WEAPON.reload; audio.play('reload'); player.model.reload(); } }
+        if (weapon.ammo > 0) shoot(time); else { weapon.cooldown = 0.25; audio.play('empty'); if (weapon.reserve > 0) { weapon.reloading = WEAPON.reload; audio.play('reload'); player.model.reload(WEAPON.reload); } }
       }
     }
     for (const e of enemies) updateEnemy(e, dt, time);
@@ -137,7 +137,7 @@ export function createCombat({ scene, camera, RAPIER, physics, player, world, fx
   }
 
   function reset() {
-    for (const e of enemies) { scene.remove(e.model.root); if (e.alive) pw.removeCollider(e.collider, false); pw.removeRigidBody(e.body); pw.removeCharacterController(e.ctl); }
+    for (const e of enemies) { scene.remove(e.model.root); e.model.dispose(); if (e.alive) pw.removeCollider(e.collider, false); pw.removeRigidBody(e.body); pw.removeCharacterController(e.ctl); }
     enemies.length = 0; byCollider.clear();
     weapon.ammo = WEAPON.mag; weapon.reserve = WEAPON.reserve; weapon.reloading = 0;
     world.spawns.forEach((s, i) => spawnEnemy(s, i));

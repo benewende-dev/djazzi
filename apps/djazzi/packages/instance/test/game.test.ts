@@ -193,6 +193,9 @@ describe('export, keys and zip', () => {
     const key = 'a'.repeat(40);
     expect(text(await t.run('game_itch_key', { key }))).not.toContain(key);
     expect((await fs.stat(path.join(workDir, 'config', 'itch.json'))).mode & 0o777).toBe(0o600);
+    // A zip for itch.io never carries the key: the folder that holds it cannot be exported.
+    await fs.writeFile(path.join(workDir, 'config', 'index.html'), '<canvas></canvas>');
+    expect((await t.run('game_export', { folder: 'config', target: 'web', name: 'cles' })).structuredContent).toMatchObject({ refused: { code: 'invalid_folder' } });
   });
 
   it('zips a folder that unzips to the same files', async () => {

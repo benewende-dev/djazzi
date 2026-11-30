@@ -61,7 +61,10 @@ function riggedSoldier({ uniform = '#55603f', skin = '#8d5a3b', gear = '#2f3326'
   // L'équipement est posé une fois, sur la pose de visée, puis suit ses os.
   mixer.update(0); body.updateMatrixWorld(true);
   const wpos = (o, x, y, z) => o.localToWorld(new THREE.Vector3(x, y, z));
-  const put = (parent, geo, m, at, scale) => { const o = new THREE.Mesh(geo, m); o.position.copy(at); if (scale) o.scale.set(...scale); o.castShadow = true; body.add(o); o.updateMatrixWorld(); parent.attach(o); return o; };
+  // Ce que ce soldat a créé, libéré quand il quitte la partie ; le maillage du
+  // mannequin est partagé entre tous les soldats et reste.
+  const own = [];
+  const put = (parent, geo, m, at, scale) => { const o = new THREE.Mesh(geo, m); own.push(o); o.position.copy(at); if (scale) o.scale.set(...scale); o.castShadow = true; body.add(o); o.updateMatrixWorld(); parent.attach(o); return o; };
   const h = wpos(head, 0, 0, 0);
   put(head, new THREE.SphereGeometry(0.16, 18, 10, 0, Math.PI * 2, 0, Math.PI / 1.85), H, h.clone().add(new THREE.Vector3(0, 0.13, 0)), [1, 0.85, 1.1]);
   const c = wpos(chest, 0, 0, 0);
@@ -71,7 +74,7 @@ function riggedSoldier({ uniform = '#55603f', skin = '#8d5a3b', gear = '#2f3326'
   // L'arme suit la main droite, mais son canon suit la visée : les animations
   // penchent le buste (saut, course), le tir doit rester vers la cible.
   const gun = new THREE.Group(); body.add(gun);
-  const gm = (geo, x, y, z) => { const o = new THREE.Mesh(geo, W); o.position.set(x, y, z); o.castShadow = true; gun.add(o); return o; };
+  const gm = (geo, x, y, z) => { const o = new THREE.Mesh(geo, W); own.push(o); o.position.set(x, y, z); o.castShadow = true; gun.add(o); return o; };
   gm(new THREE.BoxGeometry(0.06, 0.1, 0.5), 0, 0, 0.05); gm(new THREE.BoxGeometry(0.05, 0.13, 0.06), 0, -0.1, -0.06);
   gm(new THREE.CylinderGeometry(0.014, 0.014, 0.26, 8), 0, 0.02, 0.42).rotation.x = Math.PI / 2;
   gm(new THREE.BoxGeometry(0.05, 0.05, 0.12), 0, 0.08, 0.02);
@@ -79,9 +82,11 @@ function riggedSoldier({ uniform = '#55603f', skin = '#8d5a3b', gear = '#2f3326'
   const grip = new THREE.Vector3();
 
   let recoil = 0, dead = false;
-  function placeGun(aiming, aimPitch) {
+  function placeGun(aiming, aimPitch, reloading = 0) {
     body.updateMatrixWorld(true); body.worldToLocal(hand.getWorldPosition(grip));
-    gun.position.copy(grip); gun.rotation.set(aiming ? -THREE.MathUtils.clamp(aimPitch, -1, 1) : 0.7, 0, 0);
+    // Pendant un rechargement l'arme bascule vers le bas : c'est ce qui se lit de loin.
+    gun.rotation.set((aiming ? -THREE.MathUtils.clamp(aimPitch, -1, 1) : 0.7) + reloading * 0.6, 0, reloading * 0.3);
+    gun.position.copy(grip);
     gun.translateY(0.03); gun.translateZ(0.1 - recoil * 0.05);
   }
   const weightsFor = (x, stops) => {
@@ -92,9 +97,11 @@ function riggedSoldier({ uniform = '#55603f', skin = '#8d5a3b', gear = '#2f3326'
   return {
     root, head, muzzle, gun, mixer, // mixer : pour qu'un jeu ajoute ses propres animations
     kick() { recoil = 1; },
-    reload() { if (!dead) reloadA.reset().setEffectiveWeight(1).fadeIn(0.15).play(); },
+    /** seconds : la durée du rechargement de l'arme, que l'animation suit. */
+    reload(seconds = 0) { if (dead) return; reloadA.timeScale = seconds > 0 ? clips.reload.duration / seconds : 1; reloadA.reset().setEffectiveWeight(1).fadeIn(0.15).play(); },
     hit() { if (!dead) hitA.reset().setEffectiveWeight(0.8).fadeIn(0.05).play(); },
     reset() { dead = false; deathA.stop(); mixer.update(0); },
+    dispose() { mixer.stopAllAction(); mixer.uncacheRoot(body); for (const o of own) o.geometry.dispose(); for (const m of new Set(own.map((o) => o.material).concat(U, G))) m.dispose(); },
     animate(dt, { speed = 0, aimPitch = 0, dying = false, airborne = false, aiming = true } = {}) {
       if (dying) {
         if (!dead) { dead = true; deathA.reset().setEffectiveWeight(1).fadeIn(0.2).play(); [...legs, jump, ...aim, lowered].forEach((a) => a.fadeOut(0.2)); }
@@ -105,9 +112,11 @@ function riggedSoldier({ uniform = '#55603f', skin = '#8d5a3b', gear = '#2f3326'
       legs.forEach((a, i) => { a.setEffectiveWeight(lw[i] * (1 - air)); a.timeScale = GAITS[i][1] ? THREE.MathUtils.clamp(speed / GAITS[i][1], 0.6, 1.4) : 1; });
       jump.setEffectiveWeight(air);
       const aw = weightsFor(THREE.MathUtils.clamp(aimPitch, -1, 1), [-1, 0, 1]), on = aiming ? 1 : 0;
-      aim.forEach((a, i) => a.setEffectiveWeight(aw[i] * on)); lowered.setEffectiveWeight(1 - on);
+      // Un rechargement ou un coup reçu prend le buste : la visée lui cède la place, sinon les deux poses se moyennent.
+      const over = Math.max(reloadA.isRunning() ? reloadA.getEffectiveWeight() : 0, hitA.isRunning() ? hitA.getEffectiveWeight() : 0);
+      aim.forEach((a, i) => a.setEffectiveWeight(aw[i] * on * (1 - over))); lowered.setEffectiveWeight((1 - on) * (1 - over));
       mixer.update(dt);
-      recoil = Math.max(0, recoil - dt * 12); placeGun(aiming, aimPitch);
+      recoil = Math.max(0, recoil - dt * 12); placeGun(aiming, aimPitch, reloadA.isRunning() ? reloadA.getEffectiveWeight() : 0);
     },
   };
 }
@@ -141,6 +150,7 @@ function blockSoldier({ uniform = '#55603f', skin = '#8d5a3b', gear = '#2f3326',
     root, head, muzzle, gun,
     kick() { recoil = 1; },
     reload() {}, hit() {},
+    dispose() { root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); },
     reset() { dead = 0; root.rotation.x = 0; hips.position.y = 0.95; },
     /** speed : m/s au sol ; aimPitch : radians ; dying : vrai une fois mort. */
     animate(dt, { speed = 0, aimPitch = 0, dying = false, airborne = false } = {}) {

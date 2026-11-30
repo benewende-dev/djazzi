@@ -315,6 +315,8 @@ export function createGameTools(deps: GameDeps) {
       if (name === 'game_export') {
         const root = await inside(args.folder, true);
         if (!root || root === (await fs.realpath(deps.workDir)) || !(await fs.stat(root)).isDirectory()) return refuse('invalid_folder', 'Choose the game\'s folder inside the workspace.');
+        // The itch.io key lives in config/: a zip made for itch.io must never carry it.
+        if (path.join(await fs.realpath(deps.workDir), ITCH_KEY_FILE).startsWith(root + path.sep)) return refuse('invalid_folder', 'This folder holds the instance\'s settings; export the game\'s own folder.');
         const slug = typeof args.name === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(args.name) ? args.name : null;
         if (!slug) return refuse('invalid_name', 'Give a short name: lowercase letters, digits and dashes.');
         const target = String(args.target);
@@ -378,7 +380,7 @@ export function createGameTools(deps: GameDeps) {
           const e = error as { code?: string; stderr?: string };
           if (e.code === 'ENOENT') return refuse('butler_unavailable', 'butler is not installed on this instance.');
           const why = (e.stderr ?? '').split('\n').filter(Boolean).pop() ?? '';
-          return refuse('itch_failed', `itch.io refused the upload: ${why.replace(key, '•••')}. Check that the page exists and the key is valid.`);
+          return refuse('itch_failed', `itch.io refused the upload: ${why.replaceAll(key, '•••')}. Check that the page exists and the key is valid.`);
         }
       }
 
