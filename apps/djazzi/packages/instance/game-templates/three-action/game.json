@@ -1,0 +1,23 @@
+{
+  "title": "{{TITLE}}",
+  "version": "0.1.0",
+  "template": "three-action",
+  "engine": { "three": "0.187.0", "postprocessing": "6.39.6", "rapier": "0.21.0" },
+  "seed": 7,
+  "look": {
+    "fov": 70,
+    "sunElevation": 9,
+    "sunAzimuth": 115,
+    "sunColor": "#ffcf9e",
+    "sunIntensity": 3.2,
+    "turbidity": 6,
+    "rayleigh": 1.6,
+    "fog": "#c9a58a",
+    "fogDensity": 0.0085,
+    "bloom": 0.6,
+    "saturation": 0.08,
+    "contrast": 0.06,
+    "accent": "#F2B544",
+    "palette": {}
+  }
+}

@@ -55,7 +55,9 @@
      "take": {"skills": "code"}},
     {"repo": "GoogleChrome/modern-web-guidance", "commit": "2b4aa13a72dd47cd135b06ce5abfccd92e19b24f", "license": "Apache-2.0", "licenseFile": "LICENSE",
      "take": {"skills": "code"}},
-    {"repo": "gamedev-skills/awesome-gamedev-agent-skills", "commit": "c6ca6c41c839b68319ffc08430b99ab768debc32", "license": "Apache-2.0", "licenseFile": "LICENSE",
-     "take": {"skills/disciplines": "code", "skills/genres": "code", "skills/godot": "code", "skills/unity": "code", "skills/unreal": "code", "skills/web-engines": "code", "skills/other-engines": "code", "skills/workflows": "code"}}
+    {"repo": "gamedev-skills/awesome-gamedev-agent-skills", "commit": "93d39af1870675611f2542b4aa417cd42b2314a0", "license": "Apache-2.0", "licenseFile": "LICENSE",
+     "take": {"router": "games", "skills/disciplines": "games", "skills/genres": "games", "skills/godot": "games", "skills/unity": "games", "skills/unreal": "games", "skills/web-engines": "games", "skills/other-engines": "games", "skills/ebitengine": "games", "skills/workflows": "games"}},
+    {"repo": "Leonxlnx/earshot", "commit": "7a7f7c5c70d4a763a1eca4b3666af7c77e313f97", "license": "MIT", "licenseFile": "LICENSE",
+     "take": {"skills": "creative"}}
   ]
 }

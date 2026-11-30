@@ -3,6 +3,8 @@ import { CAD_SKILL_SECTION } from '../src/cad-skill.js';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { GAME_SKILL } from '../src/game-skill.js';
+import { GAME_TOOLS } from '../src/game-mcp.js';
 import { BUILD_COMMANDS, CORE_ALLOWED_COMMANDS, IMAGE_MODEL, IMAGES_SKILL, MEDIA_SKILL, MOTION_SKILL, NEVER_EXPIRES, SERVER_LOCK, seedWorkdir } from '../src/seed.js';
 
 async function tmp() { return fs.mkdtemp(path.join(os.tmpdir(), 'djazzi-seed-')); }
@@ -155,6 +157,19 @@ describe('seedWorkdir', () => {
     expect(await fs.readFile(path.join(dir, 'skills', 'djazzi-motion', 'SKILL.md'), 'utf8')).toBe(MOTION_SKILL + CAD_SKILL_SECTION);
     expect(MOTION_SKILL).toContain('Never GSAP');
     expect(MEDIA_SKILL).toContain('nor for motion design');
+  });
+
+  it('registers the game server with the « Create a game » skill, kept on every boot', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'seed-game-'));
+    const gameServer = { command: 'node', args: ['game.js'], env: { ROWBOAT_WORKDIR: dir, DJAZZI_GAME_ROOT: '/opt/djazzi-game' } };
+    await seedWorkdir({ workDir: dir, instanceToken: 't', assistantModel: 'm', gameServer });
+    await seedWorkdir({ workDir: dir, instanceToken: 't', assistantModel: 'm', gameServer });
+    const mcp = JSON.parse(await fs.readFile(path.join(dir, 'config', 'mcp.json'), 'utf8'));
+    expect(mcp.mcpServers['djazzi-game']).toEqual({ type: 'stdio', ...gameServer });
+    expect(await fs.readFile(path.join(dir, 'skills', 'djazzi-game', 'SKILL.md'), 'utf8')).toBe(GAME_SKILL);
+    // The skill names only tools the server has.
+    for (const name of GAME_SKILL.match(/\bgame_[a-z_]+/g) ?? []) expect(GAME_TOOLS.map((t) => t.name)).toContain(name);
+    expect(GAME_SKILL).toContain('Never recreate an existing game');
   });
 
 });

@@ -1,0 +1,6 @@
+{
+  "title": "{{TITLE}}",
+  "version": "0.1.0",
+  "template": "godot-adventure",
+  "engine": { "godot": "4.7.2" }
+}

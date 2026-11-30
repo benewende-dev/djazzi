@@ -1,0 +1,11 @@
+{
+  "name": "djazzi-game-engines",
+  "private": true,
+  "description": "Web game engines copied into each new game (instance Dockerfile, 30/11/2026). Exact versions; update with npm install --package-lock-only, then test the templates.",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "phaser": "4.2.1",
+    "postprocessing": "6.39.6",
+    "three": "0.187.0"
+  }
+}

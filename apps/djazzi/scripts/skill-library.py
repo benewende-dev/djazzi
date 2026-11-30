@@ -33,8 +33,10 @@ CATEGORIES = {
     "product": "Product: discovery, specs, roadmaps, user experience research",
     "compliance": "Quality and compliance: regulations, audits, data protection, standards",
     "design": "Design: interfaces, brand, layout, animation, design review",
-    "creative": "Creative production: music, video with ffmpeg, 3D with Blender",
-    "code": "Software engineering: architecture, debugging, tests, reviews, web and mobile, games",
+    "creative": "Creative production: music, sound effects, video with ffmpeg, 3D with Blender",
+    "code": "Software engineering: architecture, debugging, tests, reviews, web and mobile",
+    # 30/11/2026: games get their own shelf, beside the « Create a game » skill (game-skill.ts).
+    "games": "Video games: genres, game design, Godot, Unity, Unreal, web engines, art, sound, publishing",
 }
 
 # Know-how only: the agents read these files, they do not run the skills' scripts.
