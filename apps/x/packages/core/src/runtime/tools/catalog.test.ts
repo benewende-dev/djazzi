@@ -279,6 +279,9 @@ const HISTORICAL_KEY_ORDER = [
     "baarasseur-remember",
     "baarasseur-update",
     "baarasseur-ask-approval",
+    // DJAZZI(30/11/2026): Djazzi works by steps (tools/domains/work-plan.ts).
+    "work-plan",
+    "work-section",
     "spawn-agent",
 ];
 

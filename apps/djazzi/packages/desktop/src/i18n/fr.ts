@@ -3412,6 +3412,11 @@ export const FR: Dictionary = {
     // The chat's work folded into steps (renderer components/work-steps.tsx, 09/10/2026).
     "Djazzi is working…": "Djazzi travaille…",
     "Worked": "A travaillé",
+    // DJAZZI(30/11/2026): Djazzi works by steps, its plan in the chat (components/djazzi-work-plan.tsx).
+    "The plan": "Le plan",
+    "Your approval": "Votre accord",
+    "Updating the plan": "Mise à jour du plan",
+    "Opening a section": "Nouvelle section",
     "step": "étape",
     "Getting ready": "Préparation",
     // DJAZZI(08/11/2026): the actions of the work, shown as they happen (components/work-steps.tsx, lib/chat-conversation.ts).

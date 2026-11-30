@@ -70,3 +70,27 @@ describe('segmentTurns', () => {
     expect(segmentTurns(items, false).map((s) => s.kind)).toEqual(['item', 'item', 'item', 'item', 'item'])
   })
 })
+
+// DJAZZI(30/11/2026): Djazzi works by steps (lib/work-plan.ts).
+describe('segmentTurns with a plan', () => {
+  const plan = (status: string): ConversationItem => ({ id: `p${++t}`, name: 'work-plan', input: { steps: [{ text: 'Lire', status }, { text: 'Écrire', status }] }, status: 'completed', timestamp: t * 1000 })
+
+  it('keeps the answer in the open when the plan is ticked after it, the tick in the work', () => {
+    const items = [user('Fais le devis'), plan('in_progress'), tool('workspace-readFile'), say('Voici le devis.'), plan('done'), done()]
+    const segs = segmentTurns(items, false)
+    const work = segs.find((s) => s.kind === 'work')
+    expect(segs.some((s) => s.kind === 'item' && 'content' in s.item && s.item.content === 'Voici le devis.')).toBe(true)
+    expect(work && work.kind === 'work' && work.steps.flatMap((s) => s.items).some((i) => i.id === items[4].id)).toBe(true)
+  })
+
+  it('keeps words followed by a plan tick in the work while the turn runs', () => {
+    const items = [user('Fais le devis'), plan('in_progress'), say('Je lis le modèle.'), plan('in_progress')]
+    expect(segmentTurns(items, true).some((s) => s.kind === 'item' && 'content' in s.item && s.item.content === 'Je lis le modèle.')).toBe(false)
+  })
+
+  it('never titles a step by the plan', () => {
+    const items = [user('Fais le devis'), plan('in_progress'), tool('workspace-readFile'), say('Voici.')]
+    const work = segmentTurns(items, false).find((s) => s.kind === 'work')
+    expect(work && work.kind === 'work' && work.steps[0].title).not.toBe('work-plan')
+  })
+})
