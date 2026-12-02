@@ -35,7 +35,7 @@ export function WorkspaceChatAdapter({ services: p, sessionId, onFocus }: { serv
     onStop={() => perform(async () => restore((await session.stop()).map((entry) => queuedMessageText(entry.message)).join('\n\n')))}
     onRemoveQueued={(id) => perform(() => session.removeQueued(id))}
     onPullQueued={(id) => perform(async () => { const removed = await session.removeQueued(id); if (removed) restore(queuedMessageText(removed.message)) })}
-    onPermissionResponse={(id, _subflow, response) => perform(() => session.respondToPermission(id, response === 'approve' ? 'allow' : 'deny'))}
+    onPermissionResponse={(id, _subflow, response) => session.respondToPermission(id, response === 'approve' ? 'allow' : 'deny')}
     onAskHumanResponse={(id, _subflow, response) => perform(() => session.answerAskHuman(id, response))}
     isRecording={p.voiceOwner === tab.chatId && p.isRecording} recordingText={p.voiceOwner === tab.chatId ? p.recordingText : undefined}
     onStartRecording={() => p.onStartRecordingForTab(tab.id)} onStartCall={(preset) => p.onStartCallForTab(tab.id, preset)} callOnThisChat={!!sessionId && p.callChatId === sessionId} />

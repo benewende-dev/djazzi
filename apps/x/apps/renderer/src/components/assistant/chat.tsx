@@ -74,7 +74,8 @@ export function Chat({ tab, location, visible, focused, services: p, onMove, onN
           onPickPrompt={setPreset} isToolOpenForTab={(id, tool) => p.isToolOpenForTab?.(id, tool)}
           setToolOpenForTab={(id, tool, open) => p.onToolOpenChangeForTab?.(id, tool, open)}
           activeIsWorking={working && !live?.isWaitingOnHuman} activeIsProcessing={working} activeIsReasoning={live?.isReasoning ?? false}
-          onPermissionResponse={(tool, _subflow, response) => action(() => session.respondToPermission(tool, response === 'approve' ? 'allow' : 'deny'))}
+          // The card shows the answer on its way and a failure itself (02/12/2026).
+          onPermissionResponse={(tool, _subflow, response) => session.respondToPermission(tool, response === 'approve' ? 'allow' : 'deny')}
           onAskHumanResponse={(tool, _subflow, response) => action(() => session.answerAskHuman(tool, response))}
           onCodePermissionResponse={p.onCodePermissionResponse}
           onComposioConnected={(slug) => p.onComposioConnected?.(slug, tab.id)}

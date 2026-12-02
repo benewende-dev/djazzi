@@ -15,6 +15,7 @@ import {
 } from '@x/shared/src/turns.js'
 import type { SendMessageConfig, SessionsClient } from './client'
 import type { SessionFeedListener } from './feed'
+import { ANSWER_RETRY_DELAYS_MS, deliverAnswer } from './answer-delivery'
 import {
   applyOverlay,
   buildSessionChatState,
@@ -57,6 +58,8 @@ export interface SessionChatStoreDeps {
   // How long a sent message may wait for its turn on the feed before the
   // store fetches it itself (a feed that is down shows nothing otherwise).
   sentTurnGraceMs?: number
+  // Waits between attempts to deliver an answer (answer-delivery.ts).
+  answerRetryDelaysMs?: readonly number[]
 }
 
 // One flush per animation frame: an end-of-turn burst (model_call_completed
@@ -100,6 +103,10 @@ export class SessionChatStore {
   private readonly subscribeDeltas: (turnId: string) => () => void
   private readonly subscribeResync: ((listener: () => void) => () => void) | null
   private readonly sentTurnGraceMs: number
+  private readonly answerRetryDelaysMs: readonly number[]
+  // One delivery per pending ask: a second click while the first is on its
+  // way joins it instead of sending the answer twice.
+  private readonly answering = new Map<string, Promise<void>>()
   private feedDisconnect: (() => void) | null = null
   private resyncDisconnect: (() => void) | null = null
   private sessionFeedDisconnect: (() => void) | null = null
@@ -142,6 +149,7 @@ export class SessionChatStore {
     this.subscribeDeltas = deps.subscribeDeltas
     this.subscribeResync = deps.subscribeResync ?? null
     this.sentTurnGraceMs = deps.sentTurnGraceMs ?? 1500
+    this.answerRetryDelaysMs = deps.answerRetryDelaysMs ?? ANSWER_RETRY_DELAYS_MS
     this.scheduleEmit = deps.scheduleEmit ?? defaultScheduleEmit
   }
 
@@ -384,13 +392,31 @@ export class SessionChatStore {
   ): Promise<void> => {
     const turnId = this.snapshot.latestTurnId
     if (!turnId) return
-    await this.client.respondToPermission(turnId, toolCallId, decision, metadata)
+    await this.answer(turnId, toolCallId, () =>
+      this.client.respondToPermission(turnId, toolCallId, decision, metadata))
   }
 
   answerAskHuman = async (toolCallId: string, answer: string): Promise<void> => {
     const turnId = this.snapshot.latestTurnId
     if (!turnId) return
-    await this.client.respondToAskHuman(turnId, toolCallId, answer)
+    await this.answer(turnId, toolCallId, () =>
+      this.client.respondToAskHuman(turnId, toolCallId, answer))
+  }
+
+  private answer(turnId: string, toolCallId: string, send: () => Promise<void>): Promise<void> {
+    const key = `${turnId}:${toolCallId}`
+    const inFlight = this.answering.get(key)
+    if (inFlight) return inFlight
+    const delivery = deliverAnswer(send, this.answerRetryDelaysMs)
+      .then((outcome) => {
+        // The turn already had an answer (the phone, or a first send that
+        // landed during a freeze): the screen is behind, read it again.
+        // This was the branding layer's job (desktop-layout.mjs, 07/11/2026).
+        if (outcome === 'settled') this.resync()
+      })
+      .finally(() => this.answering.delete(key))
+    this.answering.set(key, delivery)
+    return delivery
   }
 
   // Stops the latest turn. Pending queued messages are drained by the stop
