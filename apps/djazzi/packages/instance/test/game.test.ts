@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createGameTools, godotPreset, type Exec } from '../src/game-mcp.js';
 import { bump, plain, THREE_ADDONS, TEMPLATES } from '../src/game-project.js';
 import { pickFiles } from '../src/game-assets.js';
-import { keyOf } from '../src/game-playtest.js';
+import { browserCommand, keyOf } from '../src/game-playtest.js';
 import { listFiles, zipFolder } from '../src/game-zip.js';
 
 // The game tools (30/11/2026) with real git and the real templates; the
@@ -227,5 +227,15 @@ describe('export, keys and zip', () => {
     expect(keyOf('a')).toEqual({ key: 'a', code: 'KeyA', keyCode: 65 });
     expect(keyOf('Space')?.code).toBe('Space');
     expect(keyOf('F13')).toBeNull();
+  });
+});
+
+describe('browserCommand', () => {
+  // 02/12/2026: Chromium's software GL starved rowboat-server on the instance's single vCPU.
+  it('runs Chromium at the lowest priority on the instance (Linux)', () => {
+    expect(browserCommand('/usr/bin/chromium', ['--headless=new'], 'linux')).toEqual(['nice', ['-n', '19', '/usr/bin/chromium', '--headless=new']]);
+  });
+  it('runs it as is elsewhere', () => {
+    expect(browserCommand('/Applications/Chromium', ['--headless=new'], 'darwin')).toEqual(['/Applications/Chromium', ['--headless=new']]);
   });
 });

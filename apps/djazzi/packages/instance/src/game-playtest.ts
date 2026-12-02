@@ -90,6 +90,17 @@ export function keyOf(name: string): { key: string; code: string; keyCode: numbe
   return null;
 }
 
+// 02/12/2026: an 8 s playtest kept Chromium's software GL (SwiftShader) on
+// ~3 cores for 38 s (measured on a Mac, notes in the PR). An instance has one
+// shared vCPU: rowboat-server starved for the whole playtest (`[Apps] main
+// event-loop stalled` up to ~10 s), and the desktop's « Autoriser » went
+// unanswered. Chromium and every process it starts run at the lowest
+// priority, so the server keeps the CPU whenever it needs it; the game only
+// plays slower. `nice` execs Chromium, so the pid stays Chromium's.
+export function browserCommand(chromium: string, args: string[], platform: NodeJS.Platform = process.platform): [string, string[]] {
+  return platform === 'linux' ? ['nice', ['-n', '19', chromium, ...args]] : [chromium, args];
+}
+
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 /** Plays `entry` of `root` for `seconds`, following `steps`; pictures go to `shotsDir`. */
@@ -99,11 +110,12 @@ export async function playtest(opts: {
 }): Promise<PlayReport> {
   const site = await serveFolder(opts.root);
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'djazzi-play-'));
-  const proc = spawn(opts.chromium, [
+  const [command, args] = browserCommand(opts.chromium, [
     '--headless=new', '--no-sandbox', '--disable-gpu-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio',
     '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`,
     '--remote-debugging-port=0', `--window-size=${opts.width},${opts.height}`, 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  ]);
+  const proc = spawn(command, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   const errors: string[] = [];
   const missing: string[] = [];
   try {
