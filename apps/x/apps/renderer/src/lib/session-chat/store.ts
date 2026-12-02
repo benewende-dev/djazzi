@@ -408,6 +408,12 @@ export class SessionChatStore {
     const inFlight = this.answering.get(key)
     if (inFlight) return inFlight
     const delivery = deliverAnswer(send, this.answerRetryDelaysMs)
+      .then((outcome) => {
+        // The turn already had an answer (the phone, or a first send that
+        // landed during a freeze): the screen is behind, read it again.
+        // This was the branding layer's job (desktop-layout.mjs, 07/11/2026).
+        if (outcome === 'settled') this.resync()
+      })
       .finally(() => this.answering.delete(key))
     this.answering.set(key, delivery)
     return delivery

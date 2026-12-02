@@ -21,17 +21,20 @@ export function isAlreadySettled(error: unknown): boolean {
   return ALREADY_SETTLED.test(message)
 }
 
+/** `settled`: the turn already had an answer, so the screen is behind and should be read again. */
+export type Delivery = 'delivered' | 'settled'
+
 export async function deliverAnswer(
   send: () => Promise<void>,
   delaysMs: readonly number[] = ANSWER_RETRY_DELAYS_MS,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-): Promise<void> {
+): Promise<Delivery> {
   for (let attempt = 0; ; attempt++) {
     try {
       await send()
-      return
+      return 'delivered'
     } catch (error) {
-      if (isAlreadySettled(error)) return
+      if (isAlreadySettled(error)) return 'settled'
       if (attempt >= delaysMs.length) throw error
       await sleep(delaysMs[attempt])
     }

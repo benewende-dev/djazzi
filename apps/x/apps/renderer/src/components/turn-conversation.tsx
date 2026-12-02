@@ -158,6 +158,16 @@ export function TurnConversation({
   // Set) so "never toggled" stays distinct from an explicit collapse — the
   // per-tool default below only applies while there's no explicit choice.
   const [localOpenTools, setLocalOpenTools] = React.useState<ReadonlyMap<string, boolean>>(() => new Map())
+  // Answers on their way (tool call ids): dropped again if every retry failed.
+  const [sent, setSent] = React.useState<ReadonlySet<string>>(() => new Set())
+  const answering = (id: string, result: void | Promise<void>): void | Promise<void> => {
+    if (!(result instanceof Promise)) return result
+    setSent((prev) => new Set(prev).add(id))
+    return result.catch((error: unknown) => {
+      setSent((prev) => { const next = new Set(prev); next.delete(id); return next })
+      throw error
+    })
+  }
   const isToolOpenExplicit = isToolOpenProp ?? ((toolId: string) => localOpenTools.get(toolId))
   // Explicit user choice wins; otherwise coding-run cards default open (the
   // run card is the primary output surface) and everything else stays closed.
@@ -487,8 +497,8 @@ export function TurnConversation({
                   <PermissionRequest
                     toolCall={permRequest.toolCall}
                     permission={permRequest.permission}
-                    onApprove={() => onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'approve')}
-                    onDeny={() => onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'deny')}
+                    onApprove={() => answering(permRequest.toolCall.toolCallId, onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'approve'))}
+                    onDeny={() => answering(permRequest.toolCall.toolCallId, onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'deny'))}
                     isProcessing={permissionIsProcessing}
                     response={response}
                   />
@@ -503,8 +513,11 @@ export function TurnConversation({
 
   // DJAZZI(05/10/2026): the agent's backstage stays out of the chat (lib/chat-steps.ts);
   // DJAZZI(09/10/2026): its work is folded into steps, the answer in the open (lib/work-steps.ts).
+  // DJAZZI(02/12/2026, maquette « Accord : état Envoi »): once the person
+  // answered, the work says « Working… » again, not « Waiting for your
+  // approval », while the answer is on its way.
   const waitsForPerson = (list: ConversationItem[]) =>
-    list.some((it) => isToolCall(it) && !!permissionRequests.get(it.id) && !permissionResponses.get(it.id))
+    list.some((it) => isToolCall(it) && !!permissionRequests.get(it.id) && !permissionResponses.get(it.id) && !sent.has(it.id))
   return (
     <div className={cn('flex w-full flex-col gap-8', className)}>
       {segmentTurns(shownSteps(items), working).map((seg) =>

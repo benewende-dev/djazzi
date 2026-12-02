@@ -11,6 +11,9 @@ import type { Dictionary } from "./translate.js";
 
 export const FR: Dictionary = {
   exact: {
+    // DJAZZI(02/12/2026): the approval card while its answer is on its way (maquette « Accord : état Envoi »).
+    "The instance is busy. Sending again in a few seconds, your answer is not lost.": "L’instance est occupée. Nouvel envoi dans quelques secondes, votre réponse n’est pas perdue.",
+    "Answer not sent: the instance is not responding. Click again.": "Réponse non envoyée : l’instance ne répond pas. Cliquez à nouveau.",
     // DJAZZI(07/11/2026): the agent on the phone, its pace and quiet hours (mobile djazzi-agent-notifications.tsx).
     "Your agent": "Votre agent",
     "What Djazzi tells you on this phone, even when the app is closed.": "Ce que Djazzi vous dit sur ce téléphone, même app fermée.",

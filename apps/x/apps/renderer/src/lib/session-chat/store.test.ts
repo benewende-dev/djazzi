@@ -462,7 +462,11 @@ describe('SessionChatStore', () => {
     client.respondToPermission = async () => {
       throw new Error("Error invoking remote method 'sessions:respondToPermission': Error: no pending permission for tool call tc1")
     }
+    const reads = client.calls.filter((c) => c.method === 'get').length
     await expect(store.respondToPermission('tc1', 'allow')).resolves.toBeUndefined()
+    // The screen was behind: the session is read again.
+    await Promise.resolve()
+    expect(client.calls.filter((c) => c.method === 'get').length).toBeGreaterThan(reads)
   })
 
   it('rejects sendMessage without an active session', async () => {

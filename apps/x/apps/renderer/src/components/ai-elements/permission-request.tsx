@@ -98,6 +98,9 @@ export const PermissionRequest = ({
   const [sending, setSending] = useState<'approve' | 'deny' | null>(null);
   const [slow, setSlow] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Delivered, waiting for the turn's event to fold the card: the instance
+  // is no longer busy with it, so the « keeps sending » line goes.
+  const [delivered, setDelivered] = useState(false);
   useEffect(() => {
     if (!sending) return;
     const timer = setTimeout(() => setSlow(true), SLOW_MS);
@@ -110,8 +113,9 @@ export const PermissionRequest = ({
     setSending(which);
     setSlow(false);
     setFailed(false);
+    setDelivered(false);
     // Delivered: stay on « Sending… » until the turn's event folds the card.
-    result.catch(() => {
+    result.then(() => setDelivered(true), () => {
       setSending(null);
       setSlow(false);
       setFailed(true);
@@ -260,7 +264,7 @@ export const PermissionRequest = ({
           </Button>
         </div>
       </div>
-      {slow && sending && (
+      {slow && sending && !delivered && (
         <p role="status" className="mt-2 text-xs text-muted-foreground">
           The instance is busy. Sending again in a few seconds, your answer is not lost.
         </p>

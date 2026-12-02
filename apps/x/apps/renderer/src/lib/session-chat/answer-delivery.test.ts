@@ -24,11 +24,12 @@ describe('deliverAnswer', () => {
 
   it('stops at once when the turn already holds an answer', async () => {
     let calls = 0
-    await deliverAnswer(async () => {
+    const outcome = await deliverAnswer(async () => {
       calls++
       throw new Error('no pending permission for tool call tc1')
     }, [1, 1], noWait)
     expect(calls).toBe(1)
+    expect(outcome).toBe('settled')
   })
 
   it('recognises the runtime words for a settled ask', () => {
