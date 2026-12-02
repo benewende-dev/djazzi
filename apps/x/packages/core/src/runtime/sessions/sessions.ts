@@ -16,6 +16,7 @@ import {
     type ModelDescriptor,
     type ToolResultData,
     type TurnState,
+    type TurnStreamEvent,
     deriveTurnStatus,
     inlineAgentId,
     isInlineAgentRequest,
@@ -481,12 +482,24 @@ export class SessionsImpl implements ISessions {
         decision: "allow" | "deny",
         metadata?: JsonValue,
     ): Promise<void> {
-        await this.advanceWithInput(turnId, {
-            type: "permission_decision",
-            toolCallId,
-            decision,
-            ...(metadata === undefined ? {} : { metadata }),
-        });
+        // DJAZZI(02/12/2026): answer once the decision is durable, not when
+        // the rest of the turn ends. The desktop's « Autoriser » waited on an
+        // HTTP request held open for the whole continuation (minutes, through
+        // the control-plane gateway) while the button showed nothing; a
+        // second click then failed with « no pending permission ». The turn
+        // still runs to its end in the background, as after sendMessage.
+        await this.advanceUntil(
+            turnId,
+            {
+                type: "permission_decision",
+                toolCallId,
+                decision,
+                ...(metadata === undefined ? {} : { metadata }),
+            },
+            (event) =>
+                event.type === "tool_permission_resolved" &&
+                event.toolCallId === toolCallId,
+        );
     }
 
     async respondToAskHuman(
@@ -494,11 +507,18 @@ export class SessionsImpl implements ISessions {
         toolCallId: string,
         answer: string,
     ): Promise<void> {
-        await this.advanceWithInput(turnId, {
-            type: "async_tool_result",
-            toolCallId,
-            result: { output: answer, isError: false },
-        });
+        // DJAZZI(02/12/2026): same as respondToPermission — the answer is
+        // acknowledged once it is written, not when the turn ends.
+        await this.advanceUntil(
+            turnId,
+            {
+                type: "async_tool_result",
+                toolCallId,
+                result: { output: answer, isError: false },
+            },
+            (event) =>
+                event.type === "tool_result" && event.toolCallId === toolCallId,
+        );
     }
 
     async deliverAsyncToolResult(
@@ -737,6 +757,25 @@ export class SessionsImpl implements ISessions {
         await execution.outcome;
     }
 
+    // Resolves as soon as the advance streams the event that makes the input
+    // durable (`accepted`), or when the advance settles first; rejects like
+    // the advance (TurnInputError for an input that matches nothing pending).
+    private async advanceUntil(
+        turnId: string,
+        input: TurnExternalInput,
+        accepted: (event: TurnStreamEvent) => boolean,
+    ): Promise<void> {
+        const sessionId = await this.sessionIdOf(turnId);
+        let ack!: () => void;
+        const acked = new Promise<void>((resolve) => {
+            ack = resolve;
+        });
+        const execution = this.startTrackedAdvance(sessionId, turnId, input, (event) => {
+            if (accepted(event)) ack();
+        });
+        await Promise.race([acked, execution.outcome.then(() => undefined)]);
+    }
+
     // Every advance this layer initiates: keep the abort controller for
     // stopTurn and update the index entry when the outcome settles. Live
     // event delivery is not this layer's job — the runtime publishes every
@@ -746,6 +785,7 @@ export class SessionsImpl implements ISessions {
         sessionId: string | null,
         turnId: string,
         input?: TurnExternalInput,
+        onEvent?: (event: TurnStreamEvent) => void,
     ): TurnExecution {
         const controller = new AbortController();
         // A session turn is a user-facing chat: mark it active so background
@@ -774,7 +814,7 @@ export class SessionsImpl implements ISessions {
         void (async () => {
             try {
                 for await (const event of execution.events) {
-                    void event;
+                    onEvent?.(event);
                 }
             } catch {
                 // Infrastructure failures surface through the outcome.

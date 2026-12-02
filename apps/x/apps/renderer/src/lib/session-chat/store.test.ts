@@ -133,6 +133,8 @@ function makeStore(
     // Past any test unless one asks: a sent turn is fetched only when the
     // feed never brought it.
     sentTurnGraceMs: options.sentTurnGraceMs ?? 60_000,
+    // No real waits between delivery attempts in tests.
+    answerRetryDelaysMs: [0, 0, 0],
     subscribeDeltas: (turnId) => {
       deltaSubs.push(turnId)
       return () => {
@@ -435,6 +437,32 @@ describe('SessionChatStore', () => {
       { method: 'respondToAskHuman', args: ['turn-1', 'ah1', '42'] },
       { method: 'stopTurn', args: ['turn-1'] },
     ])
+  })
+
+  // 02/12/2026: « Autoriser » clicked during a freeze of the instance.
+  it('sends an answer again after a transient failure, and once for a double click', async () => {
+    const { client, store, emit } = makeStore()
+    client.sessions.set(S1, sessionState(S1, []))
+    await store.setSession(S1)
+    emit(turnEvent(S1, 'turn-1', created('turn-1', S1)))
+    let failures = 1
+    client.respondToPermission = async (...args: unknown[]) => {
+      client.calls.push({ method: 'respondToPermission', args })
+      if (failures-- > 0) throw new Error('fetch failed')
+    }
+    await Promise.all([store.respondToPermission('tc1', 'allow'), store.respondToPermission('tc1', 'allow')])
+    expect(client.calls.filter((c) => c.method === 'respondToPermission')).toHaveLength(2)
+  })
+
+  it('counts an answer the turn already holds as delivered', async () => {
+    const { client, store, emit } = makeStore()
+    client.sessions.set(S1, sessionState(S1, []))
+    await store.setSession(S1)
+    emit(turnEvent(S1, 'turn-1', created('turn-1', S1)))
+    client.respondToPermission = async () => {
+      throw new Error("Error invoking remote method 'sessions:respondToPermission': Error: no pending permission for tool call tc1")
+    }
+    await expect(store.respondToPermission('tc1', 'allow')).resolves.toBeUndefined()
   })
 
   it('rejects sendMessage without an active session', async () => {
