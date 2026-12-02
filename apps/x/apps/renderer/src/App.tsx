@@ -4954,6 +4954,8 @@ function App() {
       )
     } catch (error) {
       console.error('Failed to authorize permission:', error)
+      // The card says the answer was not sent (02/12/2026); it was silent here.
+      throw error
     }
   }, [runId, sessionChat])
 
