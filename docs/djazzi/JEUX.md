@@ -70,7 +70,7 @@ journal des changements reste celui du jour.
 | `game_new` | Crée le jeu depuis un gabarit, avec ses moteurs et la version 0.1.0 |
 | `game_version`, `game_versions`, `game_restore` | L'historique ci-dessus |
 | `game_assets` | Ciels HDR, textures PBR et modèles glTF de Poly Haven (CC0), cités dans `CREDITS.md` ; seuls `api.polyhaven.com` et `dl.polyhaven.org` sont joints, 80 Mo au plus par ressource |
-| `game_playtest` | Joue le jeu dans Chromium sans écran, en ordinateur ou en téléphone, et rend erreurs, fichiers manquants, captures (vides ou non) et ce que dit `window.__game`. Les images par seconde sont celles d'un rendu logiciel : elles comparent deux versions, pas la machine du joueur |
+| `game_playtest` | Joue le jeu dans Chromium sans écran, en ordinateur ou en téléphone, et rend erreurs, fichiers manquants, captures (vides ou non) et ce que dit `window.__game`. Les images par seconde sont celles d'un rendu logiciel : elles comparent deux versions, pas la machine du joueur. Chromium tourne à la priorité la plus basse (`nice -n 19`) : l'instance n'a qu'un cœur partagé, et le serveur doit garder la main pendant l'essai (02/12/2026) |
 | `game_sound` | Un son, une ambiance ou une boucle par earshot, sur l'instance |
 | `game_export` | Zip web, ou export Godot (web, Windows, Linux, macOS) |
 | `game_itch_key`, `game_publish_itch` | La clé itch.io de la personne, puis l'envoi par butler, seulement après son accord |
