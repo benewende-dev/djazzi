@@ -87,7 +87,7 @@ export const GAME_TOOLS: ToolDef[] = [
     type: 'object', required: ['folder'], properties: {
       folder: { type: 'string', description: 'Workspace folder holding the game (for a Djazzi app: apps/<slug>/dist).' },
       entry: { type: 'string', description: 'Page inside the folder; default index.html.' },
-      seconds: { type: 'number', description: 'How long to play, 3 to 60; default 12.' },
+      seconds: { type: 'number', description: 'How long to play, 3 to 30; default 12. Software rendering makes a playtest last several times longer than this.' },
       steps: { type: 'array', description: 'What the player does: {at: seconds, key: "ArrowLeft"|"Space"|"Enter"|"a"…, hold: seconds} or {at, tap: [x, y]}.', items: { type: 'object' } },
       shots: { type: 'number', description: 'Screenshots spread over the play, 1 to 6; default 3.' },
       phone: { type: 'boolean', description: 'Play in a 390×844 touch screen instead of 1280×720.' },
@@ -256,7 +256,10 @@ export function createGameTools(deps: GameDeps) {
         const entry = typeof args.entry === 'string' && args.entry.trim() ? args.entry.trim().replace(/^\/+/, '') : 'index.html';
         const entryFile = await inside(path.join(await relative(root), entry.split('?')[0]), true);
         if (!entryFile || !entryFile.startsWith(root + path.sep)) return refuse('no_entry', `There is no ${entry} in this folder.`);
-        const seconds = Math.min(60, Math.max(3, Number(args.seconds) || 12));
+        // 02/12/2026: 30 s at most, so the play fits in the playtest's time
+        // budget (PLAY_BUDGET_MS, under the MCP client's 60 s) with room for
+        // Chromium's start and the screenshots.
+        const seconds = Math.min(30, Math.max(3, Number(args.seconds) || 12));
         const count = Math.min(6, Math.max(1, Math.round(Number(args.shots) || 3)));
         const steps: PlayStep[] = [];
         for (const raw of Array.isArray(args.steps) ? args.steps.slice(0, 200) : []) {
@@ -279,14 +282,17 @@ export function createGameTools(deps: GameDeps) {
         }
         const shots = await Promise.all(report.shots.map(async (s) => ({ ...s, file: await relative(s.file) })));
         const lines = [
-          report.ok ? `Played ${seconds} s without an error.` : `Played ${seconds} s: problems to fix.`,
+          report.cut !== undefined
+            ? `Stopped after ${report.cut} s, before the end of the play: this instance draws in software and was too slow to finish in time. This says nothing against the game. Play again with fewer seconds and fewer shots; the errors below are real.`
+            : report.ok ? `Played ${seconds} s without an error.` : `Played ${seconds} s: problems to fix.`,
           ...report.errors.map((e) => `Error: ${e}`),
           ...report.missing.map((m) => `Missing file: ${m}`),
           ...shots.map((s) => `Screenshot at ${s.at} s: ${s.file}${s.blank ? ' — BLANK, nothing drawn' : ''}`),
-          report.canvas ? '' : 'No <canvas> on the page.',
+          // A cut-short play never read the page: no claim about its canvas or drill.
+          report.canvas || report.cut !== undefined ? '' : 'No <canvas> on the page.',
           // Headless Chromium draws in software: the figure compares versions of one game, it is not the player's frame rate.
           report.game ? `Game says: state ${String(report.game.state)}, ${String(report.game.fps ?? '?')} fps in software rendering, ${String(report.game.frames ?? '?')} frames.` : '',
-          !report.drill ? 'No drill (window.__game.drill): hits on enemies were not tried.'
+          !report.drill ? (report.cut !== undefined ? '' : 'No drill (window.__game.drill): hits on enemies were not tried.')
             : report.drill.skipped ? `Drill skipped: the game was "${String(report.drill.skipped)}" at mid-play, so hits were not tried.`
             : report.drill.failed ? 'Drill failed: hitting an enemy throws (see the error).'
             : `Drill at ${seconds / 2} s: ${String(report.drill.hit ?? '?')} enemies hit, ${String(report.drill.killed ?? '?')} killed; the play went on after it.`,
