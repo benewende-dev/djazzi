@@ -286,6 +286,10 @@ export function createGameTools(deps: GameDeps) {
           report.canvas ? '' : 'No <canvas> on the page.',
           // Headless Chromium draws in software: the figure compares versions of one game, it is not the player's frame rate.
           report.game ? `Game says: state ${String(report.game.state)}, ${String(report.game.fps ?? '?')} fps in software rendering, ${String(report.game.frames ?? '?')} frames.` : '',
+          !report.drill ? 'No drill (window.__game.drill): hits on enemies were not tried.'
+            : report.drill.skipped ? `Drill skipped: the game was "${String(report.drill.skipped)}" at mid-play, so hits were not tried.`
+            : report.drill.failed ? 'Drill failed: hitting an enemy throws (see the error).'
+            : `Drill at ${seconds / 2} s: ${String(report.drill.hit ?? '?')} enemies hit, ${String(report.drill.killed ?? '?')} killed; the play went on after it.`,
         ].filter(Boolean);
         return reply(lines.join('\n'), { playtest: { ...report, shots } }, !report.ok);
       }

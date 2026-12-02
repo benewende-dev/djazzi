@@ -20,6 +20,8 @@ export interface PlayReport {
   title: string;
   /** What the game itself says through `window.__game` (state, fps, frames…), when the templates' convention is followed. */
   game: Record<string, unknown> | null;
+  /** What `window.__game.drill()` did at mid-play (hits every enemy, kills one), or null when the game has none. */
+  drill: Record<string, unknown> | null;
 }
 
 const TYPES: Record<string, string> = {
@@ -133,7 +135,17 @@ export async function playtest(opts: {
     await page('Page.navigate', { url: `${site.url}${entryPath.split('/').map(encodeURIComponent).join('/')}?${search}` });
     const start = Date.now();
     const shots: PlayReport['shots'] = [];
+    let drill: Record<string, unknown> | null = null;
     const events = [
+      // 02/12/2026: a scenario of key presses never hits anyone, and a game
+      // that crashed on its first hit passed. At mid-play the game's own
+      // drill (window.__game.drill, three-action's combat.js) hits through the
+      // same code as a bullet; the errors it causes land in the report.
+      { at: opts.seconds / 2, run: async () => {
+        const { result, exceptionDetails } = await page('Runtime.evaluate', { returnByValue: true, expression: `typeof window.__game?.drill === 'function' ? window.__game.drill() : null` });
+        if (exceptionDetails) { errors.push(exceptionDetails.exception?.description ?? exceptionDetails.text ?? 'drill failed'); drill = { failed: true }; }
+        else if (result?.value) drill = result.value;
+      } },
       ...opts.steps.map((s) => ({ at: s.at, run: async () => {
         if (s.tap) {
           const [x, y] = s.tap;
@@ -168,7 +180,7 @@ export async function playtest(opts: {
     const { result } = await page('Runtime.evaluate', { returnByValue: true, expression: `({ canvas: !!document.querySelector('canvas'), title: document.title, game: window.__game ? JSON.parse(JSON.stringify(window.__game)) : null })` });
     browser.close();
     const unique = (list: string[]) => [...new Set(list)].slice(0, 20).map((e) => e.slice(0, 400));
-    const report = { errors: unique(errors), missing: unique(missing), shots, canvas: !!result?.value?.canvas, title: String(result?.value?.title ?? ''), game: result?.value?.game ?? null };
+    const report = { errors: unique(errors), missing: unique(missing), shots, canvas: !!result?.value?.canvas, title: String(result?.value?.title ?? ''), game: result?.value?.game ?? null, drill };
     // A game that reports `state: 'error'` failed to boot even when nothing was thrown.
     const failed = report.game?.state === 'error';
     return { ok: !failed && !report.errors.length && !report.missing.length && shots.every((s) => !s.blank), ...report };

@@ -54,6 +54,8 @@ async function boot() {
   gfx.follow(player.model.root.position); gfx.render(0);
   ui.show('menu'); game.state = 'menu';
 
+  // L'essai automatique appelle `__game.drill()` en pleine partie (game_playtest).
+  game.drill = () => (game.state === 'playing' ? combat.drill() : { skipped: game.state });
   function start() { audio.unlock(); ui.show(null); game.state = 'playing'; canvas.focus(); if (!input.isTouch) canvas.requestPointerLock?.()?.catch?.(() => {}); }
   function pause() { if (game.state !== 'playing') return; game.state = 'paused'; input.release(); ui.show('pause'); }
   function resume() { start(); }

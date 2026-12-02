@@ -39,7 +39,11 @@ reste quand le fichier manque (un jeu fait avant), avec la même interface.
 
 Les gabarits web lisent deux conventions que l'essai automatique utilise :
 `?autoplay=1` lance la partie sans clic, `window.__game` donne l'état
-(`playing`, `win`, `lose`, `error`) et les images par seconde. Les moteurs sont
+(`playing`, `win`, `lose`, `error`) et les images par seconde. Depuis le
+02/12/2026, `window.__game.drill()` (action 3D) touche chaque ennemi puis en
+abat un, par le même code qu'une balle (`hurtEnemy`) : l'essai l'appelle à
+mi-partie, parce qu'un scénario de touches ne touche jamais personne et qu'un
+jeu qui plantait au premier coup passait l'essai. Les moteurs sont
 copiés dans le dossier du jeu (`vendor/`) : aucun script ne vient d'un autre
 site, le jeu marche hors ligne et sur itch.io. Une image ou un son déclaré dans
 `game.json` (`images`, `sounds`) remplace ce que le gabarit dessine ou

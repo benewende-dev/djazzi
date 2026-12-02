@@ -122,18 +122,38 @@ export function createCombat({ scene, camera, RAPIER, physics, player, world, fx
     alertAll(player.position(), 35);
     if (!hit) return;
     const e = byCollider.get(hit.collider.handle);
-    if (e && e.alive) {
-      const head = hit.point.y > e.body.translation().y + 0.55;
-      e.health -= WEAPON.damage * (head ? WEAPON.headshot : 1); e.model.hit();
-      fx.blood(hit.point, dir.clone().negate());
-      if (e.state !== 'attack') { e.state = 'attack'; e.seen = 1; e.lastKnown.copy(player.chest()); }
-      if (e.health <= 0) { e.alive = false; pw.removeCollider(e.collider, false); byCollider.delete(e.collider.handle); hud.hit(true, head); audio.play('kill'); hud.kills(enemies.filter((x) => !x.alive).length, enemies.length); }
-      else { hud.hit(false, head); audio.play('hit'); }
-      return;
-    }
+    if (e && e.alive) { hurtEnemy(e, hit.point, dir); return; }
     fx.sparks(hit.point, hit.normal); fx.decal(hit.point, hit.normal);
     const parent = hit.collider.parent();
     if (parent && parent.isDynamic()) parent.applyImpulseAtPoint({ x: dir.x * 3, y: dir.y * 3 + 0.6, z: dir.z * 3 }, hit.point, true);
+  }
+
+  // Une balle qui touche un ennemi. Toute réaction au coup (repli, cri,
+  // riposte) se met ici : l'essai automatique passe par cette même fonction
+  // (drill, ci-dessous), comme une vraie balle.
+  function hurtEnemy(e, point, dir) {
+    const head = point.y > e.body.translation().y + 0.55;
+    e.health -= WEAPON.damage * (head ? WEAPON.headshot : 1); e.model.hit();
+    fx.blood(point, dir.clone().negate());
+    if (e.state !== 'attack') { e.state = 'attack'; e.seen = 1; e.lastKnown.copy(player.chest()); }
+    if (e.health <= 0) { e.alive = false; pw.removeCollider(e.collider, false); byCollider.delete(e.collider.handle); hud.hit(true, head); audio.play('kill'); hud.kills(enemies.filter((x) => !x.alive).length, enemies.length); }
+    else { hud.hit(false, head); audio.play('hit'); }
+  }
+
+  // L'exercice de l'essai automatique (02/12/2026) : un essai qui ne fait
+  // qu'appuyer sur des touches ne touche jamais personne, et un bug dans la
+  // réaction au coup passait. Chaque ennemi prend une balle au torse, puis le
+  // premier est abattu ; la partie continue, et l'essai lit les erreurs.
+  function drill() {
+    const alive = enemies.filter((e) => e.alive);
+    for (const e of alive) {
+      const t = e.body.translation(), from = player.chest();
+      const point = new THREE.Vector3(t.x, t.y + 0.3, t.z);
+      hurtEnemy(e, point, point.clone().sub(from).normalize());
+    }
+    const first = alive.find((e) => e.alive);
+    for (let i = 0; first && first.alive && i < 50; i++) { const t = first.body.translation(); hurtEnemy(first, new THREE.Vector3(t.x, t.y + 0.3, t.z), new THREE.Vector3(0, 0, 1)); }
+    return { hit: alive.length, killed: alive.filter((e) => !e.alive).length };
   }
 
   function reset() {
@@ -144,5 +164,5 @@ export function createCombat({ scene, camera, RAPIER, physics, player, world, fx
     hud.kills(0, enemies.length);
   }
 
-  return { update, reset, enemies, weapon, remaining: () => enemies.filter((e) => e.alive).length };
+  return { update, reset, drill, enemies, weapon, remaining: () => enemies.filter((e) => e.alive).length };
 }
