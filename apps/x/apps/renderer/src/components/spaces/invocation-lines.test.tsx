@@ -69,7 +69,7 @@ beforeEach(() => {
 const names = new Map([['echo', 'Echo'], ['harsh', 'Harsh']])
 function lines(list: spaces.Invocation[], viewer: { selfId: string; isAdmin?: boolean; member?: boolean }, orgId = `org-${Math.random()}`) {
     return render(
-        <SpaceAccessContext.Provider value={{ writable: viewer.member ?? true, archived: false }}>
+        <SpaceAccessContext.Provider value={{ member: viewer.member ?? true, writable: viewer.member ?? true, archived: false, join: () => {}, joining: false }}>
         <SpaceMembersProvider members={names}>
             <SpaceInvocationsProvider byMessage={new Map([['m1', list]])} orgId={orgId} selfId={viewer.selfId} isAdmin={viewer.isAdmin ?? false}>
                 <InvocationLines messageId="m1" />
@@ -124,6 +124,17 @@ describe('InvocationLines', () => {
         cleanup()
         stop = false
         lines([invocation('w2', 'working')], { selfId: 'harsh' })
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getAgentCapabilities', expect.anything()))
+        expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    })
+
+    // A message folded into the running turn (steers, 2026-11-05): says so, cancellable until taken, never stopped on its own.
+    it('says a steer is being added, then folded in, with Cancel while pending and no Stop of its own', async () => {
+        stop = true
+        lines([invocation('s1', 'pending', { steers: 'turn' }), invocation('s2', 'working', { steers: 'turn', foldedAt: new Date().toISOString() })], { selfId: 'harsh' })
+        expect(screen.getByText('Adding this to what Echo is doing')).toBeInTheDocument()
+        expect(screen.getByText('Echo folded this into its current turn')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getAgentCapabilities', expect.anything()))
         expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
     })

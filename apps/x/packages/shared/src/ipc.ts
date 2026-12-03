@@ -7,6 +7,7 @@ import { RelPath, Encoding, Stat, DirEntry, ReaddirOptions, ReadFileResult, Work
 import { ListToolsResponse } from './mcp.js';
 import { AskHumanResponsePayload, CreateRunOptions, Run, ListRunsResponse, ToolPermissionAuthorizePayload } from './runs.js';
 import { DjazziModelMeta, LlmProvider, ModelRef, ModelSelection, ReasoningEffort } from './models.js';
+import { HuddleExtract, HuddleLiveTask, HuddleToolEvent, HuddleTurnRequest, HuddleTurnResult, HuddleWindowPayload } from './huddle.js';
 import { AgentScheduleConfig, AgentScheduleEntry } from './agent-schedule.js';
 import { AgentScheduleState } from './agent-schedule-state.js';
 import { ServiceEvent } from './service-events.js';
@@ -43,6 +44,11 @@ import {
     type SpacesAssetEntry,
     type SpacesBusEvent,
     type SpacesManageTopicAction,
+    type SpacesCalendarWrite,
+    type SpacesTaskList,
+    type SpacesTaskWrite,
+    type SpacesChartApplied,
+    type SpacesChartProposed,
     type SpacesPostResult,
   SpacesCreateInput,
   SpacesProposeInput,
@@ -2805,6 +2811,8 @@ export const ipcSchemas = {
     req: z.object({
       requestId: z.string(),
       text: z.string(),
+      // A live call (huddles, 2026-11-30): Rowboat's streaming voice route.
+      live: z.boolean().optional(),
     }),
     res: z.object({
       ok: z.boolean(),
@@ -3926,9 +3934,7 @@ export const ipcSchemas = {
   },
 
   // ==========================================================================
-  // Spaces — the server speaking the spaces protocol. One server since
-  // 2026-11-09 (harbor spec §4): `orgId` on every channel is core's
-  // SPACES_SERVER_ID, the handle the many-org registry left behind.
+  // Spaces — shared containers on orgs speaking the spaces protocol.
   // Wire contract: @rowboat/spaces-protocol (apps/harbor/CONTRACT.md).
   // Protocol-shaped payloads cross as z.custom<T>() (see spaces.ts header).
   // ==========================================================================
@@ -3942,18 +3948,18 @@ export const ipcSchemas = {
     res: z.object({ org: SpacesOrgSummary }),
   },
   // The OAuth journey (spec §4). Paste an invite link → resolve pre-auth →
-  // join (system-browser dance if this install has no auth on the server, then
+  // join (system-browser dance if this install has no auth on the org, then
   // the server-side bind ceremony). signInOrg reruns the dance for a
-  // needs-relogin server. not_a_member surfaces as an error message
-  // verbatim — it is the honest state.
+  // needs-relogin org. policy_refused / not_a_member surface as error
+  // messages verbatim — they are the honest states.
   'spaces:resolveInviteLink': {
     req: z.object({ url: z.string() }),
     res: z.object({ baseUrl: z.string(), resolved: z.custom<SpacesTypes.ResolveInviteResult>() }),
   },
   'spaces:joinInvite': {
     req: z.object({ url: z.string() }),
-    // The space joined, or the DM a person's link opened (2026-11-09); none
-    // when the link was the caller's own, or its target is gone.
+    // No space when the invite joined none (2026-10-19): the org has no
+    // default and the invite listed nothing; the app opens the org instead.
     res: z.object({ org: SpacesOrgSummary, space: z.custom<SpacesTypes.Space>().optional() }),
   },
   'spaces:signInOrg': {
@@ -3961,11 +3967,11 @@ export const ipcSchemas = {
     res: z.object({ org: SpacesOrgSummary }),
   },
   // One session, two uses (2026-09-14): the Rowboat account IS the identity
-  // Rowboat's server trusts. accountState says whether a session exists and
+  // every managed org trusts. accountState says whether a session exists and
   // whether the app is signed in on it (a space joined while staying signed
   // out of the app leaves a spaces-only session). signInRowboat is the Spaces
-  // door's sign-in: a browser trip only if there is no session, then Rowboat's
-  // server connected on it, the account made a member on first contact (2026-11-09).
+  // door's sign-in: a browser trip only if there is no session, then the
+  // apex's listing of every managed org the person belongs to.
   'spaces:accountState': {
     req: z.null(),
     res: z.object({ hasSession: z.boolean(), appSignedIn: z.boolean() }),
@@ -3974,12 +3980,28 @@ export const ipcSchemas = {
     req: z.null(),
     res: z.object({ orgs: z.array(SpacesOrgSummary) }),
   },
-  // The advanced door: a server by address — a URL or a host — for
-  // self-hosters. Signing in makes the account a member of it (2026-11-09),
-  // and it becomes the one server this install talks to.
+  // The advanced door: a server by address — a URL, a host, or a managed
+  // org's slug — for an existing member (self-hosted orgs, or checking a
+  // specific one). Strangers get the not_a_member message.
   'spaces:addOrgByAddress': {
     req: z.object({ address: z.string() }),
     res: z.object({ org: SpacesOrgSummary }),
+  },
+  // Self-serve org creation on the managed deployment's apex (free for now —
+  // billing/limits parked by decision 2026-08-20). Browser sign-in, then the
+  // caller is the org's first admin. The host generates the address with
+  // spaces-client (2026-10-27: share the generator with the web host)
+  // (name-derived prefix + always-appended random suffix — decision
+  // 2026-09-07): the user names the server; nobody picks a slug.
+  'spaces:createOrg': {
+    req: z.object({ name: z.string() }),
+    res: z.object({ org: SpacesOrgSummary }),
+  },
+  // Where the Create button makes orgs (from /v1/config via core). null =
+  // no spaces fleet for this environment; the dialog says so honestly.
+  'spaces:apexInfo': {
+    req: z.null(),
+    res: z.object({ apexDomain: z.string().nullable() }),
   },
   'spaces:removeOrg': {
     req: z.object({ orgId: z.string() }),
@@ -3989,15 +4011,31 @@ export const ipcSchemas = {
   // 'direct') — opt-in on the wire so a pre-DM build never renders one as a space.
   'spaces:listSpaces': {
     req: z.object({ orgId: z.string(), includeDirect: z.boolean().optional() }),
-    res: z.object({ spaces: z.array(z.custom<SpacesTypes.Space>()) }),
+    // groupChat (2026-10-07): the org is one space and no DMs — a chat for
+    // every member, DMs off. Absent from servers that predate it.
+    res: z.object({ spaces: z.array(z.custom<SpacesTypes.Space>()), groupChat: z.boolean().optional() }),
   },
-  // A new group: its creator is its admin (spec §4 Roles, 2026-11-09).
+  'spaces:browseSpaces': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ supported: z.boolean(), spaces: z.array(z.object({ space: z.custom<SpacesTypes.Space>(), joined: z.boolean() })) }),
+  },
+  'spaces:joinSpace': {
+    req: z.object({ orgId: z.string(), spaceId: z.string() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>(), membership: z.custom<SpacesTypes.Membership>() }),
+  },
   'spaces:createSpace': {
-    req: z.object({ orgId: z.string(), name: z.string() }),
+    // `autonomous` (2026-12-02): its DRI agent and the charter written to CHARTER.md.
+    req: z.object({ orgId: z.string(), name: z.string(), visibility: z.enum(['private', 'open']).optional(), autonomous: z.object({ dri: z.string().optional(), charter: z.string().optional() }).optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   'spaces:renameSpace': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), name: z.string() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
+  },
+  // The space's own agent (2026-12-02, harbor spec §8 The space agent): an org
+  // admin turns it on or off; Harbor runs it.
+  'spaces:setSpaceAgent': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // The space graph (2026-11-12, harbor spec §8 Space graph): an admin turns
@@ -4009,6 +4047,66 @@ export const ipcSchemas = {
   'spaces:getSpaceGraph': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), about: z.string().optional(), limit: z.number().optional() }),
     res: z.custom<SpacesTypes.SpaceGraph>(),
+  },
+  // Space connections (2026-11-28, harbor spec §8 Space connections): an org
+  // admin connects an app to a shared space and chooses what it posts there.
+  // One Harbor route each (api.ts), so the desktop and the web app serve them
+  // from the same table. Harbor sends no live event for a connection, which
+  // is why the settings panel asks again instead of listening.
+  // `limit` and `truncated` (2026-12-01, tools): the catalogue now holds every
+  // app with actions, so Harbor answers the first few and says when more matched.
+  'spaces:listConnectionApps': {
+    req: z.object({ orgId: z.string(), search: z.string().optional(), limit: z.number().optional() }),
+    res: z.object({ apps: z.array(z.custom<SpacesTypes.ConnectionApp>()), available: z.boolean(), truncated: z.boolean().optional() }),
+  },
+  'spaces:listConnectionTriggers': {
+    req: z.object({ orgId: z.string(), app: z.string() }),
+    res: z.object({ triggers: z.array(z.custom<SpacesTypes.ConnectionTriggerType>()) }),
+  },
+  'spaces:listSpaceConnections': {
+    req: z.object({ orgId: z.string(), spaceId: z.string() }),
+    res: z.object({ connections: z.array(z.custom<SpacesTypes.SpaceConnection>()), available: z.boolean(), filterAvailable: z.boolean() }),
+  },
+  'spaces:createSpaceConnection': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), app: z.string(), name: z.string().optional() }),
+    res: z.object({ connection: z.custom<SpacesTypes.SpaceConnection>(), authorizeUrl: z.string() }),
+  },
+  'spaces:authorizeSpaceConnection': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string() }),
+    res: z.object({ connection: z.custom<SpacesTypes.SpaceConnection>(), authorizeUrl: z.string() }),
+  },
+  'spaces:updateSpaceConnection': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      connectionId: z.string(),
+      name: z.string().optional(),
+      triggers: z.array(z.custom<SpacesTypes.ConnectionTriggerInput>()).optional(),
+      filter: z.boolean().optional(),
+      paused: z.boolean().optional(),
+      agentAccess: z.enum(['off', 'read', 'write']).optional(),
+    }),
+    res: z.object({ connection: z.custom<SpacesTypes.SpaceConnection>() }),
+  },
+  'spaces:deleteSpaceConnection': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string() }),
+    res: z.object({}),
+  },
+  'spaces:listConnectionEvents': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), outcome: z.enum(['pending', 'posted', 'skipped', 'failed']).optional(), limit: z.number().optional() }),
+    res: z.object({ events: z.array(z.custom<SpacesTypes.ConnectionEvent>()) }),
+  },
+  // Tools (2026-12-01, harbor spec §8 Space connections, tools): the actions
+  // agents may run on a connected app, and how they were used. There is no
+  // channel for running one: a person does not call a tool from the app, an
+  // agent does through the org's MCP face, and a write waits on its approval card.
+  'spaces:listConnectionTools': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), search: z.string().optional(), limit: z.number().optional() }),
+    res: z.object({ tools: z.array(z.custom<SpacesTypes.ConnectionTool>()) }),
+  },
+  'spaces:listConnectionCalls': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), limit: z.number().optional() }),
+    res: z.object({ calls: z.array(z.custom<SpacesTypes.ConnectionCall>()) }),
   },
   // Archive, unarchive and delete a shared space (2026-10-14, harbor #1186
   // and #1189): admin only. A delete's departure reaches every window as
@@ -4025,24 +4123,42 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string() }),
     res: z.object({ deleted: z.literal(true) }),
   },
-  // Admin controls (spec §4 Roles; per space since 2026-11-09): removing
-  // someone from a space, and the space's admins. The server refuses a
-  // non-admin; the app hides the controls too.
+  // Admin controls (2026-10-19, spec §4 Roles): removing someone from a
+  // space or the org, roles, a space's visibility, the invite policy. The
+  // org refuses a non-admin; the app hides the controls too.
+  'spaces:setSpaceVisibility': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), visibility: z.enum(['private', 'open']) }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
+  },
   'spaces:removeMember': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), memberId: z.string() }),
     res: z.object({ removed: z.boolean() }),
   },
+  'spaces:removeOrgMember': {
+    req: z.object({ orgId: z.string(), memberId: z.string() }),
+    res: z.object({ member: z.custom<SpacesTypes.Member>() }),
+  },
   'spaces:setMemberRole': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), memberId: z.string(), role: z.enum(['admin', 'member']) }),
-    res: z.object({ membership: z.custom<SpacesTypes.Membership>() }),
+    req: z.object({ orgId: z.string(), memberId: z.string(), role: z.enum(['admin', 'member']) }),
+    res: z.object({ member: z.custom<SpacesTypes.Member>() }),
   },
-  // An agent's seat in a space — who may ask it there — its owner only (2026-11-09, harbor setAgentAccess).
-  'spaces:setAgentAccess': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), agentId: z.string(), invocableBy: z.enum(['owner', 'members']) }),
-    res: z.object({ membership: z.custom<SpacesTypes.Membership>() }),
+  'spaces:getOrgSettings': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
   },
-  // Agent members and their keys (2026-09-29): the caller's own agents (and
-  // nobody else's, 2026-11-09). A key's secret crosses IPC once, on the
+  'spaces:setInvitePolicy': {
+    req: z.object({ orgId: z.string(), invitePolicy: z.enum(['members', 'admins']) }),
+    res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
+  },
+  // Ro on or off for the org (2026-10-30, harbor spec §8 Jev): admin only.
+  // Default spaces (2026-10-19, harbor setDefaultSpace): admin only, open
+  // spaces only. Everyone an invite admits joins every default.
+  'spaces:setDefaultSpace': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), isDefault: z.boolean() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
+  },
+  // Agent members and their keys (2026-09-29): the caller's own agents, or
+  // every agent for an admin. A key's secret crosses IPC once, on the
   // response that created it, for the Agents dialog to show and forget.
   'spaces:listAgents': {
     req: z.object({ orgId: z.string() }),
@@ -4058,6 +4174,8 @@ export const ipcSchemas = {
       connection: z.string().optional(),
       credential: z.string().optional(),
       instance: z.string().optional(),
+      // Only its owner may use it (Harbor spec §4 Agent members, 2026-10-26).
+      personal: z.boolean().optional(),
       // A super agent's setup card this completes (2026-11-02).
       request: z.string().optional(),
     }),
@@ -4065,7 +4183,7 @@ export const ipcSchemas = {
   },
   // The Add flow's platform setup (2026-11-02, harbor listSetupInstances /
   // createSetupInstance): the instances a pasted key reaches on Agent37 or
-  // Maritime, and a new Agent37 instance, through the server so the web
+  // Maritime, and a new Agent37 instance, through the org's Harbor so the web
   // app can do it too. The key is not kept.
   'spaces:setupInstances': {
     req: z.object({ orgId: z.string(), connection: z.string(), key: z.string() }),
@@ -4075,7 +4193,7 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), connection: z.string(), key: z.string(), kind: z.string(), name: z.string(), monthlyBudgetUsd: z.number(), autoSleep: z.boolean() }),
     res: z.object({ instance: z.custom<SpacesTypes.PlatformInstance>() }),
   },
-  // Managed agents (2026-10-26): the kinds this server creates on Rowboat's own
+  // Managed agents (2026-10-26): the kinds this org's Harbor creates on Rowboat's own
   // Maritime account (none when the deployment has no key: no Create button), creating
   // one, and deleting its hosting. The Anthropic key for Claude Code goes to the agent's
   // environment on Maritime and is kept nowhere; the `env` variables the same way.
@@ -4091,6 +4209,7 @@ export const ipcSchemas = {
       kind: z.string(),
       anthropicApiKey: z.string().optional(),
       env: z.array(z.object({ key: z.string(), value: z.string(), secret: z.boolean().optional() })).optional(),
+      personal: z.boolean().optional(),
       request: z.string().optional(),
     }),
     res: z.object({ agent: z.custom<SpacesTypes.Member>(), key: z.custom<SpacesTypes.AgentKeySecret>(), hosting: z.custom<SpacesTypes.AgentHosting>() }),
@@ -4275,16 +4394,127 @@ export const ipcSchemas = {
     req: z.object({ name: z.string(), kind: z.string().optional(), brief: z.string() }),
     res: z.object({ instructions: z.string() }),
   },
-  // Making an agent a super agent, or ordinary again with null (2026-11-02, harbor setAgentSuper): its owner's switch since 2026-11-09.
+  // Switching an agent between channel and personal (2026-10-27, harbor setAgentPersonal): its owner only.
+  'spaces:setAgentPersonal': {
+    req: z.object({ orgId: z.string(), agentId: z.string(), personal: z.boolean() }),
+    res: z.object({ agent: z.custom<SpacesTypes.Member>() }),
+  },
+  // Huddles phase 1 (2026-11-24, docs/huddles.md): a standup transcript → summary + tasks, on GPT 5.6 Terra
+  // through Rowboat's gateway. Desktop only: it runs in core, on the app's own models.
+  'spaces:extractHuddle': {
+    // `tasks`: the list agreed in the call (2026-11-30); what comes back is only what it missed.
+    req: z.object({ agentName: z.string(), transcript: z.string(), tasks: z.array(HuddleLiveTask).optional() }),
+    res: HuddleExtract,
+  },
+  // Huddles phase 2 (2026-11-24): one turn of the talker in a voice huddle, on the newest Gemini Flash
+  // through Rowboat's gateway. Empty reply = it stays quiet. Desktop only.
+  'spaces:huddleTurn': {
+    req: HuddleTurnRequest,
+    // Phase 3 (2026-11-24): a question for the agent to check in the background, when it needs one.
+    res: HuddleTurnResult,
+  },
+  // Faster huddles (2026-11-30): the talker's reply a sentence at a time, so the first is spoken while
+  // the rest are written; a turn the person talked over is stopped; and the short lines said while an
+  // answer is on its way ("Okay, let me see"), made once per voice and kept on disk.
+  'huddle:sentence': {
+    req: z.object({ turnId: z.string(), text: z.string() }),
+    res: z.null(),
+  },
+  // What the talker did, as it does it: a task on the list, a lookup, a question for the agent.
+  'huddle:tool': {
+    req: z.object({ turnId: z.string(), event: HuddleToolEvent }),
+    res: z.null(),
+  },
+  'huddle:cancelTurn': {
+    req: z.object({ turnId: z.string() }),
+    res: z.object({}),
+  },
+  // GPT-Live phase 2 (2026-12-02): the talker's model made ready when a call starts, not on its first turn.
+  'huddle:warm': {
+    req: z.null(),
+    res: z.object({}),
+  },
+  'huddle:clip': {
+    req: z.object({ text: z.string().min(1).max(200) }),
+    res: z.object({ audioBase64: z.string(), mimeType: z.string() }),
+  },
+  // Huddles on GPT-Live (2026-12-02, exp/huddles-gpt-live): whether this desktop has an OpenAI key
+  // for it, and starting a call. The key stays in main: only the WebRTC offer and answer cross.
+  'huddle:liveAvailable': {
+    req: z.null(),
+    // `via`: Rowboat's gateway (signed in, it serves GPT-Live) or the local key (2026-12-02).
+    res: z.object({ available: z.boolean(), via: z.enum(['rowboat', 'local']).optional(), model: z.string().optional(), voice: z.string().optional() }),
+  },
+  // Rowboat's gateway is ending a GPT-Live call it runs, or has (2026-12-02): out of credits, the time
+  // limit, shutting down for a deploy (`restart`), or its socket went (`connection_lost`). On the last
+  // two the window starts the call again.
+  'huddle:liveClosed': {
+    req: z.object({ sessionId: z.string(), reason: z.enum(['credits', 'time_limit', 'restart', 'connection_lost']), final: z.boolean() }),
+    res: z.null(),
+  },
+  // Hanging up a GPT-Live call (2026-12-02): through the gateway, its socket is closed, and the gateway
+  // ends the call at OpenAI and bills it. Nothing to do for a call on the local key.
+  'huddle:liveEnd': {
+    req: z.object({ sessionId: z.string() }),
+    res: z.object({}),
+  },
+  // The voices to pick from before a GPT-Live huddle, and each agent's default (2026-12-02).
+  'huddle:liveVoices': {
+    req: z.object({ agents: z.array(z.object({ id: z.string(), name: z.string() })).max(50) }),
+    res: z.object({ voices: z.array(z.object({ id: z.string(), label: z.string(), note: z.string() })), defaults: z.record(z.string(), z.string()) }),
+  },
+  'huddle:liveSession': {
+    req: z.object({
+      sdp: z.string().min(1).max(65536),
+      instructions: z.string().max(200_000),
+      // The conversation so far, when a dropped call is started again (spaces-client's liveHistory).
+      history: z.array(z.object({ role: z.enum(['user', 'assistant', 'developer']), text: z.string() })).max(128).optional(),
+      // Which agent is talking, for its own voice (2026-12-02).
+      agent: z.object({ id: z.string(), name: z.string() }).optional(),
+      // The voice picked on the start screen, for the whole call; absent, the agent's default.
+      voice: z.string().max(200).optional(),
+    }),
+    res: z.object({ sessionId: z.string(), sdp: z.string(), model: z.string(), voice: z.string(), via: z.enum(['rowboat', 'local']).optional() }),
+  },
+  // The huddle window (2026-11-25): its own window for the whole huddle. Main window → main: open it
+  // (or bring it forward). Huddle window → main: read what to show, fit the window to a step, open the
+  // posted thread in the main window and close.
+  'huddle:open': {
+    req: HuddleWindowPayload,
+    res: z.object({}),
+  },
+  'huddle:getPayload': {
+    req: z.null(),
+    res: z.object({ payload: HuddleWindowPayload.nullable() }),
+  },
+  'huddle:setLayout': {
+    req: z.object({ layout: z.enum(['lobby', 'call', 'review']) }),
+    res: z.object({}),
+  },
+  // Full view (2026-11-25): maximize the huddle window, or back to the floating call.
+  'huddle:setExpanded': {
+    req: z.object({ expanded: z.boolean() }),
+    res: z.object({}),
+  },
+  'huddle:posted': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string() }),
+    res: z.object({}),
+  },
+  // A thread opened from the call (2026-11-30): in the main window, with the huddle left as it is.
+  'huddle:openThread': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string() }),
+    res: z.object({}),
+  },
+
+  // Making an agent a super agent, or ordinary again with null (2026-11-02, harbor setAgentSuper): admins only.
   'spaces:setAgentSuper': {
     req: z.object({ orgId: z.string(), agentId: z.string(), superAgent: z.object({ askBeforeCreate: z.boolean(), askBeforeDelete: z.boolean() }).nullable() }),
     res: z.object({ agent: z.custom<SpacesTypes.Member>() }),
   },
-  // Add your contacts, people or your own agents, to a space the caller is in
-  // (2026-09-29; 2026-11-09: only an agent's owner adds it, `invocableBy` is
-  // its seat there). They learn of it by the space_added frame.
+  // Add existing org members, people or agents, to a space the caller is in
+  // (2026-09-29). They learn of it by the space_added frame.
   'spaces:addMembers': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), memberIds: z.array(z.string()).min(1), invocableBy: z.enum(['owner', 'members']).optional() }),
+    req: z.object({ orgId: z.string(), spaceId: z.string(), memberIds: z.array(z.string()).min(1) }),
     res: z.object({ memberships: z.array(z.custom<SpacesTypes.Membership>()) }),
   },
   // DJAZZI(07/10/2026): a baarasseur as a member of the org, made once, for a
@@ -4294,34 +4524,32 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string().optional(), orgAddress: z.string().optional(), baarasseurId: z.string() }),
     res: z.object({ memberId: z.string() }),
   },
-  // Direct messages: get-or-create the DM with someone you share a space with,
-  // or your own agent (the reach rule, 2026-11-09). No invite, no acceptance —
-  // the other side learns of it by a space_added frame on 'spaces:events'.
+  // Direct messages: get-or-create the DM with another org member. No
+  // invite, no acceptance — the other side learns of it by a space_added
+  // frame on 'spaces:events' and shows it in their sidebar.
   'spaces:openDirect': {
     req: z.object({ orgId: z.string(), memberId: z.string() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>(), created: z.boolean() }),
   },
-  // A space's members with their role, join time and, for agents, their seat (2026-11-09).
   'spaces:listMembers': {
     req: z.object({ orgId: z.string(), spaceId: z.string() }),
-    res: z.object({ members: z.array(z.custom<SpacesTypes.SpaceMember>()) }),
+    res: z.object({ members: z.array(z.custom<SpacesTypes.Member>()) }),
   },
-  // Your contacts: the people you share a space with and the agents you own,
-  // A–Z — computed by the server (GET /v1/contacts, 2026-11-09; the org
-  // roster until then).
-  'spaces:listContacts': {
+  // The org roster: every member, people and agents, A–Z — computed by the
+  // org (GET /v1/members; the whole org since 2026-09-29).
+  'spaces:listOrgMembers': {
     req: z.object({ orgId: z.string() }),
-    // `online`: the agents connected now (local agents, 2026-10-28); `onlinePeople` likewise (2026-11-04).
+    // `online`: the agents connected now (local agents, 2026-10-28); absent from older servers.
     res: z.object({ members: z.array(z.custom<SpacesTypes.Member>()), online: z.array(z.string()).optional(), onlinePeople: z.array(z.string()).optional() }),
   },
-  // An invite to one space, or your personal link (`direct`), whose target
-  // is a DM with you (2026-11-09). Multi-use, seven days unless said.
+  // An invite to the org (2026-10-19): it lists spaces the caller is in, or
+  // none, and accepting also joins the org's default spaces.
   'spaces:createInvite': {
-    req: z.object({ orgId: z.string(), spaceId: z.string().optional(), direct: z.literal(true).optional(), expiresInHours: z.number().optional() }),
+    req: z.object({ orgId: z.string(), spaceIds: z.array(z.string()).optional(), expiresInHours: z.number().optional() }),
     res: z.custom<SpacesTypes.CreateInviteResult>(),
   },
-  // Pre-auth by design (spec §4): resolvable before this install has signed
-  // in, so the app can show what's being joined. baseUrl, not orgId.
+  // Pre-auth by design (spec §4): resolvable before the org has been added,
+  // so the app can show what's being joined. baseUrl, not orgId.
   'spaces:resolveInvite': {
     req: z.object({ baseUrl: z.string(), token: z.string() }),
     res: z.custom<SpacesTypes.ResolveInviteResult>(),
@@ -4408,14 +4636,13 @@ export const ipcSchemas = {
   // Space search: categorized top-N (messages / topics / assets), served by
   // the org's GET /v1/spaces/:spaceId/search. Snippets arrive raw — resolve
   // mentions renderer-side like any message body.
-  // One space, or — no spaceId — every space the caller is in (2026-11-09).
   'spaces:search': {
     req: z.object({
       orgId: z.string(),
-      spaceId: z.string().optional(),
+      spaceId: z.string(),
       q: z.string(),
       kinds: z.array(z.enum(['messages', 'topics', 'assets'])).optional(),
-      /** Per-category cap (server default 10, max 50). */
+      /** Per-category cap (org default 10, max 50). */
       limit: z.number().optional(),
     }),
     res: z.custom<SpacesTypes.SearchResults>(),
@@ -4468,6 +4695,10 @@ export const ipcSchemas = {
       orgId: z.string(),
       spaceId: z.string(),
       threadRoot: z.string().optional(),
+      /** In place of threadRoot: a reply in this calendar entry's thread, started with its card when there is none (2026-11-28). */
+      calendarEntryId: z.string().optional(),
+      /** In place of threadRoot: a reply in this task's thread, started with its card when there is none (2026-12-01). */
+      taskId: z.string().optional(),
       anchorChangeSetId: z.string().optional(),
       body: z.string(),
       /** Present = the message carries a poll; body must be its markdown fallback. */
@@ -4482,6 +4713,153 @@ export const ipcSchemas = {
       session: z.object({ title: z.string() }).optional(),
     }),
     res: z.custom<SpacesPostResult>(),
+  },
+  // The space calendar (harbor spec §7 The space calendar, 2026-11-28): the
+  // entries in a range with each time they happen, and the three writes. A
+  // write answers with the message Harbor posted to tell the members the
+  // entry tags, when there was anyone to tell. actingMode is main's, as for
+  // postMessage.
+  'spaces:listCalendar': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), from: z.string(), to: z.string() }),
+    res: z.object({ entries: z.array(z.custom<SpacesTypes.CalendarEntry>()), occurrences: z.array(z.custom<SpacesTypes.CalendarOccurrence>()) }),
+  },
+  'spaces:createCalendarEntry': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      title: z.string(),
+      description: z.string().optional(),
+      allDay: z.boolean().optional(),
+      start: z.string(),
+      /** Left out, a timed event only starts at a time (2026-11-30). */
+      end: z.string().optional(),
+      timeZone: z.string(),
+      recurrence: z.custom<SpacesTypes.CalendarRecurrence>().optional(),
+      attendees: z.array(z.string()).optional(),
+      threadRoot: z.string().optional(),
+    }),
+    res: z.custom<SpacesCalendarWrite>(),
+  },
+  'spaces:updateCalendarEntry': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      entryId: z.string(),
+      title: z.string().optional(),
+      description: z.string().nullable().optional(),
+      allDay: z.boolean().optional(),
+      start: z.string().optional(),
+      /** null takes a timed event's end away. */
+      end: z.string().nullable().optional(),
+      timeZone: z.string().optional(),
+      recurrence: z.custom<SpacesTypes.CalendarRecurrence>().nullable().optional(),
+      attendees: z.array(z.string()).optional(),
+    }),
+    res: z.custom<SpacesCalendarWrite>(),
+  },
+  'spaces:deleteCalendarEntry': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), entryId: z.string() }),
+    res: z.custom<SpacesCalendarWrite>(),
+  },
+  // Tasks (harbor spec §7 Tasks, 2026-12-01, "pods, org charts and tasks"): a
+  // space's tasks, one task with the tasks that are part of it, the three
+  // writes, and the member's own across the org. A write answers with the
+  // message Harbor posted to tell the members it concerns, when there was
+  // anyone to tell. null clears a field. actingMode is main's, as for
+  // postMessage.
+  'spaces:listTasks': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), status: z.array(z.custom<SpacesTypes.TaskStatus>()).optional(), assignee: z.string().optional() }),
+    res: z.custom<SpacesTaskList>(),
+  },
+  'spaces:getTask': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), taskId: z.string() }),
+    res: z.object({ task: z.custom<SpacesTypes.Task>(), refs: z.array(z.custom<SpacesTypes.TaskRefInfo>()), children: z.array(z.custom<SpacesTypes.TaskRefInfo>()) }),
+  },
+  'spaces:createTask': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      title: z.string(),
+      description: z.string().optional(),
+      assignee: z.string().optional(),
+      reviewer: z.string().optional(),
+      parent: z.custom<SpacesTypes.TaskRef>().optional(),
+      waitsOn: z.array(z.custom<SpacesTypes.TaskRef>()).optional(),
+      due: z.string().optional(),
+      threadRoot: z.string().optional(),
+    }),
+    res: z.custom<SpacesTaskWrite>(),
+  },
+  'spaces:updateTask': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      taskId: z.string(),
+      title: z.string().optional(),
+      description: z.string().nullable().optional(),
+      status: z.custom<SpacesTypes.TaskStatus>().optional(),
+      assignee: z.string().nullable().optional(),
+      reviewer: z.string().nullable().optional(),
+      parent: z.custom<SpacesTypes.TaskRef>().nullable().optional(),
+      waitsOn: z.array(z.custom<SpacesTypes.TaskRef>()).optional(),
+      due: z.string().nullable().optional(),
+      outputs: z.array(z.custom<SpacesTypes.TaskOutput>()).optional(),
+      result: z.string().optional(),
+      blocked: z.string().optional(),
+      /** What the member says with the change; written into the task's thread and kept nowhere else. */
+      note: z.string().optional(),
+    }),
+    res: z.custom<SpacesTaskWrite>(),
+  },
+  // `taken` false is an outcome, not an error: another member has it.
+  'spaces:takeTask': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), taskId: z.string() }),
+    res: z.custom<SpacesTaskWrite & { taken: boolean }>(),
+  },
+  'spaces:myTasks': {
+    req: z.object({ orgId: z.string() }),
+    res: z.custom<SpacesTaskList>(),
+  },
+  // The org chart (harbor spec §5 The org chart and teams, 2026-12-01): the
+  // positions and named teams this member may see, each team with its
+  // channel's autonomy and DRI (2026-12-02). Read it again on `chart_changed`.
+  // Autonomous spaces (spec §5 Autonomous spaces, 2026-12-02): a space its
+  // DRI agent runs, made so, given another DRI or made regular again by any
+  // member (`spaces:setAutonomy`).
+  'spaces:getChart': {
+    req: z.object({ orgId: z.string() }),
+    res: z.custom<SpacesTypes.Chart>(),
+  },
+  // The org chart (harbor spec §5 The org chart and teams, 2026-12-01; a tree
+  // of positions with named teams since 2026-12-02): a batch of changes applied all
+  // or none, and a proposal of changes, which is a card in a space until a
+  // person applies or dismisses it. Applying is a person's direct act, so
+  // actingMode is main's, as everywhere here.
+  // `proposal` names the proposal these changes came from, which Harbor then marks applied.
+  'spaces:applyChart': {
+    req: z.object({ orgId: z.string(), ops: z.array(z.custom<SpacesTypes.ChartOp>()), proposal: z.object({ spaceId: z.string(), id: z.string() }).optional() }),
+    res: z.custom<SpacesChartApplied>(),
+  },
+  // `ops`, or a `template` with `leads`, the person who holds its top-level lead positions.
+  'spaces:proposeChart': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      ops: z.array(z.custom<SpacesTypes.ChartOp>()).optional(),
+      template: z.custom<SpacesTypes.ChartTemplateId>().optional(),
+      leads: z.string().optional(),
+      note: z.string().optional(),
+      threadRoot: z.string().optional(),
+    }),
+    res: z.custom<SpacesChartProposed>(),
+  },
+  'spaces:dismissChartProposal': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), proposalId: z.string() }),
+    res: z.object({ proposal: z.custom<SpacesTypes.ChartProposal>() }),
+  },
+  'spaces:setAutonomy': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), dri: z.string().nullable(), charter: z.string().optional() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // Agent invocations (Harbor spec §8, 2026-09-30): a space's, newest first,
   // for the lines under the messages that invoked an agent; cancel a queued

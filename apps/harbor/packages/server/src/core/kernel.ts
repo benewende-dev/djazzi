@@ -3,14 +3,13 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { monotonicFactory } from 'ulid';
 import { HarborError } from '../errors.js';
 import type { SpaceHub } from '../hub.js';
-import { canAccessSpace, canWrite, canWriteSpace, enforce } from '../policy.js';
+import { canAccessSpace, canReadSpace, canWrite, canWriteSpace, enforce } from '../policy.js';
 import type { Store, StoredEvent } from '../store.js';
 
 // The transactional core every aggregate is built on: the store and the hub,
-// the server's address, the space lock with its publish-after-commit outbox,
-// the log append and offset allocation, the access gate and the write guard,
-// attribution. One instance per server (orgs were dissolved 2026-11-09, spec
-// §4); the aggregates (spaces, assets, feed, read-state) hold
+// the org, the space lock with its publish-after-commit outbox, the log append
+// and offset allocation, the access gate and the write guard, attribution.
+// One instance per org; the aggregates (spaces, assets, feed, read-state) hold
 // it as `k` and never reach around it — the invariant that every
 // read-decide-write runs inside `locked` lives here and nowhere else.
 
@@ -31,16 +30,21 @@ export interface BindIdentity {
   name?: string;
 }
 
-/** The one server (spec §4, 2026-11-09): what the login page and the landings call it, and the host links are minted on. */
-export interface ServerInfo {
+export interface OrgInfo {
   name: string;
-  /** host[:port] — the address links are minted on. Set once the listener knows its port. */
+  /** host[:port] — the org address links are minted on. Set once the listener knows its port. */
   address: string;
+  /**
+   * Org policy, v1 (spec §4, amended 2026-08-19): restrict membership to
+   * these IdP-verified email domains, checked ONLY at invite bind. Empty or
+   * absent = no restriction. Org-side by design — never on the wire.
+   */
+  allowedEmailDomains?: string[];
 }
 
 export class Kernel {
 
-  readonly server: ServerInfo;
+  readonly org: OrgInfo;
 
   /** Over-limit means read-only, never lockout (spec §4). Flip via the control plane; here a knob for tests. */
   readOnly = false;
@@ -50,17 +54,16 @@ export class Kernel {
   constructor(
     readonly store: Store,
     readonly hub: SpaceHub,
-    server: ServerInfo,
+    org: OrgInfo,
   ) {
-    this.server = server;
+    this.org = org;
   }
 
   now(): string {
     return new Date().toISOString();
   }
 
-  // Profile changes are sent to every active member after persistence (2026-10-22). Narrowing this to the
-  // people who share a space with the member is open: today every member's client refreshes its caches.
+  // Profile changes are org facts, sent only to active org members after persistence (2026-10-22).
   async publishProfile(member: Member): Promise<void> {
     const frame: ServerFrame = { kind: 'profile_updated', member, at: this.now() };
     for (const recipient of await this.store.listAllMembers()) {
@@ -79,31 +82,33 @@ export class Kernel {
   }
 
   /**
-   * Whether the caller is an active member of the server now: a member row
-   * that was neither deactivated nor departed (2026-10-19). A departed
-   * member's open socket still names them, so acts that need no space ask
-   * this, not the row alone.
+   * Whether the caller is in the org now: a member row that was neither
+   * deactivated nor removed (2026-10-19). A removed member's open socket
+   * still names them, so browsing open spaces asks this, not the row alone.
    */
-  async isActiveMember(ctx: ActorCtx): Promise<boolean> {
+  async isActiveOrgMember(ctx: ActorCtx): Promise<boolean> {
     const member = await this.store.getMember(ctx.memberId);
     return !!member && member.deactivatedAt === undefined && member.removedAt === undefined;
   }
 
-  async requireActiveMember(ctx: ActorCtx): Promise<void> {
-    if (!(await this.isActiveMember(ctx))) throw new HarborError('not_a_member', 'you are not a member of this server');
+  async requireOrgMember(ctx: ActorCtx): Promise<void> {
+    if (!(await this.isActiveOrgMember(ctx))) throw new HarborError('not_a_member', 'you are not a member of this org');
+  }
+
+  async requireReadableSpace(ctx: ActorCtx, spaceId: string): Promise<Space> {
+    const space = await this.requireSpace(spaceId);
+    const membership = await this.store.getMembership(spaceId, ctx.memberId);
+    const orgMember = membership ? true : await this.isActiveOrgMember(ctx);
+    enforce(canReadSpace(space, membership, orgMember));
+    return space;
   }
 
   /** The access gate: load the facts, let policy decide — THE rule is policy.ts canAccessSpace. */
   async requireMember(ctx: ActorCtx, spaceId: string): Promise<Space> {
-    return (await this.requireMembership(ctx, spaceId)).space;
-  }
-
-  /** The same gate, handing back the caller's row too: admin acts read its bit (spec §4 Roles, 2026-11-09). */
-  async requireMembership(ctx: ActorCtx, spaceId: string): Promise<{ space: Space; membership: Membership }> {
     const space = await this.requireSpace(spaceId);
     const membership = await this.store.getMembership(spaceId, ctx.memberId);
     enforce(canAccessSpace(space, membership));
-    return { space, membership: membership! };
+    return space;
   }
 
   /**
@@ -117,13 +122,52 @@ export class Kernel {
    * outbox is empty and frames go straight out.
    */
   private readonly outbox = new AsyncLocalStorage<Array<{ spaceId: string; frame: ServerFrame }>>();
+  /** Set inside a lock when the write changed the org chart: the nudge leaves with the frames, after the commit. */
+  private readonly chartTouched = new AsyncLocalStorage<{ changed: boolean }>();
 
   /** The space lock, with the hub held back until the commit is durable; a thrown lock publishes nothing. */
   async locked<T>(spaceId: string, fn: () => Promise<T>): Promise<T> {
     const pending: Array<{ spaceId: string; frame: ServerFrame }> = [];
-    const result = await this.store.withSpaceLock(spaceId, () => this.outbox.run(pending, fn));
+    const chart = { changed: false };
+    const result = await this.store.withSpaceLock(spaceId, () => this.chartTouched.run(chart, () => this.outbox.run(pending, fn)));
     for (const { spaceId: target, frame } of pending) this.hub.publish(target, frame);
+    if (chart.changed) await this.publishChartChanged();
     return result;
+  }
+
+  /**
+   * The chart lock (2026-12-01, "pods, org charts and tasks" in rowboat): one
+   * transaction for a change to the org chart, which may write to several
+   * spaces at once (a new pod's space, the spaces its holders join, the tasks
+   * that follow a position). Chart changes run one at a time. Inside, `fn`
+   * reads, then calls `lockSpaces` with every space it will write to before
+   * its first write, then writes: the space locks are taken in one order, and
+   * a writer holding a single space's lock never waits on a row this
+   * transaction wrote. Frames are held until the commit, as in `locked`, and
+   * every member is then told the chart changed.
+   */
+  async lockedChart<T>(fn: (lockSpaces: (spaceIds: string[]) => Promise<void>) => Promise<T>): Promise<T> {
+    const pending: Array<{ spaceId: string; frame: ServerFrame }> = [];
+    const chart = { changed: false };
+    const result = await this.store.withChartLock(() => this.chartTouched.run(chart, () => this.outbox.run(pending, () => fn((ids) => this.store.lockSpaces(ids)))));
+    for (const { spaceId: target, frame } of pending) this.hub.publish(target, frame);
+    if (chart.changed) await this.publishChartChanged();
+    return result;
+  }
+
+  /** Inside a lock: the write changed the org chart, so every member is told once it commits. */
+  chartChanged(): void {
+    const chart = this.chartTouched.getStore();
+    if (chart) chart.changed = true;
+    else void this.publishChartChanged();
+  }
+
+  // The chart is an org fact, as profiles are: it says nothing of what changed, because what a member may see of it differs (2026-12-01).
+  private async publishChartChanged(): Promise<void> {
+    const frame: ServerFrame = { kind: 'chart_changed', at: this.now() };
+    for (const recipient of await this.store.listAllMembers()) {
+      if (!recipient.removedAt && !recipient.deactivatedAt) this.hub.publishToMember(recipient.id, frame);
+    }
   }
 
   /**

@@ -1,3 +1,4 @@
+import { canActInSpace } from '@/lib/spaces-access'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
@@ -30,10 +31,12 @@ export function agentOptionsPayload(agent: { members?: AgentMemberOptions; secre
 // stream instead" lands exactly what the stream composer would have. Callers
 // on a detached window snap to the tail first (jumpToLatest), or the row has
 // no tail to land on.
-export function postStreamMessage(org: OrgWithSpaces, space: spaces.Space, body: string, agent?: RowboatTurnOptions & { members?: AgentMemberOptions; secrets?: MessageSecretInput[] }): void {
+// peopleOnly is the stream's "to the space's agent" line's × (2026-12-02, alone with the space's agent).
+export function postStreamMessage(org: OrgWithSpaces, space: spaces.Space, body: string, agent?: RowboatTurnOptions & { members?: AgentMemberOptions; secrets?: MessageSecretInput[] }, peopleOnly?: boolean): void {
+    if (!canActInSpace(org.id, space.id)) return
     const pending = buildPendingMessage(space.id, org.memberId, body)
     ingestStreamMessage(org.id, space.id, pending)
-    void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, body, ...agentOptionsPayload(agent) })
+    void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, body, ...agentOptionsPayload(agent), ...(peopleOnly ? { peopleOnly: true } : {}) })
         .then((result) => {
             resolvePendingStreamMessage(org.id, space.id, pending.id, result.message)
             noteInvocations(org.id, space.id, result.invocations)
@@ -61,6 +64,7 @@ export function postInlineReply(
     agent?: RowboatTurnOptions & { members?: AgentMemberOptions; secrets?: MessageSecretInput[] },
     peopleOnly?: boolean,
 ): void {
+    if (!canActInSpace(org.id, space.id)) return
     const pending = buildPendingMessage(space.id, org.memberId, body, thread.rootMessageId)
     ingestStreamMessage(org.id, space.id, pending)
     void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, threadRoot: thread.rootMessageId, body, ...agentOptionsPayload(agent), ...(peopleOnly ? { peopleOnly: true } : {}) })

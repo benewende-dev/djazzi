@@ -250,7 +250,7 @@ export class MaritimeConnector implements RunningConnector {
     const turn = start.turn!;
     const options = invocation.options ?? {};
     const script = this.runtime.command({
-      serverUrl: this.env.serverUrl,
+      orgUrl: this.env.orgUrl,
       agentKey: await this.env.agentKey(),
       promptPath: turn.files.prompt,
       outPath: turn.files.out,
@@ -495,7 +495,7 @@ export class MaritimeConnector implements RunningConnector {
   // --- what the connector tells Harbor --------------------------------------------------------
 
   private async declare(): Promise<void> {
-    const capabilities: ConnectorCapabilities = { stop: true, options: this.runtime.options(this.models) };
+    const capabilities: ConnectorCapabilities = { stop: true, steer: false, options: this.runtime.options(this.models) };
     const signature = JSON.stringify(capabilities);
     if (signature === this.declared) return;
     this.declared = signature;

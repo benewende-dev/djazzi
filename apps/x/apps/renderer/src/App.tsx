@@ -5163,7 +5163,7 @@ function App() {
       case 'baarasseurs': return 'Djazzi Bots'
       case 'spaces': {
         const org = spacesOrgs.find((o) => o.id === currentViewState.orgId)
-        if (org && currentViewState.view) return currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : 'Activity'
+        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : currentViewState.view === 'tasks' ? 'My tasks' : currentViewState.view === 'chart' ? 'Org chart' : 'Activity'
         const space = org ? findSpace(org, currentViewState.spaceId) : undefined
         return org && space ? spaceDisplayName(org, space) : 'Spaces'
       }
@@ -5839,7 +5839,11 @@ function App() {
     void navigateToView({ type: 'spaces', orgId, spaceId, rail: railForOpening(orgId, spaceId, rail) })
   }, [navigateToView])
 
-  /** The Activity surface (layer 3): everything that involves you, newest first. */
+  /** The org's Activity surface (layer 3): everything that involves you, newest first. */
+  const openBrowse = useCallback((orgId: string) => {
+    void navigateToView({ type: 'spaces', orgId, view: 'browse' })
+  }, [navigateToView])
+
   const openActivity = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'activity' })
   }, [navigateToView])
@@ -5852,6 +5856,16 @@ function App() {
   /** Your threads across the org, sessions among them (2026-11-05). */
   const openThreads = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'threads' })
+  }, [navigateToView])
+
+  /** Your tasks across the org (2026-12-01, "pods, org charts and tasks"). */
+  const openMyTasks = useCallback((orgId: string) => {
+    void navigateToView({ type: 'spaces', orgId, view: 'tasks' })
+  }, [navigateToView])
+
+  /** The org chart (2026-12-01, "pods, org charts and tasks"). */
+  const openChart = useCallback((orgId: string) => {
+    void navigateToView({ type: 'spaces', orgId, view: 'chart' })
   }, [navigateToView])
 
   /**
@@ -6027,8 +6041,8 @@ function App() {
         openServerDialog({ kind: 'join', inviteUrl: outcome.inviteUrl })
         void navigate({ type: 'spaces' })
         return
-      case 'unknown-server':
-        toast.error(`This link is for ${outcome.address}, which is not the server you are signed in to`)
+      case 'unknown-org':
+        toast.error(`Sign in to ${outcome.orgAddress} to open this link`)
         void navigate({ type: 'spaces' })
         return
       case 'refused':
@@ -8066,8 +8080,11 @@ function App() {
                     // Activity → a message: one navigation entry that opens the
                     // space (or thread) and lands on the row.
                     onOpenMessage={(target) => void navigateToView({ type: 'spaces', ...target })}
+                    onOpenBrowse={openBrowse}
                     onOpenAgents={openAgents}
                     onOpenThreads={openThreads}
+                    onOpenMyTasks={openMyTasks}
+                    onOpenChart={openChart}
                     onOpenActivity={openActivity}
                     onOpenSession={openAssistantRun}
                   />
@@ -8581,9 +8598,9 @@ function App() {
       <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
       {/* Every "Upgrade" opens this, not the site (lib/plans-window.ts). */}
       <PlansDialog />
-      {/* The one host for joining with a link (lib/server-dialog.ts): whatever
-          opened it, a finished dialog lands in the joined space, or the last
-          chat. */}
+      {/* The one host for Create / Join a server (lib/server-dialog.ts): whatever
+          opened it, a finished dialog lands in the org — the joined space, or
+          the server's landing space. */}
       <ServerDialogs
         onDone={(orgId, spaceId) => {
           const org = getSpacesOrgs().find((o) => o.id === orgId)

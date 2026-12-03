@@ -326,6 +326,71 @@
 .space-graph-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
 .space-graph-dot[data-type='thread'] { border-radius: 2px; }
 
+/* The Calendar tab (2026-11-28). The grid is FullCalendar's "classic" theme,
+   which draws from a palette of custom properties. This is that palette in
+   Spaces' own colours, so the grid takes the app's light and dark themes with
+   no second set of values, and its popover, which the library mounts outside
+   the view, takes them too. Events are quiet blue washes with their owner's
+   face: identity is carried by the avatar, not by a colour per person. */
+:root {
+  --fc-classic-button: var(--foreground);
+  --fc-classic-button-border: var(--foreground);
+  --fc-classic-button-strong: var(--foreground);
+  --fc-classic-button-strong-border: var(--foreground);
+  --fc-classic-button-outline: var(--border);
+  --fc-classic-button-foreground: var(--background);
+  --fc-classic-primary: var(--stream-link, #1264a3);
+  --fc-classic-primary-foreground: #fff;
+  --fc-classic-event: color-mix(in srgb, var(--stream-link, #1264a3) 16%, var(--background));
+  --fc-classic-event-contrast: var(--foreground);
+  --fc-classic-background-event: var(--stream-link, #1264a3);
+  --fc-classic-background-event-opacity: 12%;
+  --fc-classic-background-event-foreground-opacity: 50%;
+  --fc-classic-highlight: color-mix(in srgb, var(--stream-link, #1264a3) 12%, transparent);
+  --fc-classic-today: color-mix(in srgb, var(--stream-link, #1264a3) 6%, transparent);
+  --fc-classic-now: #e5484d;
+  --fc-classic-small-dot-width: 8px;
+  --fc-classic-large-dot-width: 10px;
+  --fc-classic-background: var(--background);
+  --fc-classic-faint: color-mix(in srgb, var(--foreground) 3%, transparent);
+  --fc-classic-muted: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --fc-classic-strong: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --fc-classic-foreground: var(--foreground);
+  --fc-classic-faint-foreground: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+  --fc-classic-muted-foreground: var(--muted-foreground);
+  --fc-classic-border: var(--border);
+  --fc-classic-strong-border: color-mix(in srgb, var(--foreground) 24%, transparent);
+}
+.space-calendar { font-size: 13px; }
+.space-calendar-event {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+  padding: 1px 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--foreground);
+  overflow: hidden;
+}
+.space-calendar-event-time { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.space-calendar-event-title { min-width: 0; flex: 1 1 auto; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-calendar-event-more { flex: none; font-size: 10px; color: var(--muted-foreground); }
+/* In the month, the library leads a timed event with a dot. The owner's face is already there.
+   Only the leading one: the empty element after the content is the handle an event is stretched
+   by, and hiding every empty child (as this did until 2026-11-30) took resizing away. */
+.space-calendar-block.is-timed > div:empty:first-child { display: none; }
+/* An event with no end (2026-11-30) is an outline, not a filled block: it marks
+   when something starts and claims no length. The grid gives it one slot of
+   height so it can be read and clicked. */
+.space-calendar-block.is-start-only {
+  background: var(--background) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link, #1264a3) 55%, transparent), inset 3px 0 0 0 var(--stream-link, #1264a3);
+}
+.space-calendar-block { cursor: pointer; }
+.space-calendar-block.is-past { opacity: 0.62; }
+
 /* The Spaces rail floats the same way when docked (2026-11-13): the same
    16px corners, hairline ring and soft shadow as the main sidebar (sidebar.css). */
 .rowboat-floating-rail {
@@ -333,3 +398,22 @@
     0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 8%, transparent),
     0 4px 16px rgb(0 0 0 / .08);
 }
+
+/* Tasks (2026-12-01, "pods, org charts and tasks"). A status is a dot and a
+   word: the colours are the stream's own (link, alert, the "you" amber, success)
+   and the dot never stands alone, so no status is told by colour only. */
+.space-task-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background: var(--muted-foreground); }
+.space-task-dot[data-status='open'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
+.space-task-dot[data-status='in_progress'] { background: var(--stream-link, #1264a3); }
+.space-task-dot[data-status='blocked'] { background: var(--stream-alert, #e01e5a); }
+.space-task-dot[data-status='in_review'] { background: var(--stream-you-ink, #97620f); }
+.space-task-dot[data-status='done'] { background: var(--rowboat-success, #2e7d32); }
+/* A column lights while a card is dragged over it, so the drop has a target before it lands. */
+.space-task-column[data-drop='true'] { background: color-mix(in srgb, var(--stream-link, #1264a3) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link, #1264a3) 35%, transparent); }
+.space-task-tile:hover { border-color: color-mix(in srgb, var(--foreground) 22%, transparent); }
+.space-task-tile:has(.space-task-open:focus-visible) { outline: 2px solid var(--stream-link); outline-offset: 1px; }
+/* A task's description or result where only a few lines fit: its Markdown, cut
+   off after --task-excerpt-lines. The clamp gives the ellipsis; the height is the
+   limit that holds when the Markdown is not plain lines (a code block, a list). */
+.spaces-message-prose.space-task-excerpt { font-size: 13px; line-height: 1.55; max-height: calc(1.55em * var(--task-excerpt-lines, 3)); overflow: hidden; }
+.space-task-excerpt .space-markdown-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--task-excerpt-lines, 3); overflow: hidden; }

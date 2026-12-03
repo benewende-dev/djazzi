@@ -2,12 +2,12 @@ import { StreamSkeleton } from '@/components/spaces/spaces-skeleton'
 import { EmptySpaceStart } from '@/components/spaces/empty-space-start'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { useSpaceAccess, ArchivedNotice } from '@/lib/spaces-access'
+import { useSpaceAccess, JoinSpacePrompt, canActInSpace } from '@/lib/spaces-access'
 import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { say } from '@/lib/say'
 import { ArrowDown, ArrowUp, CornerDownRight, X } from 'lucide-react'
 import type { autoRoute, spaces } from '@x/shared'
-import { mentionToken, mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
+import { isConnectionMember, mentionToken, mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
@@ -43,6 +43,7 @@ import { readThreadDraft, stageThreadDraft } from '@/lib/spaces-thread-draft'
 import { agentOptionsPayload, postInlineReply, postStreamMessage } from '@/lib/spaces-post'
 import { noteInvocations } from '@/hooks/use-space-invocations'
 import { useFollowUpAgent } from '@/hooks/use-follow-up-agent'
+import { FollowUpLine } from '@/components/spaces/follow-up-line'
 import { AutoBanner } from '@/components/spaces/auto-banner'
 import { ThreadPickerDialog } from '@/components/spaces/thread-picker-dialog'
 import { FindBanner } from '@/components/spaces/find-banner'
@@ -54,7 +55,7 @@ import { toast } from '@/lib/toast'
 import { toast as notify } from 'sonner'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
-import { answersOwnerOnly, directAvatarId, isSelfDirect } from '@/lib/spaces-direct'
+import { directAvatarId, isOthersPersonalAgent, isSelfDirect } from '@/lib/spaces-direct'
 import { useSpaceMembers } from '@/hooks/use-space-members'
 
 // The space's one stream: ROOT messages in order; each message's flat thread
@@ -101,6 +102,7 @@ function useLiveArrivals(messages: ChatMessage[], key: string, ready: boolean, d
     return next.live
 }
 const EMPTY_IDS: ReadonlySet<string> = new Set()
+const NO_THREAD: ReadonlyArray<Pick<spaces.Message, 'id' | 'author'>> = []
 
 /** The first frame renders a short tail — markdown is the paint cost; the full window follows right after. */
 const FIRST_PAINT_CAP = 16
@@ -149,11 +151,11 @@ export function GeneralStream({
     onAddPeople?: () => void
     onOpenFiles?: () => void
 }) {
-    const { writable } = useSpaceAccess()
+    const { member, writable } = useSpaceAccess()
     const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean } | null>(null)
     const scrollRef = useRef<HTMLDivElement | null>(null)
     const bottomRef = useRef<HTMLDivElement | null>(null)
-    const { onType } = usePresenceSender(org.id, space.id, undefined, visible)
+    const { onType } = usePresenceSender(org.id, space.id, undefined, visible && member)
     // The plain-text faces (quotes, titles, copies) name a space token by its current name.
     const spaceNames = useSpaceNames(org.id)
 
@@ -192,6 +194,13 @@ export function GeneralStream({
     const followUp = useFollowUpAgent(org.id, space.id, targetRoot, org.memberId, followUpThread)
     const implicitTo = !replyingTo && candidateRoot !== undefined && followUp !== undefined ? candidateRoot : undefined
     const replyRoot = replyingTo?.rootMessageId ?? implicitTo
+    // Alone with the space's agent (2026-12-02, "agent onboarding" in
+    // rowboat): a new message in the stream goes to it, as in a DM, so a new
+    // org's founder talks to it before learning mentions. Harbor decides the
+    // same (Invocations.followedUp); the line above the box names it, and its
+    // × sends the next one to people only.
+    const streamAgent = useFollowUpAgent(org.id, space.id, undefined, org.memberId, NO_THREAD, space)
+    const toStreamAgent = replyRoot === undefined ? streamAgent : undefined
     const [peopleOnly, setPeopleOnly] = useState(false)
     const [draftMentions, setDraftMentions] = useState(false)
     useEffect(() => {
@@ -246,7 +255,7 @@ export function GeneralStream({
         setNewSince(markOrNull(getStreamReadOffset(org.id, space.id)))
     }, [visible, org.id, space.id])
     useEffect(() => {
-        if (!visible || !stream.ready) return
+        if (!member || !visible || !stream.ready) return
         // The newest root on screen, never head (Slack's rule).
         const newest = newestSettledOffset()
         // Inline (2026-10-25), replies are read where they show: each thread
@@ -262,7 +271,7 @@ export function GeneralStream({
         }
         if (newest > 0) markStreamRead(org.id, space.id, newest)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [org.id, space.id, stream.ready, stream.messages.length, visible, inline])
+    }, [org.id, space.id, stream.ready, stream.messages.length, visible, member, inline])
 
     // First paint: start at the bottom — the newest messages, always. After
     // that: keep the tail in view when new messages land, unless the reader
@@ -389,9 +398,9 @@ export function GeneralStream({
     // Enter lands, dimmed as pending; the org's write confirms — or fails,
     // leaving a retry/discard row — in the background. The composer never
     // waits on the round trip.
-    const postToStream = async (body: string, agent?: AgentOptions) => {
+    const postToStream = async (body: string, agent?: AgentOptions, toPeople?: boolean) => {
         if (detachedRef.current) await snapToLatest()
-        postStreamMessage(org, space, body, agent)
+        postStreamMessage(org, space, body, agent, toPeople)
     }
 
     // Auto (Jev, 2026-09-22): before any echo, ask where the draft belongs.
@@ -487,7 +496,7 @@ export function GeneralStream({
         return () => {
             for (const hold of holds.values()) {
                 window.clearTimeout(hold.timer)
-                hold.fire()
+                if (canActInSpace(org.id, space.id)) hold.fire()
             }
             holds.clear()
         }
@@ -524,9 +533,10 @@ export function GeneralStream({
     // stripped, so tagging never re-asks Jev. Every gesture is logged: Jev
     // learns nothing from them, but the threshold can.
     const tagSuggestions = useTagSuggestionsEnabled()
-    // A tag is a mention, so Auto never offers an agent whose seat here is someone else's alone (2026-11-09).
+    // A tag is a mention, so Auto never offers someone else's personal agent (2026-10-30), as Jev doesn't.
     const roster = useSpaceMembers(org.id, space.id)
-    const untaggable = useMemo(() => new Set(roster.filter((m) => answersOwnerOnly(m, org.memberId)).map((m) => m.id)), [roster, org.memberId])
+    // Nor a space connection's member (harbor spec §8 Space connections, 2026-11-28): nothing answers a mention of it.
+    const untaggable = useMemo(() => new Set(roster.filter((m) => isOthersPersonalAgent(m, org.memberId) || isConnectionMember(m)).map((m) => m.id)), [roster, org.memberId])
     const [currentDraft, setCurrentDraft] = useState('')
     const [declined, setDeclined] = useState<ReadonlySet<string>>(() => new Set())
     const HERE_TOKEN = mentionToken({ kind: 'here' })
@@ -588,6 +598,12 @@ export function GeneralStream({
             postInlineReply(org, space, thread, body, agent, peopleOnly && followUp !== undefined && !mentionsAnyone(body))
             setReplyingTo(null)
             return
+        }
+        // To the space's agent: it is the conversation, so Auto has no thread to pick.
+        if (toStreamAgent) {
+            const toPeople = peopleOnly && !mentionsAnyone(body)
+            setPeopleOnly(false)
+            return postToStream(body, agent, toPeople)
         }
         if (autoRouteMode === 'off') return postToStream(body, agent)
         const confirmed =
@@ -1353,7 +1369,11 @@ export function GeneralStream({
                     )}
                 </div>
             )}
+            {writable && toStreamAgent && !draftMentions && (
+                <FollowUpLine verb="To" agentName={toStreamAgent.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
+            )}
             {writable ? <Composer
+                {...(toStreamAgent && !peopleOnly ? { followUpAgentId: toStreamAgent.id } : {})}
                 // Spaces redesign (2026-10-21): the @rowboat hint moved to the composer's
                 // Ask Rowboat chip, so the placeholder just names where you're writing.
                 // DJAZZI(03/10/2026): through say(): the editor shows it by CSS, out of the translation layer's sight.
@@ -1407,7 +1427,7 @@ export function GeneralStream({
                         hint: 'Copy an invite link to this space',
                         run: async () => {
                             try {
-                                const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceId: space.id })
+                                const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
                                 await navigator.clipboard.writeText(result.link)
                                 analytics.spacesInviteLinkCopied()
                                 toast('Invite link copied to clipboard', 'success')
@@ -1483,7 +1503,7 @@ export function GeneralStream({
                         },
                     },
                 ]}
-            /> : <ArchivedNotice />}
+            /> : <JoinSpacePrompt />}
         </section>
     )
 }

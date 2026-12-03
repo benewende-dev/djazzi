@@ -37,10 +37,15 @@ const AVATAR_PALETTE = [
     'bg-violet-600 text-white',
 ] as const
 
-export function avatarColorClass(id: string): string {
+/** Which of the palette's colours is this member's; the huddle's orb shares it (lib/huddle-orb.ts). */
+export function avatarIndex(id: string): number {
     let hash = 0
     for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0
-    return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length]!
+    return Math.abs(hash) % AVATAR_PALETTE.length
+}
+
+export function avatarColorClass(id: string): string {
+    return AVATAR_PALETTE[avatarIndex(id)]!
 }
 
 // ---------------------------------------------------------------------------
@@ -282,19 +287,20 @@ export const isBlobAppUrl = (url: string): boolean => (LOCAL_RUNTIME ? url.start
  * Rewrite the server's blob links inside a markdown body to their app:// form so
  * plain <img>/<a> rendering just works. Any space on the server is matched — the
  * serving path re-checks membership; a link the viewer can't fetch 404s into
- * a broken image, never into leaked bytes. Code regions stay literal. A link
- * on an old org host, `<org>.<address>` (every message from before
- * 2026-11-09), is the server's too (protocol `onServer`).
+ * a broken image, never into leaked bytes. Code regions stay literal. Which
+ * hosts are the server's — the org address, an old org host under it (before
+ * 2026-11-09) and the deployment's apex (2026-11-09 to 2026-11-24, when the
+ * one server lived there) — is the protocol's `onServer`; the org is this
+ * space's, since the body is read inside it.
  */
 export function rewriteBlobLinks(body: string, refs: SpaceRefs): string {
-    const host = refs.orgAddress.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const re = new RegExp(`https://(?:[a-z0-9-]+\\.)*${host}/s/([0-9A-HJKMNP-TV-Z]{26})/b/([0-9a-f]{64})`, 'gi')
+    const re = /https:\/\/([a-z0-9.-]+(?::\d+)?)\/s\/([0-9A-HJKMNP-TV-Z]{26})\/b\/([0-9a-f]{64})/gi
     const parts = body.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g)
     return parts
         .map((part, i) => {
             if (i % 2 === 1) return part // a code region — cite, not render
-            return part.replace(re, (_m, spaceId: string, hash: string) =>
-                blobAppUrl({ orgId: refs.orgId, spaceId }, hash),
+            return part.replace(re, (m, host: string, spaceId: string, hash: string) =>
+                onServer(host, refs.orgAddress) ? blobAppUrl({ orgId: refs.orgId, spaceId }, hash) : m,
             )
         })
         .join('')
@@ -322,7 +328,7 @@ export function formatBytes(size: number): string {
 // The token → person faces live in @x/shared (the phone renders through the
 // same code); re-exported to keep the renderer's import path.
 export { decorateMentions, resolveMentions } from '@x/shared/dist/spaces.js'
-import { mapMentionTokens, parseSpacesUrl } from '@x/shared/dist/spaces.js'
+import { mapMentionTokens, onServer, parseOrgUrl } from '@x/shared/dist/spaces.js'
 
 /**
  * Mention tokens → app:// links the space anchor renders as chips (Streamdown's
@@ -370,20 +376,20 @@ export function parseSpaceRefAppUrl(url: string): string | null {
  * under the space is not one.
  */
 export function parseSpaceWireUrl(url: string): { orgAddress: string; spaceId: string } | null {
-    const link = parseSpacesUrl(url)
-    return link?.kind === 'space' ? { orgAddress: link.address, spaceId: link.spaceId } : null
+    const link = parseOrgUrl(url)
+    return link?.kind === 'space' ? { orgAddress: link.orgAddress, spaceId: link.spaceId } : null
 }
 
 /** The contract's link to a PERSON (https://<org>/u/<memberId>) — renders as an @Name chip that opens the DM with them. */
 export function parseMemberWireUrl(url: string): { orgAddress: string; memberId: string } | null {
-    const link = parseSpacesUrl(url)
-    return link?.kind === 'member' ? { orgAddress: link.address, memberId: link.memberId } : null
+    const link = parseOrgUrl(url)
+    return link?.kind === 'member' ? { orgAddress: link.orgAddress, memberId: link.memberId } : null
 }
 
 /** The contract's link to a MESSAGE (https://<org>/s/<spaceId>/m/<messageId>) — "Copy link" writes it; a chip jumps to it. */
 export function parseMessageWireUrl(url: string): { orgAddress: string; spaceId: string; messageId: string } | null {
-    const link = parseSpacesUrl(url)
-    return link?.kind === 'message' ? { orgAddress: link.address, spaceId: link.spaceId, messageId: link.messageId } : null
+    const link = parseOrgUrl(url)
+    return link?.kind === 'message' ? { orgAddress: link.orgAddress, spaceId: link.spaceId, messageId: link.messageId } : null
 }
 
 // ---------------------------------------------------------------------------
@@ -443,8 +449,8 @@ export function assetWireUrl(refs: { orgAddress: string; spaceId: string }, asse
 
 /** A canonical asset link → its org address, space and asset id (any space, any org); null for anything else. */
 export function parseAssetWireUrl(url: string): { orgAddress: string; spaceId: string; assetId: string } | null {
-    const link = parseSpacesUrl(url)
-    return link?.kind === 'asset' ? { orgAddress: link.address, spaceId: link.spaceId, assetId: link.assetId } : null
+    const link = parseOrgUrl(url)
+    return link?.kind === 'asset' ? { orgAddress: link.orgAddress, spaceId: link.spaceId, assetId: link.assetId } : null
 }
 
 /**
