@@ -382,6 +382,8 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
   const send = async (typed: string): Promise<boolean> => {
     if (sending) return false;
+    // DJAZZI(07/10/2026): « @Name » typed without the menu names the member for real.
+    const body = tokenizeMentions(typed, members.values());
     // `/session [title]` makes this thread a session, or renames it, as on desktop.
     const sessionTitle = sessionTitleOf(body);
     if (sessionTitle !== null) {
@@ -399,8 +401,6 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
       }
     }
     setSending(true);
-    // DJAZZI(07/10/2026): « @Name » typed without the menu names the member for real.
-    const body = tokenizeMentions(typed, members.values());
     // The × holds for one reply.
     const toPeople = peopleOnly && followUp !== undefined && !spaces.mentionsAnyone(body);
     setPeopleOnly(false);
