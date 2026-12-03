@@ -99,8 +99,11 @@ jobs:
           fi
           # Un push fait avec GITHUB_TOKEN ne déclenche pas les autres workflows :
           # on lance les tests explicitement (workflow_dispatch est autorisé).
+          # DJAZZI(03/12/2026): djazzi-tests.yml too: it checks that every anchor
+          # of brand.mjs survived the sync, which x-tests.yml never sees.
           if [ "$HAS_PAT" != "true" ]; then
             gh workflow run x-tests.yml --ref "$branch"
+            gh workflow run djazzi-tests.yml --ref "$branch"
           fi
 
       - name: Signaler ce qui demande une main humaine
