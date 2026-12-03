@@ -22,6 +22,8 @@ export interface PlayReport {
   game: Record<string, unknown> | null;
   /** What `window.__game.drill()` did at mid-play (hits every enemy, kills one), or null when the game has none. */
   drill: Record<string, unknown> | null;
+  /** Seconds after which the playtest was stopped because its time budget ran out; what was seen until then is kept. */
+  cut?: number;
 }
 
 const TYPES: Record<string, string> = {
@@ -103,11 +105,33 @@ export function browserCommand(chromium: string, args: string[], platform: NodeJ
 
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
-/** Plays `entry` of `root` for `seconds`, following `steps`; pictures go to `shotsDir`. */
+// 02/12/2026: on the founder's instance (image v38), two playtests out of
+// five ended in « MCP error -32001: Request timed out ». The agent's MCP
+// client gives up after 60 s (the SDK's DEFAULT_REQUEST_TIMEOUT_MSEC), and a
+// playtest had no limit of its own: in software rendering, starting Chromium,
+// loading the page and each screenshot take far longer than the scenario
+// (8 s played took 38 s on a Mac). The agent got no report at all, and
+// Chromium went on playing after the client had left. A playtest now stops
+// at this budget and returns what it saw; the rest of the 60 s is for
+// stopping Chromium (up to 5 s) and removing its profile.
+export const PLAY_BUDGET_MS = 45_000;
+
+/** The time budget ran out. */
+class OutOfTime extends Error {}
+
+/** Plays `entry` of `root` for `seconds`, following `steps`; pictures go to `shotsDir`. Stops at `budgetMs`. */
 export async function playtest(opts: {
   chromium: string; root: string; entry: string; seconds: number; steps: PlayStep[]; shotsAt: number[];
-  shotsDir: string; width: number; height: number; mobile: boolean;
+  shotsDir: string; width: number; height: number; mobile: boolean; budgetMs?: number;
 }): Promise<PlayReport> {
+  const began = Date.now();
+  const deadline = began + (opts.budgetMs ?? PLAY_BUDGET_MS);
+  /** `work`, or OutOfTime once the deadline has passed. */
+  const within = <T>(work: Promise<T>): Promise<T> => {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, ko) => { timer = setTimeout(() => ko(new OutOfTime()), Math.max(0, deadline - Date.now())); });
+    return Promise.race([work, late]).finally(() => clearTimeout(timer));
+  };
   const site = await serveFolder(opts.root);
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'djazzi-play-'));
   const [command, args] = browserCommand(opts.chromium, [
@@ -118,20 +142,24 @@ export async function playtest(opts: {
   const proc = spawn(command, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   const errors: string[] = [];
   const missing: string[] = [];
+  const shots: PlayReport['shots'] = [];
+  let drill: Record<string, unknown> | null = null;
+  let browser: Cdp | undefined;
+  const unique = (list: string[]) => [...new Set(list)].slice(0, 20).map((e) => e.slice(0, 400));
   try {
-    const wsUrl = await new Promise<string>((ok, ko) => {
+    const wsUrl = await within(new Promise<string>((ok, ko) => {
       let buf = '';
       const timer = setTimeout(() => ko(new Error('Chromium did not start')), 20_000);
       proc.stderr!.on('data', (chunk) => { buf += chunk; const m = buf.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(timer); ok(m[1]); } });
       proc.on('error', (e) => { clearTimeout(timer); ko(e); });
       proc.on('exit', () => { clearTimeout(timer); ko(new Error('Chromium exited')); });
-    });
-    const browser = await connect(wsUrl);
-    const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
-    const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
-    const page = (method: string, params: Record<string, unknown> = {}) => browser.send(method, params, sessionId);
+    }));
+    const cdp = browser = await within(connect(wsUrl));
+    const { targetId } = await within(cdp.send('Target.createTarget', { url: 'about:blank' }));
+    const { sessionId } = await within(cdp.send('Target.attachToTarget', { targetId, flatten: true }));
+    const page = (method: string, params: Record<string, unknown> = {}) => within(cdp.send(method, params, sessionId));
     // Flattened sessions carry their events on the browser socket.
-    browser.on((m) => {
+    cdp.on((m) => {
       if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text ?? 'exception');
       if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a: any) => a.value ?? a.description ?? '').join(' '));
       // The browser asks for /favicon.ico on its own; a game without one is not missing a file.
@@ -146,8 +174,6 @@ export async function playtest(opts: {
     const search = new URLSearchParams(query); if (!search.has('autoplay')) search.set('autoplay', '1');
     await page('Page.navigate', { url: `${site.url}${entryPath.split('/').map(encodeURIComponent).join('/')}?${search}` });
     const start = Date.now();
-    const shots: PlayReport['shots'] = [];
-    let drill: Record<string, unknown> | null = null;
     const events = [
       // 02/12/2026: a scenario of key presses never hits anyone, and a game
       // that crashed on its first hit passed. At mid-play the game's own
@@ -168,7 +194,7 @@ export async function playtest(opts: {
         if (k) {
           const key = { key: k.key, code: k.code, windowsVirtualKeyCode: k.keyCode, nativeVirtualKeyCode: k.keyCode, text: k.key.length === 1 ? k.key : undefined };
           await page('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
-          await sleep(Math.min(3000, Math.max(30, (s.hold ?? 0.1) * 1000)));
+          await within(sleep(Math.min(3000, Math.max(30, (s.hold ?? 0.1) * 1000))));
           await page('Input.dispatchKeyEvent', { type: 'keyUp', ...key, text: undefined });
         }
       } })),
@@ -184,18 +210,23 @@ export async function playtest(opts: {
     ].sort((a, b) => a.at - b.at);
     for (const event of events) {
       const wait = start + event.at * 1000 - Date.now();
-      if (wait > 0) await sleep(wait);
+      if (wait > 0) await within(sleep(wait));
       await event.run();
     }
     const rest = start + opts.seconds * 1000 - Date.now();
-    if (rest > 0) await sleep(rest);
+    if (rest > 0) await within(sleep(rest));
     const { result } = await page('Runtime.evaluate', { returnByValue: true, expression: `({ canvas: !!document.querySelector('canvas'), title: document.title, game: window.__game ? JSON.parse(JSON.stringify(window.__game)) : null })` });
-    browser.close();
-    const unique = (list: string[]) => [...new Set(list)].slice(0, 20).map((e) => e.slice(0, 400));
+    cdp.close();
     const report = { errors: unique(errors), missing: unique(missing), shots, canvas: !!result?.value?.canvas, title: String(result?.value?.title ?? ''), game: result?.value?.game ?? null, drill };
     // A game that reports `state: 'error'` failed to boot even when nothing was thrown.
     const failed = report.game?.state === 'error';
     return { ok: !failed && !report.errors.length && !report.missing.length && shots.every((s) => !s.blank), ...report };
+  } catch (error) {
+    if (!(error instanceof OutOfTime)) throw error;
+    // Out of time: the errors, missing files and pictures seen so far still
+    // tell the agent something; `cut` says the play was not finished.
+    browser?.close();
+    return { ok: false, errors: unique(errors), missing: unique(missing), shots, canvas: false, title: '', game: null, drill, cut: Math.round((Date.now() - began) / 1000) };
   } finally {
     // Chromium keeps writing its profile until it has exited: wait for it before removing the folder.
     const exited = proc.exitCode !== null ? Promise.resolve() : new Promise<void>((ok) => { proc.once('exit', () => ok()); setTimeout(ok, 5000); });

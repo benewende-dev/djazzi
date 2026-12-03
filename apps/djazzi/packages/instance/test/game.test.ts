@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createGameTools, godotPreset, type Exec } from '../src/game-mcp.js';
 import { bump, plain, THREE_ADDONS, TEMPLATES } from '../src/game-project.js';
 import { pickFiles } from '../src/game-assets.js';
-import { browserCommand, keyOf } from '../src/game-playtest.js';
+import { browserCommand, keyOf, playtest, type PlayReport } from '../src/game-playtest.js';
 import { listFiles, zipFolder } from '../src/game-zip.js';
 
 // The game tools (30/11/2026) with real git and the real templates; the
@@ -237,5 +237,37 @@ describe('browserCommand', () => {
   });
   it('runs it as is elsewhere', () => {
     expect(browserCommand('/Applications/Chromium', ['--headless=new'], 'darwin')).toEqual(['/Applications/Chromium', ['--headless=new']]);
+  });
+});
+
+describe('a playtest that runs out of time', () => {
+  // 02/12/2026: on the instance, two playtests ended in « MCP error -32001:
+  // Request timed out »: the agent got nothing, and Chromium played on.
+  it('stops at its budget, stops Chromium and keeps what it saw', async () => {
+    // A « Chromium » that never says it is listening, like one too slow to start.
+    const fake = path.join(workDir, 'slow-chromium.sh');
+    await fs.writeFile(fake, '#!/bin/sh\necho $$ > "$(dirname "$0")/pid"\nexec sleep 30\n', { mode: 0o755 });
+    const root = path.join(workDir, 'game');
+    await fs.mkdir(root);
+    await fs.writeFile(path.join(root, 'index.html'), '<canvas></canvas>');
+    const began = Date.now();
+    const report = await playtest({ chromium: fake, root, entry: 'index.html', seconds: 12, steps: [], shotsAt: [6], shotsDir: workDir, width: 1280, height: 720, mobile: false, budgetMs: 1_500 });
+    expect(Date.now() - began).toBeLessThan(8_000);
+    expect(report).toMatchObject({ ok: false, cut: expect.any(Number), errors: [], missing: [], shots: [] });
+    const pid = Number(await fs.readFile(path.join(workDir, 'pid'), 'utf8'));
+    expect(() => process.kill(pid, 0)).toThrow();
+  });
+
+  it('tells the agent the play was cut, without blaming the game', async () => {
+    const dist = path.join(workDir, 'apps', 'jeu', 'dist');
+    await fs.mkdir(dist, { recursive: true });
+    await fs.writeFile(path.join(dist, 'index.html'), '<canvas></canvas>');
+    let asked = 0;
+    const cut: PlayReport = { ok: false, errors: [], missing: [], shots: [], canvas: false, title: '', game: null, drill: null, cut: 45 };
+    const game = tools({ play: async (o) => { asked = o.seconds; return cut; } });
+    const result = await game.run('game_playtest', { folder: 'apps/jeu/dist', seconds: 60 });
+    expect(asked).toBe(30);
+    expect(text(result)).toMatch(/^Stopped after 45 s/);
+    expect(text(result)).not.toMatch(/No <canvas>|No drill/);
   });
 });
