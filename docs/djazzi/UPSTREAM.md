@@ -76,7 +76,7 @@ Harbor a une échelle de migrations append-only et numérotée (`apps/harbor/pac
 Une synchro de 60 commits se relit ; une synchro de 600 se subit. Deux chemins :
 
 - **Automatique.** `.github/workflows/djazzi-upstream-sync.yml` tourne le lundi à 06:00 UTC (ou à la demande depuis l'onglet Actions).
-  - Si la fusion est propre, il pousse `sync/upstream-AAAA-MM-JJ`, ouvre la PR et lance les tests.
+  - Si la fusion est propre, il pousse `sync/upstream-AAAA-MM-JJ`, ouvre la PR et lance les tests : ceux de l'upstream (`x-tests.yml`) et ceux de Djazzi (`djazzi-tests.yml`), qui vérifient que la marque s'applique encore.
   - S'il y a conflit, il ouvre une issue avec la liste des fichiers, et le run passe au rouge.
 - **Manuel.** `scripts/djazzi-sync-upstream.sh [ref]`. Ce script prépare la même branche en local, sans rien pousser.
 
