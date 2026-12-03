@@ -19,6 +19,7 @@ import {
     TransientRefreshError,
     refreshTokensViaBackend,
 } from '../auth/google-backend-oauth.js';
+import { composioGoogleAuth, composioGoogleScopes } from '../composio/djazzi-google-proxy.js';
 
 type Mode = 'byok' | 'rowboat';
 
@@ -106,7 +107,8 @@ export class GoogleClientFactory {
 
         if (!tokens) {
             this.clearCache();
-            return null;
+            // DJAZZI(03/12/2026): no Google sign-in of our own yet; Gmail connected through Composio serves instead.
+            return composioGoogleAuth();
         }
 
         // Mode flipped (e.g. user disconnected then reconnected differently) — invalidate.
@@ -237,6 +239,12 @@ export class GoogleClientFactory {
         const { tokens } = await oauthRepo.read(this.PROVIDER_NAME);
         if (!tokens) {
             const scopesArray = Array.isArray(requiredScopes) ? requiredScopes : [requiredScopes];
+            // DJAZZI(03/12/2026): Gmail or Calendar connected through Composio counts (composio/djazzi-google-proxy.ts).
+            const viaComposio = composioGoogleScopes();
+            if (viaComposio.length > 0) {
+                const missingScopes = scopesArray.filter(scope => !viaComposio.includes(scope));
+                return { connected: true, hasRequiredScopes: missingScopes.length === 0, missingScopes };
+            }
             return {
                 connected: false,
                 hasRequiredScopes: false,

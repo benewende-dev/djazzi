@@ -32,6 +32,9 @@ export interface ControlSettings {
  * - `composio`: true once our Composio key is set (28/11/2026, composio.ts):
  *   the apps then reach it through `/v1/composio`; without it, false, so the
  *   apps never call a route that answers 404 and a user's own key still works.
+ * - `googleOAuth`: false, we run no Google sign-in yet (03/12/2026): the
+ *   apps keep Gmail connected through Composio as the mailbox instead of
+ *   asking to move to a sign-in that does not exist.
  * - `billing.plans` keeps the upstream shape: `monthlyCredits` carries the
  *   week budget and `dailyCredits` the session budget (architecture §3.5,
  *   quota decided 30/09/2026). The upstream field holds one price, in
@@ -45,6 +48,7 @@ export function buildApiConfig(settings: ControlSettings, plans: Plan[] = []): A
     supabaseUrl: base,
     spacesApexUrl: settings.spacesUrl ? settings.spacesUrl.replace(/\/+$/, '') : null,
     composio: Boolean(settings.composio),
+    googleOAuth: false,
     billing: {
       plans: plans.map((plan) => ({
         id: plan.id,
