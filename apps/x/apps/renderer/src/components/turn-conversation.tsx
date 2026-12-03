@@ -23,6 +23,8 @@ import { ChatMessageAttachments } from '@/components/chat-message-attachments'
 import { BillingErrorNotice } from '@/components/billing-error-notice'
 import { TokenUsageMenu } from '@/components/token-usage-menu'
 import { BUSY_MODEL_TEXT, isBusyModelError, matchBillingError } from '@/lib/billing-error'
+import { QuotaReachedNotice } from '@/components/quota-reached-notice'
+import { quotaReached } from '@/lib/usage-reset'
 import { shownSteps } from '@/lib/chat-steps'
 import { segmentTurns } from '@/lib/work-steps'
 import { WorkBlock } from '@/components/work-steps'
@@ -113,7 +115,7 @@ const EMPTY_AUTO_DECISIONS: ChatTabViewState['autoPermissionDecisions'] = new Ma
 
 export interface TurnConversationProps {
   items: ConversationItem[]
-  /** BAARALI(09/10/2026): the last turn is still running (lib/work-steps.ts). */
+  /** DJAZZI(09/10/2026): the last turn is still running (lib/work-steps.ts). */
   working?: boolean
   /**
    * Tool-row open state. Chat panes lift this to the tab store so it survives
@@ -156,6 +158,16 @@ export function TurnConversation({
   // Set) so "never toggled" stays distinct from an explicit collapse — the
   // per-tool default below only applies while there's no explicit choice.
   const [localOpenTools, setLocalOpenTools] = React.useState<ReadonlyMap<string, boolean>>(() => new Map())
+  // Answers on their way (tool call ids): dropped again if every retry failed.
+  const [sent, setSent] = React.useState<ReadonlySet<string>>(() => new Set())
+  const answering = (id: string, result: void | Promise<void>): void | Promise<void> => {
+    if (!(result instanceof Promise)) return result
+    setSent((prev) => new Set(prev).add(id))
+    return result.catch((error: unknown) => {
+      setSent((prev) => { const next = new Set(prev); next.delete(id); return next })
+      throw error
+    })
+  }
   const isToolOpenExplicit = isToolOpenProp ?? ((toolId: string) => localOpenTools.get(toolId))
   // Explicit user choice wins; otherwise coding-run cards default open (the
   // run card is the primary output surface) and everything else stays closed.
@@ -363,10 +375,11 @@ export function TurnConversation({
     }
 
     if (isTurnUsageMessage(item)) {
-      // Right-aligned, hover-revealed footer for the turn (see the
-      // [data-turn-usage] rules in App.css: shown when the row itself or the
-      // element just above it is hovered, or while the menu is open). The
-      // menu sits last so per-turn actions (copy) slot in before it.
+      // Hover-revealed footer for the turn, under the reply's first line of
+      // text — left-aligned since 2026-10-22, where the eye finishes reading
+      // (see the [data-turn-usage] rules in App.css: shown when the row itself
+      // or the element just above it is hovered, or while the menu is open).
+      // Copy first, then the menu; the effort label trails them.
       // The copy target is the turn's final assistant message — the last one
       // before this usage marker — copied verbatim, no transformation.
       const usageIndex = items.findIndex((entry) => entry.id === item.id)
@@ -379,27 +392,30 @@ export function TurnConversation({
       return (
         <div
           key={item.id}
-          className="-mt-6 -mr-1 flex items-center justify-end gap-1"
+          className="-mt-6 -ml-1 flex items-center justify-start gap-1"
           data-turn-usage
           data-message-id={item.id}
         >
-          {item.reasoningEffort && (
-            <span className="text-xs text-muted-foreground/70">
-              {REASONING_EFFORT_LABELS[item.reasoningEffort]}
-            </span>
-          )}
           {finalOutput && <MessageCopyButton text={finalOutput} className="opacity-100" />}
           <TokenUsageMenu
             usage={item.usage}
             scope="turn"
             modelCallCount={item.modelCallCount}
-            align="end"
+            align="start"
           />
+          {item.reasoningEffort && (
+            <span className="ml-1 text-xs text-muted-foreground/70">
+              {REASONING_EFFORT_LABELS[item.reasoningEffort]}
+            </span>
+          )}
         </div>
       )
     }
 
     if (isErrorMessage(item)) {
+      // DJAZZI(29/11/2026): the plan's limit, before the billing and busy cases (QuotaReachedNotice).
+      const quota = quotaReached(item.message)
+      if (quota) return <QuotaReachedNotice key={item.id} id={item.id} quota={quota} />
       const billingMatch = matchBillingError(item.message)
       if (billingMatch) {
         return <BillingErrorNotice key={item.id} id={item.id} match={billingMatch} />
@@ -481,8 +497,8 @@ export function TurnConversation({
                   <PermissionRequest
                     toolCall={permRequest.toolCall}
                     permission={permRequest.permission}
-                    onApprove={() => onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'approve')}
-                    onDeny={() => onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'deny')}
+                    onApprove={() => answering(permRequest.toolCall.toolCallId, onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'approve'))}
+                    onDeny={() => answering(permRequest.toolCall.toolCallId, onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'deny'))}
                     isProcessing={permissionIsProcessing}
                     response={response}
                   />
@@ -495,10 +511,13 @@ export function TurnConversation({
         return rendered
       })
 
-  // BAARALI(05/10/2026): the agent's backstage stays out of the chat (lib/chat-steps.ts);
-  // BAARALI(09/10/2026): its work is folded into steps, the answer in the open (lib/work-steps.ts).
+  // DJAZZI(05/10/2026): the agent's backstage stays out of the chat (lib/chat-steps.ts);
+  // DJAZZI(09/10/2026): its work is folded into steps, the answer in the open (lib/work-steps.ts).
+  // DJAZZI(02/12/2026, maquette « Accord : état Envoi »): once the person
+  // answered, the work says « Working… » again, not « Waiting for your
+  // approval », while the answer is on its way.
   const waitsForPerson = (list: ConversationItem[]) =>
-    list.some((it) => isToolCall(it) && !!permissionRequests.get(it.id) && !permissionResponses.get(it.id))
+    list.some((it) => isToolCall(it) && !!permissionRequests.get(it.id) && !permissionResponses.get(it.id) && !sent.has(it.id))
   return (
     <div className={cn('flex w-full flex-col gap-8', className)}>
       {segmentTurns(shownSteps(items), working).map((seg) =>

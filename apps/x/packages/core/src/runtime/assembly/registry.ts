@@ -82,7 +82,7 @@ export async function loadAgent(id: string): Promise<z.infer<typeof Agent>> {
     if (builtin) {
         return builtin.build();
     }
-    // BAARALI(06/10/2026): a baarasseur is the copilot with its persona on
+    // DJAZZI(06/10/2026): a baarasseur is the copilot with its persona on
     // top, its memory tool, and its own model when it has one.
     const baarasseurId = baarasseurIdOf(id);
     if (baarasseurId) {
@@ -95,7 +95,7 @@ export async function loadAgent(id: string): Promise<z.infer<typeof Agent>> {
             name: id,
             description: `${b.name}, a baarasseur`,
             instructions: `${copilot.instructions}\n\n${personaInstructions(b)}`,
-            tools: { ...copilot.tools, "baarasseur-remember": { type: "builtin", name: "baarasseur-remember" } },
+            tools: { ...copilot.tools, "baarasseur-remember": { type: "builtin", name: "baarasseur-remember" }, "baarasseur-update": { type: "builtin", name: "baarasseur-update" }, "baarasseur-ask-approval": { type: "builtin", name: "baarasseur-ask-approval" } },
             ...(b.model ? { model: b.model } : {}),
             ...(b.provider ? { provider: b.provider } : {}),
         };

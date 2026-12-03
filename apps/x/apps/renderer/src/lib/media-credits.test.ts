@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { costRanges, entryLabel, priceText } from './media-credits'
 
-// The words of the media credits (Baarali, 03/10/2026).
+// The words of the media credits (Djazzi, 03/10/2026).
 
 describe('media credits', () => {
   it('names what each entry paid for', () => {
@@ -12,8 +12,9 @@ describe('media credits', () => {
   })
 
   it('writes a price in euros and in CFA francs', () => {
-    expect(priceText(500, 'EUR')).toBe('5 €')
-    expect(priceText(3280, 'XOF').replace(/\s/g, ' ')).toBe('3 280 F CFA')
+    expect(priceText(500, 'EUR')).toBe('€5')
+    expect(priceText(1620, 'EUR')).toBe('€16.20')
+    expect(priceText(3280, 'XOF')).toBe('3,280 F CFA')
   })
 
   it('gives each kind of media its range of credits', () => {

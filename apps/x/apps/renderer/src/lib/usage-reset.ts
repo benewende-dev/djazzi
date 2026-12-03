@@ -1,12 +1,20 @@
-// When the usage windows start over (Baarali, 02/10/2026). Baarali's quota
+// When the usage windows start over (Djazzi, 02/10/2026). Djazzi's quota
 // is a 5-hour session and a week (control quota.ts), not the upstream's
 // day at 00:00 UTC. Times are told in West Africa time (GMT) — the clock of
 // the people it is for, whatever the computer is set to.
 
 export const USAGE_TIME_ZONE = 'Africa/Abidjan'
 
-const clock = new Intl.DateTimeFormat('fr-FR', { timeZone: USAGE_TIME_ZONE, hour: '2-digit', minute: '2-digit' })
-const day = new Intl.DateTimeFormat('fr-FR', { timeZone: USAGE_TIME_ZONE, weekday: 'long', day: 'numeric', month: 'short' })
+// 29/11/2026: dates in the person's language, never French on an English
+// device. Written in English ('en-US'); in French the i18n layer
+// (translate.ts frenchFormats) turns 'en-US' into French. Built at each call,
+// because that layer may start after this module is loaded (the phone).
+export function usageDate(options: Intl.DateTimeFormatOptions): { format: (date: number | Date) => string } {
+  return { format: (date) => new Intl.DateTimeFormat('en-US', { timeZone: USAGE_TIME_ZONE, hourCycle: 'h23', ...options }).format(date) }
+}
+
+const clock = usageDate({ hour: '2-digit', minute: '2-digit' })
+const day = usageDate({ weekday: 'long', day: 'numeric', month: 'short' })
 
 /** "2 d 5 h", "3 h 08", "45 min", "1 min". */
 export function timeLeft(ms: number): string {
@@ -78,4 +86,46 @@ export function weekShortText(weekLeftPct: number, resetsAt: string | undefined,
   const end = resetsAt ? Date.parse(resetsAt) : NaN
   if (!Number.isFinite(end) || end <= now) return `Week: ${weekLeftPct}% left`
   return `Week: ${weekLeftPct}% left · renews in ${timeLeft(end - now)}`
+}
+
+// DJAZZI(29/11/2026): the plan's own limit, as the control plane refuses a
+// call (control llm-proxy.ts: 429, code quota_reached, its window and
+// resets_at). The turn's error carries the answer's body after the SDK's
+// words — `… Usage limit reached for this session [status 429 — {"error":…}]`
+// — and the chat said it in raw English, or « Trop de demandes » on the phone.
+export type QuotaWindow = 'session' | 'week'
+export interface QuotaReached { window?: QuotaWindow; resetsAt?: string }
+
+/** The plan's limit in a turn's error, or null for any other failure. */
+export function quotaReached(message: string): QuotaReached | null {
+  if (!/quota_reached|usage limit reached/i.test(message)) return null
+  const window = /"window"\s*:\s*"week"|limit reached for this week/i.test(message)
+    ? 'week'
+    : /"window"\s*:\s*"session"|limit reached for this session/i.test(message) ? 'session' : undefined
+  const at = /"resets_at"\s*:\s*"([^"]+)"/.exec(message)?.[1]
+  return { window, resetsAt: at && Number.isFinite(Date.parse(at)) ? at : undefined }
+}
+
+export function quotaReachedTitle(window: QuotaWindow | undefined): string {
+  if (window === 'session') return '5-hour session limit reached'
+  if (window === 'week') return 'Weekly limit reached'
+  return 'Usage limit reached'
+}
+
+/**
+ * When it comes back, from resets_at; without it, only what the window
+ * itself tells (a session lasts 5 hours). No countdown: the line stays in
+ * the conversation and would go stale.
+ */
+export function quotaReachedWhen(q: QuotaReached, now: number = Date.now()): string | undefined {
+  const end = q.resetsAt ? Date.parse(q.resetsAt) : NaN
+  if (Number.isFinite(end)) {
+    if (end <= now) return 'It has started over since then.'
+    const sameDay = day.format(end) === day.format(now)
+    if (q.window === 'week') return `It renews ${day.format(end)} at ${clock.format(end)} GMT.`
+    return sameDay ? `It starts over at ${clock.format(end)} GMT.` : `It starts over ${day.format(end)} at ${clock.format(end)} GMT.`
+  }
+  if (q.window === 'session') return 'It starts over within 5 hours.'
+  if (q.window === 'week') return 'It renews at the end of your week.'
+  return undefined
 }

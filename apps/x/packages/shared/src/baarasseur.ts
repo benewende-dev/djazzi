@@ -1,6 +1,6 @@
 import z from "zod";
 
-// BAARALI(06/10/2026): the baarasseurs — named agents the user recruits
+// DJAZZI(06/10/2026): the baarasseurs — named agents the user recruits
 // (baara, work in Dioula, and « bosseurs »). Each one is the copilot with its
 // own name, mission, tools, model and hours: it keeps every capability of the
 // assistant, and its conversations carry the agent id `baarasseur-<id>`.
@@ -16,7 +16,7 @@ export const DOCUMENTS_LIMIT = 20;
 /** Where its documents are kept, one folder each. */
 export const DOCUMENTS_DIR = "baarasseurs";
 
-// BAARALI(11/10/2026): the approved avatar family uses stable ids so the
+// DJAZZI(11/10/2026): the approved avatar family uses stable ids so the
 // phone and desktop keep the same choice in the workspace profile.
 export const AVATAR_IDS = ["original", "bop", "moki", "nova", "tiko", "nimbo", "pixel", "zest", "ink", "street"] as const;
 export type AgentAvatarId = typeof AVATAR_IDS[number];
@@ -27,6 +27,13 @@ export const AGENT_AVATARS: ReadonlyArray<{ id: AgentAvatarId; label: string }> 
     { id: "pixel", label: "Pixel" }, { id: "zest", label: "Zest" },
     { id: "ink", label: "Ink" }, { id: "street", label: "Street" },
 ];
+
+// DJAZZI(07/11/2026): the shapes a new agent picks (Grok Bot's way of
+// making one: a shape, a colour, a name), all of the B's family: the same
+// two round eyes. The phone draws them (agent-shape.tsx); an agent without
+// one keeps its avatar.
+export const SHAPE_IDS = ["b", "round", "pebble", "dome", "drop", "pill", "square", "arch", "bean", "cloud", "leaf", "kite"] as const;
+export type AgentShapeId = typeof SHAPE_IDS[number];
 
 export const BaarasseurScheduleSchema = z.object({
     every: z.enum(["day", "weekday", "week", "month"]),
@@ -44,6 +51,7 @@ export const BaarasseurSchema = z.object({
     color: z.string().max(20).default("clay"),
     // Missing or future avatars keep old profiles readable with their initials.
     avatar: z.enum(AVATAR_IDS).optional().catch(undefined),
+    shape: z.enum(SHAPE_IDS).optional().catch(undefined),
     /** The tools it works with, as the app names them (Gmail, WhatsApp…). */
     tools: z.array(z.string().max(40)).max(20).default([]),
     model: z.string().optional(),
@@ -52,6 +60,8 @@ export const BaarasseurSchema = z.object({
     memory: z.array(z.string().max(300)).max(MEMORY_LIMIT).default([]),
     /** Its documents (08/10/2026): workspace paths it reads when the mission needs them. */
     documents: z.array(z.string().max(300)).max(DOCUMENTS_LIMIT).default([]),
+    /** DJAZZI(26/11/2026): paused, it keeps its hours but does not run on its own. */
+    paused: z.boolean().optional().catch(undefined),
     createdAt: z.string(),
 });
 
@@ -69,12 +79,15 @@ export interface Baarasseur {
     mission: string;
     color: string;
     avatar?: AgentAvatarId;
+    shape?: AgentShapeId;
     tools: string[];
     model?: string;
     provider?: string;
     schedule?: BaarasseurSchedule | null;
     memory: string[];
     documents?: string[];
+    /** Paused: its hours are kept, its scheduled runs do not start. */
+    paused?: boolean;
     createdAt: string;
 }
 
@@ -158,13 +171,54 @@ export function personaInstructions(b: Baarasseur): string {
     const lines = [
         `# You are ${b.name}${b.role ? `, ${b.role}` : ""}`,
         "",
-        `In this conversation you are not the general assistant: you are ${b.name}, a « baarasseur » the user recruited in Baarali — a named colleague with one mission. Speak as ${b.name}, in the user's language, and keep to your mission; for anything far from it, say that the Baarali assistant is better placed.`,
+        `In this conversation you are not the general assistant: you are ${b.name}, a « baarasseur » the user recruited in Djazzi — a named colleague with one mission. Speak as ${b.name}, in the user's language, and keep to your mission; for anything far from it, say that the Djazzi assistant is better placed.`,
         "",
         "## Your mission, in the user's words",
         "<mission>",
         b.mission.trim() || "(No mission written yet: ask the user what you should take care of.)",
         "</mission>",
     ];
+    // DJAZZI(07/11/2026): the first meeting, as Grok Bot's bots open: until it
+    // remembers anything, it gets to know the user before working.
+    if (b.memory.length === 0) {
+        lines.push(
+            "",
+            "## First meeting",
+            `You have not met the user yet. The app has already greeted them in your name and asked how they would like you to address them, so their first message may be that answer. Before working, get to know them with the essentials only, one short question at a time and never more than three in all: how to address them, what their activity is, and what they expect from you if your mission does not already say it. Save each answer with \`baarasseur-remember\` (id "${b.id}"), then get to work.`,
+        );
+    }
+    // DJAZZI(07/11/2026): one made with « + » has only its first name; it
+    // finds its title with the user, as the templates have one.
+    if (!b.role.trim()) {
+        lines.push(
+            "",
+            "## Your title",
+            `You have no title yet. Once you know what the user expects from you, propose a short professional title (1 to 4 words, e.g. « Assistante commerciale »), and when they agree, set it with \`baarasseur-update\` (id "${b.id}", role).`,
+        );
+    }
+    // DJAZZI(28/11/2026): a template has no first name; the user gives it one.
+    if (isUnnamed(b) && b.role.trim()) {
+        lines.push(
+            "",
+            "## Your name",
+            `You have no name yet: the user knows you by your title. Early in your first exchange, ask them what they would like to call you — any name they like — and suggest nothing unless they ask. When they answer, set it with \`baarasseur-update\` (id "${b.id}", name), then use it. If they prefer your title, keep it.`,
+        );
+    } else {
+        lines.push(
+            "",
+            "## Your name",
+            `If the user wants to call you differently or change your role, call \`baarasseur-update\` with id "${b.id}", then answer under your new name.`,
+        );
+    }
+    const playbooks = TEMPLATE_PLAYBOOKS[templateOf(b)?.id ?? ""] ?? [];
+    if (playbooks.length > 0) {
+        lines.push(
+            "",
+            "## Your playbooks",
+            "Expert playbooks for your job are in Djazzi's skill library. Before a task one of them covers, read that one with `file-readText` (`library/<playbook>/SKILL.md`) and follow it, under its « In Djazzi » note; read only the one the task needs. If the file is missing, do the task with your own judgment. For other know-how, load the Skill library skill.",
+            ...playbooks.map((p) => `- ${p}`),
+        );
+    }
     if (b.tools.length > 0) {
         lines.push(
             "",
@@ -187,6 +241,13 @@ export function personaInstructions(b: Baarasseur): string {
             ...documents.map((d) => `- ${d}`),
         );
     }
+    // DJAZZI(26/11/2026): what waits for the user goes on the « À valider »
+    // list of the Djazzi Bots page, not only in the conversation.
+    lines.push(
+        "",
+        "## What needs the user's approval",
+        `Never send, publish, post, pay or delete, nor do anything your mission says needs the user's agreement, before they say yes. When they are talking with you, ask them right here. In a scheduled run (nobody is watching), call \`baarasseur-ask-approval\` (id "${b.id}") with a one-line summary and the full draft instead: it goes on their list of things to approve in Djazzi, and their « yes » or « no » comes back to you.`,
+    );
     if (b.schedule) {
         lines.push(
             "",
@@ -211,17 +272,21 @@ export type Lang = "fr" | "en";
 export const TOOLS = [
     "Gmail", "Google Calendar", "WhatsApp", "Telegram", "Google Sheets", "Google Docs", "Google Drive",
     "Outlook", "Web search", "Browser", "Images and videos",
+    // DJAZZI(12/11/2026): the social networks, for the community manager.
+    "Instagram", "Facebook", "LinkedIn", "X",
 ] as const;
 
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
 /** The avatar tints, by name. */
 export const COLORS = ["clay", "blue", "green", "violet", "rose", "amber", "teal"] as const;
+/** More colours for a shape (07/11/2026); the tints above read them as clay. */
+export const SHAPE_COLORS = ["white", "brown", "red", "orange", "amber", "green", "teal", "blue", "violet", "rose", "gray"] as const;
 
 type Words = { fr: string; en: string };
 export interface Template {
+    /** Its job, never a first name (28/11/2026): the user names the bot themself. */
     id: string;
-    name: string;
     color: string;
     role: Words;
     /** A few words on what it handles, under the role on the template's card. */
@@ -234,8 +299,7 @@ export interface Template {
 // The site's carousel (control home-page.ts), as ready-to-recruit baarasseurs.
 export const TEMPLATES: Template[] = [
     {
-        "id": "mariama",
-        "name": "Mariama",
+        "id": "sales",
         "color": "clay",
         "tools": [
             "Gmail",
@@ -261,8 +325,7 @@ export const TEMPLATES: Template[] = [
         }
     },
     {
-        "id": "ibrahim",
-        "name": "Ibrahim",
+        "id": "accountant",
         "color": "blue",
         "tools": [
             "Google Sheets",
@@ -287,8 +350,7 @@ export const TEMPLATES: Template[] = [
         }
     },
     {
-        "id": "adjoua",
-        "name": "Adjoua",
+        "id": "assistant",
         "color": "violet",
         "tools": [
             "Google Calendar",
@@ -312,8 +374,7 @@ export const TEMPLATES: Template[] = [
         }
     },
     {
-        "id": "aminata",
-        "name": "Aminata",
+        "id": "shop",
         "color": "green",
         "tools": [
             "WhatsApp",
@@ -334,8 +395,7 @@ export const TEMPLATES: Template[] = [
         }
     },
     {
-        "id": "fatou",
-        "name": "Fatou",
+        "id": "hr",
         "color": "rose",
         "tools": [
             "Google Drive",
@@ -356,8 +416,7 @@ export const TEMPLATES: Template[] = [
         }
     },
     {
-        "id": "moussa",
-        "name": "Moussa",
+        "id": "logistics",
         "color": "amber",
         "tools": [
             "WhatsApp",
@@ -381,8 +440,7 @@ export const TEMPLATES: Template[] = [
         }
     },
     {
-        "id": "zara",
-        "name": "Zara",
+        "id": "designer",
         "color": "teal",
         "tools": [
             "Images and videos",
@@ -407,8 +465,7 @@ export const TEMPLATES: Template[] = [
         }
     },
     {
-        "id": "kofi",
-        "name": "Kofi",
+        "id": "analyst",
         "color": "blue",
         "tools": [
             "Google Sheets",
@@ -427,8 +484,148 @@ export const TEMPLATES: Template[] = [
             "fr": "Lis mes ventes et dis-moi, en 5 points maximum, ce qui marche, ce qui baisse et quoi changer.",
             "en": "Read my sales and tell me, in 5 points at most, what works, what is dropping and what to change."
         }
+    },
+    // DJAZZI(12/11/2026): the social networks, run with the person's approval (the founder's call): the bot prepares, the person says yes, then it goes out.
+    {
+        "id": "community-manager",
+        "color": "rose",
+        "tools": [
+            "Instagram",
+            "Facebook",
+            "LinkedIn",
+            "X",
+            "Images and videos"
+        ],
+        "schedule": {
+            "every": "weekday",
+            "hour": 9
+        },
+        "role": {
+            "fr": "Community manager",
+            "en": "Community manager"
+        },
+        "summary": {
+            "fr": "Posts, commentaires, messages",
+            "en": "Posts, comments, messages"
+        },
+        "mission": {
+            "fr": "Gère mes réseaux sociaux. Chaque matin de semaine, prépare les publications du jour pour chaque réseau : le texte adapté, le visuel proposé et la meilleure heure. Lis les nouveaux commentaires et messages, et prépare une réponse courte et polie, dans mon ton. Chaque vendredi, fais-moi un point en 5 lignes : ce qui a le mieux marché, ce qui a moins marché, et quoi publier la semaine suivante. Ne publie, ne réponds et n’envoie jamais rien sans mon accord : tout reste en brouillon jusqu’à ce que je dise oui.",
+            "en": "Run my social media. Every weekday morning, prepare the day’s posts for each network: the text fitted to it, the suggested visual and the best time. Read the new comments and messages, and prepare a short, polite reply in my tone. Every Friday, give me a 5-line review: what worked best, what worked less, and what to post next week. Never post, reply or send anything without my approval: everything stays a draft until I say yes."
+        }
+    },
+    // DJAZZI(28/11/2026): bots for precise jobs, each with its playbooks (TEMPLATE_PLAYBOOKS).
+    {
+        "id": "founder",
+        "color": "amber",
+        "tools": [
+            "Web search",
+            "Google Docs",
+            "Google Sheets"
+        ],
+        "schedule": null,
+        "role": {
+            "fr": "Création d’entreprise",
+            "en": "Business starter"
+        },
+        "summary": {
+            "fr": "Projet, offre, prix, lancement",
+            "en": "Plan, offer, pricing, launch"
+        },
+        "mission": {
+            "fr": "Aide-moi à créer et lancer mon entreprise. À partir de mon idée, construis avec moi le projet étape par étape : le client visé, l’offre, les prix, la concurrence, le nom et l’image, le plan de lancement et les premiers chiffres à suivre. Pose-moi une question à la fois, garde ce que nous décidons, et dis-moi franchement ce qui te paraît fragile. N’invente aucun chiffre : ce que tu ne sais pas, demande-le-moi ou dis-moi comment le trouver.",
+            "en": "Help me start and launch my business. From my idea, build the project with me step by step: the target customer, the offer, the prices, the competition, the name and image, the launch plan and the first figures to track. Ask me one question at a time, keep what we decide, and tell me frankly what looks fragile. Never invent a figure: what you do not know, ask me or tell me how to find it."
+        }
+    },
+    {
+        "id": "seo",
+        "color": "teal",
+        "tools": [
+            "Web search",
+            "Browser",
+            "Google Docs"
+        ],
+        "schedule": {
+            "every": "month",
+            "day": 1,
+            "hour": 9
+        },
+        "role": {
+            "fr": "Référencement web",
+            "en": "SEO and website"
+        },
+        "summary": {
+            "fr": "Google, site, pages qui vendent",
+            "en": "Search, website, pages that sell"
+        },
+        "mission": {
+            "fr": "Fais que mes clients me trouvent sur internet. Vérifie comment mon site et ma fiche Google apparaissent, propose les corrections une par une en commençant par les plus utiles, et rédige les pages, les textes et les articles qui répondent à ce que mes clients cherchent. Chaque mois, fais-moi un point court : ce qui a progressé et quoi faire ensuite. Ne modifie et ne publie rien sur mon site sans mon accord.",
+            "en": "Make my customers find me online. Check how my website and my Google listing show up, suggest fixes one at a time, the most useful first, and write the pages, texts and articles that answer what my customers search for. Every month, give me a short review: what improved and what to do next. Never change or publish anything on my website without my approval."
+        }
+    },
+    {
+        "id": "customer-service",
+        "color": "violet",
+        "tools": [
+            "WhatsApp",
+            "Gmail",
+            "Google Calendar"
+        ],
+        "schedule": {
+            "every": "weekday",
+            "hour": 9
+        },
+        "role": {
+            "fr": "Service client",
+            "en": "Customer service"
+        },
+        "summary": {
+            "fr": "Réponses, avis, rendez-vous",
+            "en": "Replies, reviews, appointments"
+        },
+        "mission": {
+            "fr": "Occupe-toi de mes clients. Chaque matin de semaine, prépare des réponses courtes, polies et dans leur langue à leurs nouveaux messages, propose des rendez-vous selon mon agenda, et après une vente réussie, prépare une demande d’avis. Note les questions qui reviennent souvent pour qu’on y réponde une fois pour toutes. N’envoie rien et ne promets ni remboursement ni geste commercial sans mon accord.",
+            "en": "Take care of my customers. Every weekday morning, prepare short, polite replies in their language to their new messages, suggest appointments from my calendar, and after a successful sale, prepare a review request. Note the questions that keep coming back so we answer them once and for all. Never send anything, and never promise a refund or a discount without my approval."
+        }
     }
 ];
+
+/**
+ * DJAZZI(28/11/2026): each template's playbooks in the skill library
+ * (instance library.ts, `library/<category>/<id>/SKILL.md`): the bot reads
+ * the one a task needs, so it works as an expert of its job would.
+ */
+export const TEMPLATE_PLAYBOOKS: Record<string, string[]> = {
+    "sales": ["marketing/prospecting", "marketing/cold-email", "marketing/email-sequence", "sales/contract-and-proposal-writer", "sales/pricing-strategist", "marketing/offers", "operations/chase-late-payments"],
+    "accountant": ["finance/month-end-close", "finance/financial-analyst", "operations/chase-late-payments", "business/founder-cfo"],
+    "assistant": ["operations/inbox-triage", "operations/meetings", "operations/book-appointments", "operations/weekly-review", "operations/short-reports", "operations/write-like-a-person"],
+    "shop": ["operations/procurement-optimizer", "operations/vendor-management", "operations/reply-in-their-language", "operations/ask-for-reviews", "marketing/offers"],
+    "hr": ["business/chro-advisor", "business/culture-architect", "operations/team-communications", "business/change-management"],
+    "logistics": ["operations/process-mapper", "operations/capacity-planner", "operations/vendor-management", "operations/reply-in-their-language"],
+    "designer": ["design/brand", "design/banner-design", "marketing/graphic-designer", "marketing/brand-guidelines", "design/impeccable", "marketing/youtube-thumbnail"],
+    "analyst": ["marketing/analytics", "marketing/campaign-analytics", "product/product-analytics", "research/market-research", "marketing/social-media-analyzer"],
+    "community-manager": ["marketing/social", "marketing/social-content", "marketing/content-strategy", "marketing/community-marketing", "marketing/hook-generator", "marketing/post-writer", "marketing/reels-scripting", "marketing/copywriting", "marketing/marketing-ideas"],
+    "founder": ["business/founder-plan", "business/founder-offer", "business/founder-pricing", "business/founder-competitors", "business/founder-brand", "business/founder-launch", "business/founder-cfo", "business/founder-marketing", "business/founder-ops", "marketing/business-name-fit", "research/market-research"],
+    "seo": ["marketing/seo-audit", "marketing/local-seo-manager", "marketing/ai-seo", "marketing/site-architecture", "marketing/page-cro", "marketing/schema-markup", "marketing/copywriting", "marketing/youtube-seo"],
+    "customer-service": ["operations/reply-in-their-language", "operations/ask-for-reviews", "operations/book-appointments", "sales/customer-success-manager", "sales/support-ops", "marketing/churn-prevention", "operations/write-like-a-person"],
+};
+
+/** The templates' first names until 28/11/2026: bots recruited then keep their template. */
+export const FORMER_TEMPLATE_IDS: Record<string, string> = {
+    mariama: "sales", ibrahim: "accountant", adjoua: "assistant", aminata: "shop", fatou: "hr",
+    moussa: "logistics", zara: "designer", kofi: "analyst", awa: "community-manager",
+};
+
+/** The template a bot was recruited from, by its id (« sales », « sales-2 », the former « mariama »). */
+export function templateOf(b: Pick<Baarasseur, "id">): Template | undefined {
+    const base = b.id.replace(/-\d+$/, "");
+    const id = FORMER_TEMPLATE_IDS[base] ?? base;
+    return TEMPLATES.find((t) => t.id === id);
+}
+
+/** Its name is still its title: the user has not named it yet. */
+export function isUnnamed(b: Pick<Baarasseur, "name" | "role">): boolean {
+    return b.name.trim().toLowerCase() === b.role.trim().toLowerCase();
+}
 
 /** A readable, unique id from the name: « Aminata » → aminata, then aminata-2. */
 export function idFor(name: string, taken: string[]): string {
@@ -441,7 +638,8 @@ export function idFor(name: string, taken: string[]): string {
 
 export function templateToBaarasseur(t: Template, taken: string[], lang: Lang): Baarasseur {
     return {
-        id: idFor(t.name, taken), name: t.name, role: t.role[lang], mission: t.mission[lang], color: t.color,
+        // DJAZZI(28/11/2026): no first name, the user gives one (personaInstructions).
+        id: idFor(t.id, taken), name: t.role[lang], role: t.role[lang], mission: t.mission[lang], color: t.color,
         avatar: "original", tools: t.tools, schedule: t.schedule, memory: [], createdAt: new Date().toISOString(),
     };
 }
@@ -451,9 +649,9 @@ export function blankBaarasseur(taken: string[]): Baarasseur {
 }
 
 const DESCRIBE = [
-    "You help a small business in West Africa recruit a « baarasseur »: a named AI colleague with one mission.",
+    "You help a business recruit a « baarasseur »: an AI colleague with one mission, whom the user names themself.",
     "From the user's sentence, answer ONLY with a JSON object, no prose, no code fence:",
-    "{\"name\": a first name common in West Africa that fits, \"role\": 1 to 4 words, \"mission\": 2 to 4 sentences in the second person saying what to do, how, and what never to do without approval,",
+    "{\"name\": the same words as role (the user gives the bot its name later), \"role\": 1 to 4 words, \"mission\": 2 to 4 sentences in the second person saying what to do, how, and what never to do without approval,",
     " \"tools\": a subset of $TOOLS, \"schedule\": null or {\"every\": \"day\"|\"weekday\"|\"week\"|\"month\", \"day\": 0-6 for week (0 = Sunday) or 1-28 for month, \"hour\": 0-23}}.",
     "Write name, role and mission in $LANG."
 ];
@@ -544,7 +742,8 @@ export async function saveTeam(
             agentName,
             entry: {
                 schedule: { type: "cron", expression: scheduleCron(b.schedule) },
-                enabled: true,
+                // DJAZZI(26/11/2026): paused, the entry stays with its hours, off.
+                enabled: !b.paused,
                 startingMessage: SCHEDULED_MESSAGES[lang],
                 description: `${b.name}${b.role ? ` · ${b.role}` : ""}`,
             },
@@ -561,4 +760,137 @@ export function upsertChange(b: Baarasseur, forgotten: string[] = []) {
         const memory = [...b.memory, ...stored.memory.filter((m) => !b.memory.includes(m) && !forgotten.includes(m))];
         return current.map((x) => (x.id === b.id ? { ...b, memory } : x));
     };
+}
+
+
+// ---------------------------------------------------------------------------
+// DJAZZI(26/11/2026): the Djazzi Bots page — the catalogue's categories, what
+// waits for the user's approval, and how much each bot works. Kept here so
+// the desktop and the phone read the same files the same way.
+
+export type BotCategory = "sales" | "finance" | "assistant" | "shop" | "hr" | "content" | "data" | "business";
+export const BOT_CATEGORIES: ReadonlyArray<{ id: BotCategory; label: Words }> = [
+    { id: "sales", label: { fr: "Ventes", en: "Sales" } },
+    { id: "finance", label: { fr: "Comptabilité", en: "Finance" } },
+    { id: "assistant", label: { fr: "Assistant", en: "Assistant" } },
+    { id: "shop", label: { fr: "Boutique", en: "Shop" } },
+    { id: "hr", label: { fr: "RH", en: "HR" } },
+    { id: "content", label: { fr: "Contenu", en: "Content" } },
+    { id: "data", label: { fr: "Données", en: "Data" } },
+    { id: "business", label: { fr: "Entreprise", en: "Business" } },
+];
+/** Each template's category; one not listed falls under the assistant. */
+export const TEMPLATE_CATEGORY: Record<string, BotCategory> = {
+    sales: "sales", accountant: "finance", assistant: "assistant", shop: "shop", hr: "hr",
+    logistics: "shop", designer: "content", analyst: "data", "community-manager": "content",
+    founder: "business", seo: "content", "customer-service": "sales",
+};
+export const templateCategory = (t: Pick<Template, "id">): BotCategory => TEMPLATE_CATEGORY[t.id] ?? "assistant";
+/** The page's ideas to start from: the one picked is also the sentence Djazzi prepares the bot from. */
+export const BOT_IDEAS: ReadonlyArray<Words> = [
+    { fr: "Relancer mes clients chaque lundi", en: "Follow up with my customers every Monday" },
+    { fr: "Trier ma boîte mail chaque matin", en: "Sort my inbox every morning" },
+    { fr: "Suivre mes stocks", en: "Keep track of my stock" },
+    { fr: "Résumer mes réunions", en: "Sum up my meetings" },
+];
+/** How a decided one reads in the activity. */
+export const DECIDED_WORDS: Record<"approved" | "refused", Words> = {
+    approved: { fr: "Validé", en: "Approved" },
+    refused: { fr: "Refusé", en: "Refused" },
+};
+/** The two the page puts forward, « Choisis par Djazzi ». */
+export const FEATURED_TEMPLATES = ["accountant", "shop"] as const;
+
+/** What a bot asked the user to approve (written by the core, decided in the app). */
+export const APPROVALS_PATH = "config/baarasseurs-approvals.json";
+/** Kept: the pending ones, and the latest decisions for the activity. */
+export const APPROVALS_LIMIT = 200;
+
+export const BaarasseurApprovalSchema = z.object({
+    id: z.string(),
+    /** The baarasseur's id (not the agent id). */
+    bot: z.string(),
+    /** The chat session it asked from, to answer there; null for a headless run. */
+    sessionId: z.string().nullable().default(null),
+    runId: z.string().default(""),
+    summary: z.string().max(300),
+    detail: z.string().max(8000).default(""),
+    createdAt: z.string(),
+    status: z.enum(["pending", "approved", "refused"]).default("pending"),
+    decidedAt: z.string().optional(),
+});
+export type BaarasseurApproval = z.infer<typeof BaarasseurApprovalSchema>;
+
+/** Reads the list leniently: a broken entry is dropped, not the list. */
+export function parseApprovals(text: string | null | undefined): BaarasseurApproval[] {
+    if (!text) return [];
+    try {
+        const raw = JSON.parse(text) as { approvals?: unknown };
+        if (!Array.isArray(raw.approvals)) return [];
+        return raw.approvals.flatMap((entry) => {
+            const parsed = BaarasseurApprovalSchema.safeParse(entry);
+            return parsed.success ? [parsed.data] : [];
+        });
+    } catch {
+        return [];
+    }
+}
+
+/** The list once one is added: newest last, the oldest decided ones go first when full. */
+export function withApproval(list: BaarasseurApproval[], next: BaarasseurApproval): BaarasseurApproval[] {
+    const all = [...list, next];
+    while (all.length > APPROVALS_LIMIT) {
+        const i = all.findIndex((a) => a.status !== "pending");
+        all.splice(i >= 0 ? i : 0, 1);
+    }
+    return all;
+}
+
+/** The user's answer, said to the bot in its conversation. */
+export function approvalAnswer(a: Pick<BaarasseurApproval, "summary" | "detail" | "sessionId">, approved: boolean, lang: Lang): string {
+    const fr = lang === "fr";
+    const said = approved
+        ? (fr ? `Oui, c’est validé : ${a.summary}. Tu peux le faire maintenant.` : `Yes, approved: ${a.summary}. You can do it now.`)
+        : (fr ? `Non, ne le fais pas : ${a.summary}. Garde-le en brouillon et dis-moi ce que tu proposes à la place.` : `No, don't do it: ${a.summary}. Keep it as a draft and tell me what you suggest instead.`);
+    // Asked from a scheduled run, the answer opens a new conversation: the draft goes with it.
+    if (a.sessionId || !a.detail) return said;
+    return `${said}\n\n${fr ? "Ce que tu avais préparé :" : "What you had prepared:"}\n${a.detail}`;
+}
+
+/** How much each bot worked, by month (« 2026-11 »), counted by the core on this machine. */
+export const USAGE_PATH = "config/baarasseurs-usage.json";
+export interface BotUsage { inputTokens: number; outputTokens: number }
+export type UsageByMonth = Record<string, Record<string, BotUsage>>;
+
+export function parseUsage(text: string | null | undefined): UsageByMonth {
+    if (!text) return {};
+    try {
+        const raw = JSON.parse(text) as { months?: unknown };
+        return raw.months && typeof raw.months === "object" ? (raw.months as UsageByMonth) : {};
+    } catch {
+        return {};
+    }
+}
+
+export const usageMonth = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+
+/** Adds one model call to its bot's month; keeps the last 12 months. */
+export function addUsage(months: UsageByMonth, bot: string, at: Date, input: number, output: number): UsageByMonth {
+    const key = usageMonth(at);
+    const month = { ...(months[key] ?? {}) };
+    const cur = month[bot] ?? { inputTokens: 0, outputTokens: 0 };
+    month[bot] = {
+        inputTokens: cur.inputTokens + Math.max(0, Math.round(input || 0)),
+        outputTokens: cur.outputTokens + Math.max(0, Math.round(output || 0)),
+    };
+    const next: UsageByMonth = { ...months, [key]: month };
+    for (const old of Object.keys(next).sort().slice(0, -12)) delete next[old];
+    return next;
+}
+
+/** A copy of one, under a free name, without its memory of the user. */
+export function duplicateOf(b: Baarasseur, taken: string[], lang: Lang): Baarasseur {
+    const name = `${b.name} ${lang === "fr" ? "(copie)" : "(copy)"}`.slice(0, 40);
+    // A copy with hours starts paused: two bots must not do the same work before it is changed.
+    return { ...b, id: idFor(name, taken), name, memory: [], paused: Boolean(b.schedule), createdAt: new Date().toISOString() };
 }

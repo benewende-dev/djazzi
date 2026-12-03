@@ -1,17 +1,18 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { Image } from 'expo-image';
+import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
+  Keyboard,
   Pressable,
   ScrollView,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { sessions as sessionsShared } from '@x/shared';
 
@@ -25,6 +26,9 @@ import { useColors } from '@/theme/colors';
 import { baarasseurs } from '@x/shared';
 import { BaarasseurAvatar, useBaarasseurs } from '@/lib/baarasseurs';
 import { speak, spokenPart, stopSpeaking, useReadAloud, useVoiceInput } from '@/lib/voice';
+// DJAZZI(07/11/2026): the continuous conversation (lib/djazzi-conversation.ts).
+import { useLiveConversation } from '@/lib/djazzi-conversation';
+import { useSpacesAccount } from '@/lib/spaces/account';
 
 /** The reply's text: the last model call that answered in words. */
 function replyText(state: { modelCalls: Array<{ response?: { content?: unknown } | null }> }): string {
@@ -115,7 +119,7 @@ export default function ChatScreen() {
 }
 
 /**
- * The conversation itself (BAARALI 06/10/2026: out of the screen, so the
+ * The conversation itself (DJAZZI 06/10/2026: out of the screen, so the
  * Baarasseurs page shows it beside its list on a wide screen — a foldable
  * opened). `agent`: a new chat goes to that baarasseur. `embedded`: no
  * floating header above it.
@@ -136,7 +140,7 @@ export function ChatView({ id, agent, onCreated, embedded = false, initialDraft,
   const { pairing, sessions, events, rpc } = useConnection();
   const voice = useVoiceInput(rpc);
   const [readAloud, setReadAloud] = useReadAloud();
-  // Conversation mode (Baarali, 07/10/2026): one tap on the mic, then talk as
+  // Conversation mode (Djazzi, 07/10/2026): one tap on the mic, then talk as
   // on the phone. Each pause sends what was said, the reply is read aloud,
   // and the mic listens again. « Interrupt » cuts the reading short.
   const [conversation, setConversation] = useState<'off' | 'listening' | 'thinking' | 'speaking'>('off');
@@ -205,6 +209,7 @@ export function ChatView({ id, agent, onCreated, embedded = false, initialDraft,
   const send = useCallback(async (spoken?: string): Promise<boolean> => {
     const content = (spoken ?? draft).trim();
     if (!content || !sessions) return false;
+    if (spoken === undefined) Keyboard.dismiss();
     setSending(true);
     if (spoken === undefined) setDraft('');
     try {
@@ -278,7 +283,33 @@ export function ChatView({ id, agent, onCreated, embedded = false, initialDraft,
   const voiceRef = useRef(voice);
   voiceRef.current = voice;
 
+  // DJAZZI(07/11/2026): signed in to Djazzi, the conversation is continuous
+  // (Flux, spoken as it is written, cut-in, spoken approvals); else the loop below.
+  const account = useSpacesAccount();
+  const idRef = useRef(id);
+  idRef.current = id;
+  const live = useLiveConversation({
+    rpc,
+    sessions,
+    events,
+    session: account.voiceSession(),
+    send: (spoken) => sendRef.current(spoken),
+    sessionId: () => idRef.current,
+    knownTurns: () => turnIdsRef.current,
+    onState: (state) => setConversation(state),
+    onHeard: () => undefined,
+    onError: () => {
+      setError(new Error('The conversation was cut. Tap the microphone to start again.').message);
+      endConversationRef.current();
+    },
+  });
+  const liveRef = useRef(live);
+  const [holding, setHolding] = useState(false);
+  liveRef.current = live;
+  const endConversationRef = useRef<() => void>(() => undefined);
+
   const endConversation = useCallback(() => {
+    liveRef.current.stop();
     conversationOn.current = false;
     setConversation('off');
     voiceRef.current.stopListening();
@@ -288,8 +319,15 @@ export function ChatView({ id, agent, onCreated, embedded = false, initialDraft,
     waiter?.resolve('');
   }, []);
 
+  endConversationRef.current = endConversation;
+
   const startConversation = useCallback(async () => {
     if (conversationOn.current || !rpc) return;
+    if (await liveRef.current.start()) {
+      conversationOn.current = true;
+      if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      return;
+    }
     conversationOn.current = true;
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
@@ -298,7 +336,7 @@ export function ChatView({ id, agent, onCreated, embedded = false, initialDraft,
         const heard = await voiceRef.current.listenTurn();
         if (!conversationOn.current) break;
         if (heard === 'denied') {
-          Alert.alert('Microphone', 'Allow Baarali to use the microphone in Settings to talk to it.');
+          Alert.alert('Microphone', 'Allow Djazzi to use the microphone in Settings to talk to it.');
           break;
         }
         if (!heard) continue;
@@ -371,6 +409,9 @@ export function ChatView({ id, agent, onCreated, embedded = false, initialDraft,
         {id ? (
           <ScrollView
             ref={scrollRef}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            alwaysBounceVertical
             // The header is transparent (floating hamburger) — pad the content
             // below it by hand: safe area + standard header height.
             contentContainerStyle={{ paddingTop: top, paddingHorizontal: 16, paddingBottom: 16, gap: 4 }}
@@ -418,6 +459,23 @@ export function ChatView({ id, agent, onCreated, embedded = false, initialDraft,
               ) : (
                 <ActivityIndicator />
               )}
+              {/* DJAZZI(07/11/2026): push-to-talk for noisy places, only the release sends. */}
+              {live.pushToTalk ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPressIn={() => {
+                    setHolding(true);
+                    live.holdToTalk(true);
+                  }}
+                  onPressOut={() => {
+                    setHolding(false);
+                    live.holdToTalk(false);
+                  }}
+                  style={{ flex: 1, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center', backgroundColor: holding ? colors.accent : colors.secondaryBackground }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: holding ? colors.onAccent : colors.label }}>{holding ? 'Release to send' : 'Hold to talk'}</Text>
+                </Pressable>
+              ) : (
               <Text style={{ flex: 1, fontSize: 15, color: colors.secondaryLabel }} numberOfLines={2}>
                 {voice.state === 'transcribing'
                   ? 'Getting what you said…'
@@ -427,10 +485,25 @@ export function ChatView({ id, agent, onCreated, embedded = false, initialDraft,
                       ? 'Rowboat is working on it…'
                       : 'Rowboat is answering…'}
               </Text>
+              )}
+              {account.voiceSession() ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={live.pushToTalk ? 'Talk freely' : 'Hold to talk'}
+                  onPress={() => live.setPushToTalk(!live.pushToTalk)}
+                  hitSlop={6}
+                  style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.separator }}
+                >
+                  <Image source={live.pushToTalk ? 'sf:waveform' : 'sf:hand.tap'} style={{ width: 16, height: 16 }} tintColor={colors.label} />
+                </Pressable>
+              ) : null}
               {conversation === 'speaking' ? (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => stopSpeaking()}
+                  onPress={() => {
+                    stopSpeaking();
+                    live.interrupt();
+                  }}
                   hitSlop={6}
                   style={{ paddingHorizontal: 12, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: colors.accent }}
                 >

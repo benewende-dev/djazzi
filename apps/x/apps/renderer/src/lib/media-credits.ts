@@ -1,12 +1,12 @@
 import type { MediaCredits, MediaHistoryEntry } from '@x/shared/dist/billing.js'
 import { say } from '@/lib/say'
-import { USAGE_TIME_ZONE } from '@/lib/usage-reset'
+import { usageDate } from '@/lib/usage-reset'
 
-// The words of the media credits on the usage page (Baarali, 03/10/2026).
+// The words of the media credits on the usage page (Djazzi, 03/10/2026).
 
 export const MEDIA: Record<string, string> = { image: 'Image', video: 'Video', speech: 'Voice', music: 'Music' }
 
-export const when = new Intl.DateTimeFormat('fr-FR', { timeZone: USAGE_TIME_ZONE, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+export const when = usageDate({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** "Top-up", "Video · Veo 3.1 Fast", "Refund · Veo 3.1 Fast". */
 export function entryLabel(e: MediaHistoryEntry): string {
@@ -17,10 +17,19 @@ export function entryLabel(e: MediaHistoryEntry): string {
   return e.kind === 'refund' ? `${say('Refund')} · ${what}` : what
 }
 
-/** "5 €", "3 280 F CFA": a price in minor units, written. */
+/**
+ * "€5", "3,280 F CFA": a price in minor units, written in English. In French
+ * (translate.ts frenchFormats turns 'en-US' into French) it reads "5 €",
+ * "3 280 F CFA", as the site writes it (control home-page.ts formatPrice).
+ * Decided 29/11/2026: amounts follow the device's language, like the dates.
+ */
 export function priceText(amount: number, currency: string): string {
-  if (currency === 'EUR') return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(amount / 100)} €`
-  if (currency === 'XOF' || currency === 'XAF') return `${new Intl.NumberFormat('fr-FR').format(amount)} F CFA`
+  if (currency === 'EUR') {
+    // Cents shown in full (€16.20), or not at all (€20).
+    const cents = Number.isInteger(amount / 100) ? 0 : 2
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', minimumFractionDigits: cents, maximumFractionDigits: cents }).format(amount / 100)
+  }
+  if (currency === 'XOF' || currency === 'XAF') return `${new Intl.NumberFormat('en-US').format(amount)} F CFA`
   return `${amount} ${currency}`
 }
 

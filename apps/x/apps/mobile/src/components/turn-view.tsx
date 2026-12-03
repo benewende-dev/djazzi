@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { phoneSteps, workDuration, type PhoneStep } from '@/lib/work-steps';
+import { latestPlan } from '@/lib/work-plan';
+import { SectionLabel, WorkPlanCard } from './work-plan-card';
 import { ChatMarkdown } from './markdown';
 import type { message as messageShared, turns } from '@x/shared';
 import type { z } from 'zod';
@@ -77,7 +79,7 @@ function WorkBlock({ steps, active, started, ended }: { steps: PhoneStep[]; acti
       <Pressable onPress={() => setOpen((v) => !v)} style={styles.workHead} accessibilityRole="button" accessibilityState={{ expanded: open || active }}>
         <Text style={styles.caret}>{open || active ? '▾' : '▸'}</Text>
         {active ? (
-          <Text style={styles.workNow}>Baarali is working…</Text>
+          <Text style={styles.workNow}>Djazzi is working…</Text>
         ) : (
           <Text style={styles.workDone}>
             <Text>Worked</Text>
@@ -90,7 +92,10 @@ function WorkBlock({ steps, active, started, ended }: { steps: PhoneStep[]; acti
       {(open || active) && (
         <View style={styles.steps}>
           {steps.map((step) => (
-            <StepRow key={step.key} step={step} />
+            <View key={step.key}>
+              {step.section ? <SectionLabel title={step.section} /> : null}
+              <StepRow step={step} />
+            </View>
           ))}
         </View>
       )}
@@ -161,6 +166,7 @@ export function TurnView({ state, liveText, streaming, onPermission, onAskHuman 
     (tc) => tc.toolName === 'ask-human' && !tc.result,
   );
   const { steps, answer } = phoneSteps(state, (call) => (call.response ? assistantText(call.response) : ''));
+  const plan = latestPlan(state.toolCalls);
   const answerCall = answer === -1 ? undefined : state.modelCalls.find((c) => c.index === answer);
 
   return (
@@ -169,7 +175,9 @@ export function TurnView({ state, liveText, streaming, onPermission, onAskHuman 
         <Text style={styles.userText}>{userText(state.definition.input)}</Text>
       </View>
 
-      {/* BAARALI(09/10/2026): the work folded into steps, the answer in the open (lib/work-steps.ts). */}
+      {/* DJAZZI(30/11/2026): Djazzi's plan above its work (lib/work-plan.ts). */}
+      {plan && <WorkPlanCard plan={plan} live={!state.terminal && !!streaming} />}
+      {/* DJAZZI(09/10/2026): the work folded into steps, the answer in the open (lib/work-steps.ts). */}
       {steps.length > 0 && (
         <WorkBlock
           steps={steps}

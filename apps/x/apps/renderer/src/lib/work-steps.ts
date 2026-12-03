@@ -1,4 +1,4 @@
-// BAARALI(09/10/2026): the chat shows the agent's work as steps, one line
+// DJAZZI(09/10/2026): the chat shows the agent's work as steps, one line
 // each, its thinking and tools folded under each (mockup validated by the
 // founder). In each turn, the agent's last words, with nothing after them,
 // are the answer and stay in the open; everything before is work. Each thing
@@ -13,6 +13,7 @@ import {
   isTurnUsageMessage,
   type ConversationItem,
 } from '@/lib/chat-conversation'
+import { isPlanItem } from '@/lib/work-plan'
 
 export interface WorkStep {
   id: string
@@ -78,7 +79,8 @@ function stepsOf(items: ConversationItem[]): WorkStep[] {
   // Started without a word: named after its first tool, wherever it comes.
   for (const step of steps) {
     if (step.id !== step.items[0]?.id) continue
-    const first = step.items.find(isToolCall)
+    // DJAZZI(30/11/2026): a plan or a section never titles a step (lib/work-plan.ts).
+    const first = step.items.filter(isToolCall).find((it) => !isPlanItem(it))
     if (first) step.title = getToolDisplayName(first)
   }
   // A step lasts until the next one starts.
@@ -118,18 +120,29 @@ export function segmentTurns(items: ConversationItem[], working: boolean): TurnS
     const index = r++
     const items = runs[index]
     const last = index === runs.length - 1
-    const finished = items.some(isTurnUsageMessage) || !working || !last
+    // DJAZZI(07/11/2026): the usage line comes after the first model call,
+    // not at the end: only the turn itself says it is over (it made a
+    // turn waiting for an approval look « Worked 0 s »).
+    const finished = !working || !last
     let answer = -1
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i]
       if (trailing(it)) continue
+      // DJAZZI(30/11/2026): a finished turn may tick its plan after its
+      // answer; the answer stays the answer, the tick joins the work.
+      if (finished && isPlanItem(it)) continue
       if (isChatMessage(it) && it.role === 'assistant') answer = i
       break
     }
-    const work = answer === -1 ? items.filter((it) => !trailing(it)) : items.slice(0, answer).filter((it) => !trailing(it))
+    const work = answer === -1
+      ? items.filter((it) => !trailing(it))
+      : [...items.slice(0, answer), ...items.slice(answer + 1).filter(isPlanItem)].filter((it) => !trailing(it))
     if (work.length) {
       const steps = stepsOf(work)
-      const active = !finished && answer === -1
+      // DJAZZI(08/11/2026): words streaming in the middle of the work are not
+      // the end of it: the work stays live until the turn says it is over (it
+      // folded and opened again at each sentence).
+      const active = !finished
       const endedAt = answer === -1 ? Math.max(...work.map((w) => w.timestamp)) : items[answer].timestamp
       expanded.push({ kind: 'work', id: seg.id, steps, active, startedAt: work[0].timestamp, endedAt })
     }
