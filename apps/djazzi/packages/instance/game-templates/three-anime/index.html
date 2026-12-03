@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>{{TITLE}}</title>
+<link rel="stylesheet" href="./src/ui.css">
+<!-- Le moteur est dans vendor/, jamais chargé d'un autre site : le jeu marche hors ligne et sur itch.io. -->
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/"
+} }
+</script>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+
+<div id="loading" class="screen">
+  <h1>{{TITLE}}</h1>
+  <div class="bar"><i id="load-bar"></i></div>
+  <p id="load-text">Chargement…</p>
+</div>
+
+<div id="menu" class="screen hidden">
+  <h1>{{TITLE}}</h1>
+  <p class="tag">{{TAGLINE}}</p>
+  <button id="play" class="primary">Jouer</button>
+  <button data-open="settings">Réglages</button>
+  <p class="keys" id="keys-help">ZQSD ou flèches pour marcher · Maj pour courir · Souris pour tourner la caméra · Échap pour la pause</p>
+</div>
+
+<div id="pause" class="screen hidden">
+  <h2>Pause</h2>
+  <button id="resume" class="primary">Reprendre</button>
+  <button data-open="settings">Réglages</button>
+  <button id="restart">Recommencer</button>
+</div>
+
+<div id="settings" class="screen hidden">
+  <h2>Réglages</h2>
+  <label>Qualité
+    <select id="quality"><option value="low">Basse</option><option value="medium">Moyenne</option><option value="high">Haute</option><option value="ultra">Ultra</option></select>
+  </label>
+  <label>Sensibilité <input id="sensitivity" type="range" min="0.2" max="3" step="0.1"></label>
+  <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+  <label class="row"><input id="invert" type="checkbox"> Inverser la caméra verticale</label>
+  <button id="settings-back" class="primary">Retour</button>
+</div>
+
+<div id="end" class="screen hidden">
+  <h2 id="end-title"></h2>
+  <p id="end-text"></p>
+  <button id="again" class="primary">Rejouer</button>
+</div>
+
+<div id="hud" class="hidden">
+  <div class="chip"><span>Chatons</span><b id="found">0 / 0</b></div>
+  <div class="chip right"><span>Avant la nuit</span><b id="clock">0:00</b></div>
+  <div id="toast"></div>
+  <button id="pause-btn" class="touch-only" aria-label="Pause">II</button>
+</div>
+
+<div id="touch" class="touch-only hidden">
+  <div id="stick"><i></i></div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -24,6 +24,7 @@ Un jeu part d'un gabarit qui se joue déjà bien (`packages/instance/game-templa
 | Gabarit | Pour | Moteur |
 |---|---|---|
 | `three-action` | Guerre, tir, action 3D, survie, course (avec un véhicule à la place du joueur) ; navigateur et téléphone | three.js 0.187.0, postprocessing 6.39.6, Rapier 0.21.0 |
+| `three-anime` | Exploration, jeu doux ou d'histoire, style dessin animé ou manga ; navigateur et téléphone | three.js 0.187.0 et ses add-ons |
 | `phaser-adventure` | Plateforme, aventure 2D, RPG vu de dessus, arcade | Phaser 4.2.1 |
 | `godot-adventure` | Aventure 3D à télécharger (Windows, Linux, macOS), aussi en web | Godot 4.7.2 |
 
@@ -36,6 +37,19 @@ leurs couleurs ou en ajoute. Les murs et le sol sont des photographies Poly Have
 (béton et sable), déclarées dans `game.json` (`surfaces`). Une texture téléchargée
 par `game_assets` les remplace en nommant son dossier. Le soldat en formes simples
 reste quand le fichier manque (un jeu fait avant), avec la même interface.
+
+Le gabarit `three-anime` vient de la maquette « Rue sous la pluie », validée
+le 03/12/2026 après avoir regardé les rendus three.js les plus aimés sur X :
+la plupart sont stylisés façon dessin animé plutôt que réalistes. Ombres en
+trois aplats, contours à l'encre, chaussée mouillée qui reflète (un miroir
+sous un asphalte percé de flaques), pluie et ricochets, herbe dans le vent,
+ciel et nuages peints qui passent à la nuit, halo et flou de profondeur. La
+partie : une écolière retrouve des chatons perdus dans la rue avant la nuit
+(`game.json` → `rules`). Tout est dessiné par le code, sans fichier téléchargé ;
+les add-ons de three.js qu'il importe sont copiés avec lui (`ANIME_ADDONS`).
+Il dessine en WebGL, comme `three-action`. Lancé par l'essai automatique
+(`?autoplay=1`), il prend la qualité basse : en qualité haute, l'essai sur
+ordinateur était coupé à 45 s ; `?quality=high` force le rendu complet.
 
 Les gabarits web lisent deux conventions que l'essai automatique utilise :
 `?autoplay=1` lance la partie sans clic, `window.__game` donne l'état

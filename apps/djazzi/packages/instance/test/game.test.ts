@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createGameTools, godotPreset, type Exec } from '../src/game-mcp.js';
-import { bump, plain, THREE_ADDONS, TEMPLATES } from '../src/game-project.js';
+import { ANIME_ADDONS, bump, plain, THREE_ADDONS, TEMPLATES } from '../src/game-project.js';
 import { pickFiles } from '../src/game-assets.js';
 import { browserCommand, keyOf, playtest, type PlayReport } from '../src/game-playtest.js';
 import { listFiles, zipFolder } from '../src/game-zip.js';
@@ -21,7 +21,7 @@ beforeEach(async () => {
   workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'djazzi-game-'));
   vendorDir = path.join(workDir, '..', `${path.basename(workDir)}-vendor`);
   // A vendor folder shaped like the image's, with one-line files.
-  for (const f of ['three/three.module.js', 'three/three.core.js', ...THREE_ADDONS.map((a) => `three/addons/${a}`), 'postprocessing/index.js', 'rapier/rapier.mjs', 'phaser/phaser.min.js', 'characters/soldier.glb', 'textures/sand_01/diffuse.jpg']) {
+  for (const f of ['three/three.module.js', 'three/three.core.js', ...[...THREE_ADDONS, ...ANIME_ADDONS].map((a) => `three/addons/${a}`), 'postprocessing/index.js', 'rapier/rapier.mjs', 'phaser/phaser.min.js', 'characters/soldier.glb', 'textures/sand_01/diffuse.jpg']) {
     await fs.mkdir(path.dirname(path.join(vendorDir, f)), { recursive: true });
     await fs.writeFile(path.join(vendorDir, f), `// ${f}\n`);
   }
@@ -55,6 +55,21 @@ describe('game_new and versions', () => {
     expect(await fs.readFile(path.join(root, 'CREDITS.md'), 'utf8')).toContain('Quaternius');
     expect(await fs.readFile(path.join(root, 'CHANGELOG.md'), 'utf8')).toContain('## 0.1.0');
     expect(text(await t.run('game_versions', { folder: 'apps/front-est' }))).toMatch(/^0\.1\.0 · \d{4}-\d\d-\d\d · Créé depuis le gabarit three-action$/);
+  });
+
+  it('gives an anime game every three.js add-on its code imports', async () => {
+    const t = tools();
+    expect((await t.run('game_new', { template: 'three-anime', slug: 'pluie', title: 'Pluie', tagline: 'Cinq chatons' })).isError).toBeUndefined();
+    const dist = path.join(workDir, 'apps', 'pluie', 'dist');
+    const src = path.join(dist, 'src');
+    const wanted = new Set<string>();
+    for (const f of await fs.readdir(src)) {
+      if (!f.endsWith('.js')) continue;
+      for (const m of (await fs.readFile(path.join(src, f), 'utf8')).matchAll(/from 'three\/addons\/([^']+)'/g)) wanted.add(m[1]);
+    }
+    expect(wanted.size).toBeGreaterThan(0);
+    for (const a of wanted) await fs.access(path.join(dist, 'vendor', 'three', 'addons', a));
+    expect(JSON.parse(await fs.readFile(path.join(dist, 'game.json'), 'utf8'))).toMatchObject({ title: 'Pluie', template: 'three-anime', rules: { kittens: 5 } });
   });
 
   it('refuses a taken name, a bad slug and an unknown template', async () => {
@@ -115,7 +130,7 @@ describe('game_new and versions', () => {
     expect(bump('0.4.2', 'minor')).toBe('0.5.0');
     expect(bump('0.4.2', 'major')).toBe('1.0.0');
     expect(plain('a "b"\n{{c}}\\', 99)).toBe('a b c');
-    expect(Object.keys(TEMPLATES)).toEqual(['three-action', 'phaser-adventure', 'godot-adventure']);
+    expect(Object.keys(TEMPLATES)).toEqual(['three-action', 'three-anime', 'phaser-adventure', 'godot-adventure']);
   });
 });
 
