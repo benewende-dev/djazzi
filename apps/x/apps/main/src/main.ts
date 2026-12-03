@@ -72,7 +72,6 @@ import {
   setMainWindowForDeepLinks,
 } from "./deeplink.js";
 import { registerUrlOpener } from "@x/core/dist/auth/url-opener.js";
-import { systemBrowserLaunch } from "@x/core/dist/auth/system-browser.js";
 import { startModelsDevRefresh } from "@x/core/dist/models/models-dev.js";
 import { ensureLoginItemRegistration } from "./login_item.js";
 import { init as initMeetingDetection } from "@x/core/dist/meetings/detector.js";
@@ -714,26 +713,6 @@ app.whenReady().then(async () => {
   // Phase 3b) — the browser they open is a client capability.
   registerUrlOpener({
     open: (url) => shell.openExternal(url),
-    // DJAZZI(28/11/2026): Safari or Edge for Composio's consent page, the
-    // default browser if they cannot be opened (core auth/system-browser.ts).
-    openInSystemBrowser: async (url) => {
-      const launch = systemBrowserLaunch(process.platform, url);
-      try {
-        if (launch.kind === 'exec') {
-          await new Promise<void>((resolve, reject) => {
-            execFile(launch.file, launch.args, (error) => (error ? reject(error) : resolve()));
-          });
-          return;
-        }
-        if (launch.kind === 'url') {
-          await shell.openExternal(launch.url);
-          return;
-        }
-      } catch (error) {
-        console.warn('[Browser] System browser unavailable, using the default one:', error);
-      }
-      await shell.openExternal(url);
-    },
     focusClient: () => {
       const win = findMainAppWindow();
       if (win) {

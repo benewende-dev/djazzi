@@ -23,6 +23,8 @@ interface RemoteConfig {
     spacesApexUrl: string | null;
     /** Whether the api proxies Composio (`/v1/composio`); absent means it does. */
     composio: boolean;
+    /** DJAZZI(03/12/2026): the api runs Google sign-in; absent means it does. */
+    googleOAuth: boolean;
     /** The websocket service starts GPT-Live huddle calls (/openai/live, 2026-12-02). */
     liveVoice: boolean;
 }
@@ -45,6 +47,7 @@ async function fetchRemoteConfig(): Promise<RemoteConfig> {
         websocketApiUrl: body.websocketApiUrl ?? "",
         spacesApexUrl: body.spacesApexUrl ?? null,
         composio: body.composio !== false,
+        googleOAuth: body.googleOAuth !== false,
         liveVoice: body.liveVoice === true,
     };
 }

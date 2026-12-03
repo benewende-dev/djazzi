@@ -12,7 +12,9 @@ let tmpDir: string;
 let workspaceDir: string;
 
 beforeEach(async () => {
-  tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "rowboat-workspace-test-"));
+  // DJAZZI(03/12/2026): the real path, as the workspace resolves it: macOS's
+  // tmpdir is /var/…, a symlink to /private/var/….
+  tmpDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "rowboat-workspace-test-")));
   workspaceDir = path.join(tmpDir, "workspace");
   await fs.mkdir(workspaceDir, { recursive: true });
   process.env.ROWBOAT_WORKDIR = workspaceDir;
@@ -27,7 +29,8 @@ afterEach(async () => {
   delete process.env.ROWBOAT_WORKDIR;
   vi.doUnmock("../knowledge/version_history.js");
   vi.resetModules();
-  await fs.rm(tmpDir, { recursive: true, force: true });
+  // DJAZZI(03/12/2026): a write may still be settling (ENOTEMPTY on macOS).
+  await fs.rm(tmpDir, { recursive: true, force: true, maxRetries: 3 });
 });
 
 async function loadWorkspace() {

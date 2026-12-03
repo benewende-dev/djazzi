@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CodeSessionStatusTracker } from './status-tracker.js';
 import type { TurnBusEvent } from '@x/shared/dist/turns.js';
 
@@ -51,6 +51,11 @@ function makeTracker() {
 }
 
 describe('CodeSessionStatusTracker projection', () => {
+    // DJAZZI(03/12/2026): the DI container (the whole app) loads once here, with
+    // time to spare: loaded inside a test it outran the 5 s limit on an 8 GB Mac
+    // running the suite in parallel, and the next tests saw it half-initialized.
+    beforeAll(() => import('../../di/container.js'), 60_000);
+
     it('absorbs activity events via no-op-on-equal: one working transition, not one per model call', async () => {
         const { tracker, transitions, emit, settle } = makeTracker();
         await tracker.start();

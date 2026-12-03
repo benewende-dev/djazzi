@@ -1045,6 +1045,8 @@ export function mobilePlan() {
       ['assets/mobile/agent-shape.tsx', `${mobile}/src/components/agent-shape.tsx`],
       ['assets/mobile/chat-header.tsx', `${mobile}/src/components/chat-header.tsx`],
       ['assets/mobile/connect.tsx', `${mobile}/src/app/connect.tsx`],
+      // DJAZZI(29/11/2026): Composio's sign-in in a sheet over the app, closed once connected.
+      ['assets/mobile/composio-connect.ts', `${mobile}/src/lib/composio-connect.ts`],
       ['assets/mobile/new-agent.tsx', `${mobile}/src/app/new-agent.tsx`],
       ['assets/mobile/welcome.tsx', `${mobile}/src/components/djazzi-welcome.tsx`],
       ['assets/mobile/status-bar.tsx', `${mobile}/src/components/djazzi-status-bar.tsx`],

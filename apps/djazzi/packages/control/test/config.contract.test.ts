@@ -25,6 +25,10 @@ describe('GET /v1/config body', () => {
     expect(buildApiConfig({ publicUrl: 'https://control.example.test', composio: true }).composio).toBe(true);
   });
 
+  it('says no Google sign-in is run here, so Composio Gmail stays the mailbox (03/12/2026)', () => {
+    expect(buildApiConfig({ publicUrl: 'https://control.example.test' }).googleOAuth).toBe(false);
+  });
+
   it('names our own Spaces server once there is one, and none before', () => {
     expect(buildApiConfig({ publicUrl: 'https://control.example.test' }).spacesApexUrl).toBeNull();
     const body = buildApiConfig({ publicUrl: 'https://control.example.test', spacesUrl: 'https://spaces.example.test/' });
