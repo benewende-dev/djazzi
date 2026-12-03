@@ -1,0 +1,21 @@
+{
+  "title": "{{TITLE}}",
+  "version": "0.1.0",
+  "template": "three-anime",
+  "engine": { "three": "0.187.0" },
+  "seed": 11,
+  "rules": { "kittens": 5, "seconds": 150 },
+  "look": {
+    "sky": ["#2e3970", "#7b76a8", "#eaa9a2"],
+    "fog": "#857fa6",
+    "fogNear": 30,
+    "fogFar": 115,
+    "hemi": 1.0,
+    "sunColor": "#ffd6c2",
+    "sunIntensity": 1.5,
+    "bloom": 0.38,
+    "outline": true,
+    "walls": ["#ddd3c3", "#b8c4cd", "#e3c5aa", "#aab9a6", "#c8bad8", "#e8dbbb", "#bfa99d"],
+    "accent": "#ff8fb8"
+  }
+}

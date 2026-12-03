@@ -16,6 +16,8 @@ export interface Template {
   vendor: string[];
   /** CREDITS.md of a new game, for the CC0 assets its vendor brings. */
   credits?: string;
+  /** three.js add-ons this template imports, on top of THREE_ADDONS. */
+  addons?: string[];
 }
 
 // 30/11/2026, step 1 of « jeux haut de gamme »: the 3D action template ships
@@ -30,8 +32,20 @@ Ressources CC0 (domaine public), citées par courtoisie.
 - Sable du sol : Sand 01, Poly Haven — https://polyhaven.com/a/sand_01
 `;
 
+/** The add-ons three-anime imports, with the files they import in turn. */
+export const ANIME_ADDONS = [
+  'objects/Reflector.js',
+  'postprocessing/EffectComposer.js', 'postprocessing/RenderPass.js', 'postprocessing/UnrealBloomPass.js', 'postprocessing/BokehPass.js', 'postprocessing/OutputPass.js',
+  'postprocessing/ShaderPass.js', 'postprocessing/MaskPass.js', 'postprocessing/Pass.js',
+  'shaders/CopyShader.js', 'shaders/LuminosityHighPassShader.js', 'shaders/BokehShader.js', 'shaders/OutputShader.js',
+];
+
 export const TEMPLATES: Record<string, Template> = {
   'three-action': { kind: 'web', label: '3D action (three.js, Rapier physics, post-processing)', vendor: ['three', 'postprocessing', 'rapier', 'characters', 'textures'], credits: ACTION_CREDITS },
+  // 03/12/2026: the anime-style street (mock-up « Rue sous la pluie » validated
+  // by the founder): toon shading, ink outlines, wet reflective ground, rain,
+  // grass, bloom and depth of field, all from three.js and its add-ons.
+  'three-anime': { kind: 'web', label: '3D anime-style exploration (three.js, toon shading, rain, reflections)', vendor: ['three'], addons: ANIME_ADDONS },
   'phaser-adventure': { kind: 'web', label: '2D adventure / platformer (Phaser)', vendor: ['phaser'] },
   'godot-adventure': { kind: 'godot', label: '3D adventure (Godot 4, exports to web, Windows, Linux, macOS)', vendor: [] },
 };
@@ -92,7 +106,7 @@ export async function createGame(opts: {
       const src = path.join(opts.vendorDir, 'three');
       await fs.mkdir(path.join(files, 'vendor', 'three'), { recursive: true });
       for (const f of ['three.module.js', 'three.core.js']) await fs.copyFile(path.join(src, f), path.join(files, 'vendor', 'three', f));
-      for (const addon of THREE_ADDONS) {
+      for (const addon of new Set([...THREE_ADDONS, ...(tpl.addons ?? [])])) {
         await fs.mkdir(path.dirname(path.join(files, 'vendor', 'three', 'addons', addon)), { recursive: true });
         await fs.copyFile(path.join(src, 'addons', addon), path.join(files, 'vendor', 'three', 'addons', addon));
       }
