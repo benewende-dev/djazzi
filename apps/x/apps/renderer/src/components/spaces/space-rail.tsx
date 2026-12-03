@@ -1,3 +1,4 @@
+import { ServerSwitcher } from './server-switcher'
 import type { ReactNode, RefObject } from 'react'
 import { SpaceRailSections } from '@/components/spaces/space-rail-sections'
 import { SecondaryRailToggle } from '@/components/secondary-rail-toggle'
@@ -8,7 +9,7 @@ import { useSpacesUnreadCounts } from '@/hooks/use-space-chat'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 /** Stable space/people navigation. Space contents live in the top strip. */
-export function SpaceRail({ org, spaceId, onOpenSpace, onOpenSettings, onOpenThreads, threadsActive = false, onOpenActivity, activityActive = false, onOpenAgents, agentsActive = false, open, onTogglePin, peekRef, edgeless = false, account }: {
+export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSettings, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenChart, chartActive = false, onOpenActivity, activityActive = false, onOpenAgents, agentsActive = false, open, onTogglePin, peekRef, edgeless = false, account }: {
     org: OrgWithSpaces
     spaceId: string
     onOpenSpace: (orgId: string, spaceId: string) => void
@@ -16,6 +17,14 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenSettings, onOpenThr
     /** Your threads across the org (2026-11-05); absent = no row. */
     onOpenThreads?: (orgId: string) => void
     threadsActive?: boolean
+    /** Your tasks across the org (2026-12-01); absent = no row. */
+    onOpenMyTasks?: (orgId: string) => void
+    myTasksActive?: boolean
+    /** The org chart (2026-12-01); absent = no row. */
+    onOpenChart?: (orgId: string) => void
+    chartActive?: boolean
+    onOpenBrowse?: (orgId: string) => void
+    browseActive?: boolean
     onOpenAgents?: (orgId: string) => void
     agentsActive?: boolean
     onOpenActivity?: (orgId: string) => void
@@ -33,10 +42,7 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenSettings, onOpenThr
     return <SecondaryRail floating edgeDot={hasUnread} edgeless={edgeless} open={open} onTogglePin={onTogglePin} peekRef={peekRef} widthStorageKey="spaces:railWidth">
         {({ togglePin }) => <SpaceRailSections>
             <div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
-                {/* One server (2026-11-09): the rail's header is the product, not a server name. The
-                    thin rail that held the logo and the account folded into this one the same evening. */}
-                <img src="/logo-only.png" alt="" aria-hidden="true" className="size-5 shrink-0 rounded-md" />
-                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">Spaces</span>
+                <ServerSwitcher org={org} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
                 {/* Docked: the close. Peeked: the lock. The lock lives here, in the drawer, because
                     the drawer slides out over the header's own button (2026-11-09, the sidebar beside
                     the content), so that button can preview the rail but not dock it. */}
@@ -44,8 +50,9 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenSettings, onOpenThr
             </div>
             {/* A column, so the navigation can pin its Invite row to the foot. */}
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
+                {onOpenBrowse && <button className="spaces-rail-row text-left text-sm" onClick={() => onOpenBrowse(org.id)}>Browse spaces</button>}
                 <ServerSpaceNavigation onOpenActivity={onOpenActivity} activityActive={activityActive}
-                    onOpenAgents={onOpenAgents} agentsActive={agentsActive} org={org} spaceId={spaceId} onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenThreads={onOpenThreads} threadsActive={threadsActive} showDiscussions={false} />
+                    onOpenAgents={onOpenAgents} agentsActive={agentsActive} org={org} spaceId={spaceId} onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenThreads={onOpenThreads} threadsActive={threadsActive} onOpenMyTasks={onOpenMyTasks} myTasksActive={myTasksActive} onOpenChart={onOpenChart} chartActive={chartActive} showDiscussions={false} />
             </div>
             {account && <div className="shrink-0 border-t border-border px-2 pb-2 pt-1.5">{account}</div>}
         </SpaceRailSections>}

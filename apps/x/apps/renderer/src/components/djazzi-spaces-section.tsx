@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronRight, Hash, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SidebarGroup, SidebarGroupContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
@@ -8,7 +8,9 @@ import { spaceLastActivityAt, useSpacesUnreadCounts } from '@/hooks/use-space-ch
 import { NO_BADGE } from '@/lib/spaces-read-state'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { MemberAvatar } from '@/components/spaces/atoms'
-import { NewChatDialog } from '@/components/spaces/new-chat-dialog'
+import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
+import { useOrgRoster } from '@/hooks/use-space-members'
+import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { directAvatarId, isSelfDirect, spaceDisplayName } from '@/lib/spaces-direct'
 
 // DJAZZI: the « Groupes » section of Djazzi's one sidebar (decided by the
@@ -108,7 +110,23 @@ export function DjazziSpacesSection({ active, activeSpace, onOpenSpace, onOpenSp
                     </SidebarMenuButton>
                 </SidebarMenuItem>}
             </SidebarMenu>}
-            {org && <NewChatDialog org={org} open={creating} start="group" onOpenChange={setCreating} onOpenSpace={onOpenSpace} />}
+            {org && <NewGroupDialog org={org} open={creating} onOpenChange={setCreating} onOpenSpace={onOpenSpace} />}
         </SidebarGroupContent>
     </SidebarGroup>
+}
+
+// DJAZZI(03/12/2026): the upstream removed its « new chat » dialog when it
+// brought organizations back (sync of 03/12/2026); « + » opens its new-space
+// dialog, fed the org roster as its own sidebar does.
+function NewGroupDialog({ org, open, onOpenChange, onOpenSpace }: {
+    org: OrgWithSpaces
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    onOpenSpace: (orgId: string, spaceId: string) => void
+}) {
+    const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
+    const roster = useOrgRoster(org.id, spaceIds)
+    const selfIsAdmin = roster.find((m) => m.id === org.memberId)?.role === 'admin'
+    return <NewSpaceDialog orgId={org.id} open={open} onOpenChange={onOpenChange} roster={roster} selfIsAdmin={selfIsAdmin}
+        onCreated={(space) => onOpenSpace(org.id, space.id)} />
 }

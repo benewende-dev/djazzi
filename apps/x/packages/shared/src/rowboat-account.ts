@@ -30,6 +30,8 @@ export const RowboatApiConfig = z.object({
   // the Rowboat Labs backend always has; an api that does not serve it says
   // false, and the app then needs the user's own key (Djazzi, 2026-10-02).
   composio: z.boolean().optional(),
+  // GPT-Live huddle calls through the websocket service's /openai/live (2026-12-02).
+  liveVoice: z.boolean().optional(),
   billing: BillingCatalogSchema,
   // first-time-action reward catalog (non-archived entries); optional so the
   // app keeps working against API deployments that predate it — the rewards
