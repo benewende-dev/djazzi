@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -311,6 +311,11 @@ describe('getChatGPTAccessToken', () => {
 });
 
 describe('signOutChatGPT', () => {
+    // DJAZZI(03/12/2026): the DI container (the whole app) loads once here, with
+    // time to spare: loaded inside a test it outran the 5 s limit on an 8 GB Mac
+    // running the suite in parallel, and the next tests saw it half-initialized.
+    beforeAll(() => import('../models/chatgpt-selection.js'), 60_000);
+
     it('best-effort revokes the refresh token (with client_id) then clears the store', async () => {
         await saveChatGPTTokens({
             accessToken: makeAccessToken(3600),

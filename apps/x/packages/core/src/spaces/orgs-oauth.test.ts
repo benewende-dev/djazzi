@@ -53,6 +53,8 @@ function storedAuth(): { tokens: { access: string; refresh: string }; error?: st
   return JSON.parse(readFileSync(CONFIG, 'utf-8')).orgs[0].auth;
 }
 
+// DJAZZI(03/12/2026): orgs.js pulls in much of the app; on an 8 GB Mac
+// running the suite in parallel its first load outran the 10 s hook limit.
 beforeAll(async () => {
   as = createServer((req, res) => {
     if (req.url?.includes('.well-known')) {
@@ -90,7 +92,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => as.listen(0, resolve));
   issuer = `http://localhost:${(as.address() as AddressInfo).port}`;
   orgs = await import('./orgs.js');
-});
+}, 60_000);
 
 afterAll(async () => {
   await new Promise<void>((resolve) => as.close(() => resolve()));

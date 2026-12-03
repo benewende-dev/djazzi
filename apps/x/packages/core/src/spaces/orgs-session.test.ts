@@ -71,9 +71,11 @@ const staleSession: OrgRecord = {
     auth: { kind: 'session', issuer: MANAGED, memberId: 'm-left' },
 };
 
+// DJAZZI(03/12/2026): orgs.js pulls in much of the app; on an 8 GB Mac
+// running the suite in parallel its first load outran the 10 s hook limit.
 beforeAll(async () => {
     orgs = await import('./orgs.js');
-});
+}, 60_000);
 
 beforeEach(() => {
     orgs.setManagedIssuerForTests(MANAGED);
