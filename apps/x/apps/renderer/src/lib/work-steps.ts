@@ -13,6 +13,7 @@ import {
   isTurnUsageMessage,
   type ConversationItem,
 } from '@/lib/chat-conversation'
+import { isPlanItem } from '@/lib/work-plan'
 
 export interface WorkStep {
   id: string
@@ -78,7 +79,8 @@ function stepsOf(items: ConversationItem[]): WorkStep[] {
   // Started without a word: named after its first tool, wherever it comes.
   for (const step of steps) {
     if (step.id !== step.items[0]?.id) continue
-    const first = step.items.find(isToolCall)
+    // DJAZZI(30/11/2026): a plan or a section never titles a step (lib/work-plan.ts).
+    const first = step.items.filter(isToolCall).find((it) => !isPlanItem(it))
     if (first) step.title = getToolDisplayName(first)
   }
   // A step lasts until the next one starts.
@@ -126,10 +128,15 @@ export function segmentTurns(items: ConversationItem[], working: boolean): TurnS
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i]
       if (trailing(it)) continue
+      // DJAZZI(30/11/2026): a finished turn may tick its plan after its
+      // answer; the answer stays the answer, the tick joins the work.
+      if (finished && isPlanItem(it)) continue
       if (isChatMessage(it) && it.role === 'assistant') answer = i
       break
     }
-    const work = answer === -1 ? items.filter((it) => !trailing(it)) : items.slice(0, answer).filter((it) => !trailing(it))
+    const work = answer === -1
+      ? items.filter((it) => !trailing(it))
+      : [...items.slice(0, answer), ...items.slice(answer + 1).filter(isPlanItem)].filter((it) => !trailing(it))
     if (work.length) {
       const steps = stepsOf(work)
       // DJAZZI(08/11/2026): words streaming in the middle of the work are not

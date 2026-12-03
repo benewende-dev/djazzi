@@ -4,6 +4,8 @@ import type { OrbState } from './types';
 // ThinkingOrbs, 24/11/2026), on the desktop (components/work-steps.tsx) and the
 // phone (components/turn-view.tsx). The D stays the agent's sign; the orb says
 // what kind of work it is doing right now.
+// DJAZZI(30/11/2026): still the one entry point; the orbs themselves are now
+// drawn for Djazzi (drawings.ts): thinking is R1, working A3.
 
 /** The orb for a tool the agent is calling, by the tool's name. */
 export function orbForTool(name: string): OrbState {

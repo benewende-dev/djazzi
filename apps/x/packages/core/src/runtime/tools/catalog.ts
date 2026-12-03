@@ -33,6 +33,8 @@ import { imageTools } from "./domains/image.js";
 import { spacesTools } from "./domains/spaces.js";
 import { whiteboardTools } from "./domains/whiteboard.js";
 import { baarasseurTools } from "./domains/baarasseurs.js";
+// DJAZZI(30/11/2026): Djazzi works by steps, its plan and its sections (domains/work-plan.ts).
+import { workPlanTools } from "./domains/work-plan.js";
 import { BuiltinToolsSchema } from "./types.js";
 export { coalesceCodeRunEvents } from "./domains/code.js";
 
@@ -119,6 +121,7 @@ export const BuiltinTools: z.infer<typeof BuiltinToolsSchema> = {
     ...spacesTools,
     ...whiteboardTools,
     ...baarasseurTools,
+    ...workPlanTools,
 
     [SPAWN_AGENT_TOOL_NAME]: {
         permission: "none",

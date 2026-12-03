@@ -11,6 +11,9 @@ import type { Dictionary } from "./translate.js";
 
 export const FR: Dictionary = {
   exact: {
+    // DJAZZI(02/12/2026): the approval card while its answer is on its way (maquette « Accord : état Envoi »).
+    "The instance is busy. Sending again in a few seconds, your answer is not lost.": "L’instance est occupée. Nouvel envoi dans quelques secondes, votre réponse n’est pas perdue.",
+    "Answer not sent: the instance is not responding. Click again.": "Réponse non envoyée : l’instance ne répond pas. Cliquez à nouveau.",
     // DJAZZI(07/11/2026): the agent on the phone, its pace and quiet hours (mobile djazzi-agent-notifications.tsx).
     "Your agent": "Votre agent",
     "What Djazzi tells you on this phone, even when the app is closed.": "Ce que Djazzi vous dit sur ce téléphone, même app fermée.",
@@ -625,6 +628,13 @@ export const FR: Dictionary = {
     "Convert to static note?": "Convertir en note statique ?",
     "Details": "Détails",
     "This model is busy right now. Try again in a moment, or choose Automatic.": "Ce modèle est saturé pour le moment. Réessayez dans un instant, ou choisissez Automatique.",
+    // DJAZZI(29/11/2026): the plan's limit in the conversation (usage-reset.ts quotaReached), desktop and phone.
+    "5-hour session limit reached": "Limite de la session de 5 heures atteinte",
+    "Weekly limit reached": "Limite de la semaine atteinte",
+    "Usage limit reached": "Limite d’utilisation atteinte",
+    "It starts over within 5 hours.": "Elle repart à zéro dans les 5 heures.",
+    "It renews at the end of your week.": "Elle se renouvelle à la fin de votre semaine.",
+    "It has started over since then.": "Elle est repartie à zéro depuis.",
     "Keep this note updated with…": "Tenir cette note à jour avec…",
     "Make it live to have an agent keep its body up to date — describe what you want it to track and how often.": "Rendez-la vivante pour qu’un agent la tienne à jour : décrivez ce qu’il doit suivre et à quelle fréquence.",
     "No objective yet. Click Edit to write one.": "Pas encore d’objectif. Cliquez sur Modifier pour en écrire un.",
@@ -3406,6 +3416,11 @@ export const FR: Dictionary = {
     // The chat's work folded into steps (renderer components/work-steps.tsx, 09/10/2026).
     "Djazzi is working…": "Djazzi travaille…",
     "Worked": "A travaillé",
+    // DJAZZI(30/11/2026): Djazzi works by steps, its plan in the chat (components/djazzi-work-plan.tsx).
+    "The plan": "Le plan",
+    "Your approval": "Votre accord",
+    "Updating the plan": "Mise à jour du plan",
+    "Opening a section": "Nouvelle section",
     "step": "étape",
     "Getting ready": "Préparation",
     // DJAZZI(08/11/2026): the actions of the work, shown as they happen (components/work-steps.tsx, lib/chat-conversation.ts).
@@ -5594,6 +5609,10 @@ export const FR: Dictionary = {
     "This week: $1% used": "Cette semaine : $1 % utilisés",
     "Resets at $1 GMT (in $2)": "Repart à zéro à $1 GMT (dans $2)",
     "Renews $1 at $2 GMT": "Se renouvelle $1 à $2 GMT",
+    // DJAZZI(29/11/2026): when the plan's limit comes back (usage-reset.ts quotaReachedWhen).
+    "It starts over at $1 GMT.": "Elle repart à zéro à $1 GMT.",
+    "It starts over $1 at $2 GMT.": "Elle repart à zéro $1 à $2 GMT.",
+    "It renews $1 at $2 GMT.": "Elle se renouvelle $1 à $2 GMT.",
     "$1 min": "$1 min",
     "mentioned you in #$1": "vous a mentionné dans #$1",
     "mentioned you in a thread in #$1": "vous a mentionné dans un fil de #$1",

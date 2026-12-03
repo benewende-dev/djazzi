@@ -182,7 +182,7 @@ type AdvanceScript = (call: {
     | { events?: TurnStreamEvent[]; outcome: TurnOutcome }
     | { error: unknown }
     | { untilAbort: true }
-    | { pending: Promise<TurnOutcome> };
+    | { pending: Promise<TurnOutcome>; events?: TurnStreamEvent[] };
 
 class FakeTurnRuntime implements ITurnRuntime {
     createTurnInputs: CreateTurnInput[] = [];
@@ -238,6 +238,9 @@ class FakeTurnRuntime implements ITurnRuntime {
         if ("error" in result) {
             stream.fail(result.error);
         } else if ("pending" in result) {
+            for (const event of result.events ?? []) {
+                stream.push(event);
+            }
             void result.pending.then((outcome) => stream.end(outcome));
         } else if ("untilAbort" in result) {
             const signal = options?.signal;
@@ -596,6 +599,37 @@ describe("external input routing (13.5)", () => {
                 takeInputs: expect.any(Function),
             },
         ]);
+    });
+
+    // 02/12/2026: the desktop's « Autoriser » waited for the whole rest of
+    // the turn; the answer now returns once the decision is written.
+    it("respondToPermission returns once the decision is durable, before the turn ends", async () => {
+        const { sessions, fake, turnId } = await setupSuspended();
+        let finish!: (outcome: TurnOutcome) => void;
+        fake.script = () => ({
+            pending: new Promise<TurnOutcome>((resolve) => {
+                finish = resolve;
+            }),
+            events: [
+                {
+                    type: "tool_permission_resolved",
+                    turnId,
+                    ts: TS,
+                    toolCallId: "tc1",
+                    decision: "allow",
+                    source: "human",
+                },
+            ],
+        });
+        await sessions.respondToPermission(turnId, "tc1", "allow");
+        expect(fake.advanceCalls).toHaveLength(1);
+        finish(completedOutcome());
+    });
+
+    it("respondToPermission still rejects an answer that matches nothing pending", async () => {
+        const { sessions, fake, turnId } = await setupSuspended();
+        fake.script = () => ({ error: new TurnInputError("no pending permission for tool call tc1") });
+        await expect(sessions.respondToPermission(turnId, "tc1", "allow")).rejects.toThrowError(TurnInputError);
     });
 
     it("respondToAskHuman is a dedicated async_tool_result wrapper", async () => {

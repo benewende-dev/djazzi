@@ -23,7 +23,7 @@ describe('usage reset times', () => {
   })
 
   it('names the day the week renews', () => {
-    expect(weekResetText('2026-10-06T01:45:00Z', NOW)).toBe('Renews mardi 6 oct. at 01:45 GMT (in 3 d 9 h)')
+    expect(weekResetText('2026-10-06T01:45:00Z', NOW)).toBe('Renews Tuesday, Oct 6 at 01:45 GMT (in 3 d 9 h)')
     expect(weekResetText(undefined)).toBeUndefined()
   })
 })

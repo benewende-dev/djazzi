@@ -95,6 +95,7 @@ import { PlansDialog } from '@/components/plans-dialog'
 import { BillingErrorDialog } from "@/components/billing-error-dialog"
 import { CreditCelebration } from "@/components/credit-celebration"
 import { matchBillingError, type BillingErrorMatch } from "@/lib/billing-error"
+import { quotaReached } from "@/lib/usage-reset"
 import { dispatchCreditExhausted, dispatchCreditReplenished } from "@/lib/credit-status"
 import { ensureMarkdownExtension, normalizeWikiPath, splitWikiFragment, stripKnowledgePrefix, toKnowledgePath, wikiLabel } from '@/lib/wiki-links'
 import { splitFrontmatter, joinFrontmatter } from '@/lib/frontmatter'
@@ -4417,7 +4418,8 @@ function App() {
           message: event.error,
           timestamp: Date.now(),
         }])
-        if (!matchBillingError(event.error)) {
+        // DJAZZI(29/11/2026): the plan's limit is said in the conversation (QuotaReachedNotice), not as a raw toast.
+        if (!matchBillingError(event.error) && !quotaReached(event.error)) {
           toast.error(event.error.split('\n')[0] || 'Model error')
         }
         console.error('Run error:', event.error)
@@ -4952,6 +4954,8 @@ function App() {
       )
     } catch (error) {
       console.error('Failed to authorize permission:', error)
+      // The card says the answer was not sent (02/12/2026); it was silent here.
+      throw error
     }
   }, [runId, sessionChat])
 

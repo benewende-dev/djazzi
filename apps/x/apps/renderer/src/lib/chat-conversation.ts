@@ -662,6 +662,9 @@ const TOOL_DISPLAY_NAMES: Record<string, string> = {
   'composio-search-tools': 'Searching tools',
   'composio-execute-tool': 'Running tool',
   'composio-connect-toolkit': 'Connecting service',
+  // DJAZZI(30/11/2026): Djazzi's plan and sections (lib/work-plan.ts), named in the status lines that list a running tool.
+  'work-plan': 'Updating the plan',
+  'work-section': 'Opening a section',
 }
 
 /**

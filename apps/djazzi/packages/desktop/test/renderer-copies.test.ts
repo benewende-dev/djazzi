@@ -15,10 +15,8 @@ describe('the renderer copies of the B', () => {
     ['apps/djazzi/packages/desktop/assets/desktop/agent-shape.tsx', 'apps/x/apps/renderer/src/components/djazzi-agent-shape.tsx'],
     ['apps/djazzi/packages/control/src/d-mark.ts', 'apps/x/apps/renderer/src/lib/djazzi-d-mark.ts'],
     // DJAZZI(24/11/2026): work-steps.tsx shows the thinking orbs too.
-    ...[
-      ...['braid', 'core', 'index', 'lattice', 'morph', 'orbits', 'profiles', 'registry', 'ribbon', 'types', 'web'].map((f) => `engine/${f}.ts`),
-      'presets.ts', 'theme.ts', 'types.ts', 'orb-for.ts', 'thinking-orb.tsx',
-    ].map((f) => [`apps/djazzi/packages/desktop/assets/orbs/${f}`, `apps/x/apps/renderer/src/components/djazzi-orbs/${f}`]),
+    // 30/11/2026: Djazzi's own drawings in place of thinking-orbs' engine.
+    ...['drawings.ts', 'theme.ts', 'types.ts', 'orb-for.ts', 'thinking-orb.tsx'].map((f) => [`apps/djazzi/packages/desktop/assets/orbs/${f}`, `apps/x/apps/renderer/src/components/djazzi-orbs/${f}`]),
   ])('%s is copied as is', (source, copy) => {
     expect(read(copy)).toBe(read(source));
   });

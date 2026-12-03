@@ -88,6 +88,8 @@ export function desktopLayoutEdits() {
     // DJAZZI(07/11/2026): one sidebar, as in Claude Code (the founder's
     // call): the everyday pages first, the rest folded under « More ». On
     // Découverte a paid page wears a padlock and opens its explanation.
+    // 30/11/2026: Email, Code and Djazzi Bots first, in the order of the
+    // phone's bar (soft-style mockup, claude.ai/artifact/2xeKbLgiwoHEKwbsLMRHUK).
     edit('components/djazzi-sidebar-content.tsx', sidebarNavigation, `  const locked = workspace.access === 'denied'
   const PAID: string[] = ['coworkers', 'routines', 'code', 'email', 'meetings', 'apps', 'spaces', 'studio']
   const lock = (id: string, node: React.ReactNode) => locked && PAID.includes(id) && React.isValidElement(node) ? React.cloneElement(node as React.ReactElement<{ className?: string }>, { className: 'djazzi-locked' }) : node
@@ -97,11 +99,11 @@ export function desktopLayoutEdits() {
   }
   menuRun.push(<SidebarMenuItem key="new"><SidebarMenuButton className="djazzi-new-action" onClick={() => onNewChat?.()}><SquarePen className="size-4 shrink-0" /><span>New chat</span></SidebarMenuButton></SidebarMenuItem>)
   menuRun.push(<SidebarMenuItem key="search"><SidebarMenuButton onClick={onSearch}><Search className="size-4" /><span>Search</span></SidebarMenuButton></SidebarMenuItem>)
-  for (const id of ['coworkers', 'routines', 'code', 'todo', 'library'] as SidebarPage[]) { const node = page(id); if (node) menuRun.push(node) }
+  for (const id of ['email', 'code', 'coworkers', 'routines', 'todo', 'library'] as SidebarPage[]) { const node = page(id); if (node) menuRun.push(node) }
   flushMenu()
-  const more: React.ReactNode[] = (['email', 'meetings', 'prompts'] as SidebarPage[]).map(page).filter(Boolean)
+  const more: React.ReactNode[] = (['meetings', 'prompts'] as SidebarPage[]).map(page).filter(Boolean)
   more.push(lock('studio', <SidebarMenuItem key="studio"><SidebarMenuButton isActive={activeNav === 'studio'} onClick={onOpenStudio}><Clapperboard className="size-4" /><span>Studio</span></SidebarMenuButton></SidebarMenuItem>))
-  const moreActive = ['email', 'meetings', 'prompts', 'studio'].includes(activeNav ?? '')
+  const moreActive = ['meetings', 'prompts', 'studio'].includes(activeNav ?? '')
   sidebarBlocks.push(<details key="more" className="djazzi-more" open={moreActive || undefined}><summary>More</summary><SidebarGroup className="flex flex-col py-0"><SidebarGroupContent><SidebarMenu>{more}</SidebarMenu></SidebarGroupContent></SidebarGroup></details>)
   // 23/11/2026 (founder): the groups in the one sidebar, beside the chats, after ChatGPT's group chats; no Spaces | Local switch.
   if (SPACES_ENABLED && sidebarRows.some(row => row.id === 'spaces')) sidebarBlocks.push(<DjazziSpacesSection key="groups" className={locked ? 'djazzi-locked' : undefined} active={activeNav === 'spaces'} activeSpace={activeSpace} onOpenSpace={(orgId, spaceId) => onOpenSpace?.(orgId, spaceId)} onOpenSpaces={onOpenSpaces} />)`),
@@ -173,13 +175,13 @@ const invoke = vi.fn(async (channel: string) => {`),
     // can die without closing (sleep, Wi-Fi, a proxy), and the chat then
     // froze on « Working… » while the agent went on. A running turn whose
     // feed stays quiet is read again; the window coming back resyncs; an
-    // approval already settled refreshes the turn instead of an error.
+    // approval already settled refreshes the turn (now in the store itself).
     edit('lib/session-chat/store.ts', '  private deltaUnsub: (() => void) | null = null\n', '  private deltaUnsub: (() => void) | null = null\n  private lastFeedAt = Date.now()\n  private watchdog: ReturnType<typeof setInterval> | null = null\n'),
     edit('lib/session-chat/store.ts', '  private onTurnEvent = (event: TurnBusEvent): void => {\n', '  private onTurnEvent = (event: TurnBusEvent): void => {\n    this.lastFeedAt = Date.now()\n'),
     edit('lib/session-chat/store.ts', '      this.resyncDisconnect = this.subscribeResync?.(this.resync) ?? null\n      this.syncDeltas()\n    }\n', "      this.resyncDisconnect = this.subscribeResync?.(this.resync) ?? null\n      this.syncDeltas()\n      if (!this.watchdog) this.watchdog = setInterval(this.checkQuiet, 5_000)\n      if (typeof window !== 'undefined') window.addEventListener('focus', this.resync)\n    }\n"),
     edit('lib/session-chat/store.ts', '      this.sessionFeedDisconnect = null\n      this.syncDeltas()\n', "      this.sessionFeedDisconnect = null\n      if (this.watchdog) clearInterval(this.watchdog)\n      this.watchdog = null\n      if (typeof window !== 'undefined') window.removeEventListener('focus', this.resync)\n      this.syncDeltas()\n"),
     edit('lib/session-chat/store.ts', '  private async load(sessionId: string, generation: number): Promise<void> {\n', "  /** A running turn with nothing heard for 15 s: read it again. */\n  private checkQuiet = (): void => {\n    if (this.sessionId === null || !this.latestEvents) return\n    if (Date.now() - this.lastFeedAt < 15_000) return\n    let running = false\n    try { running = !reduceTurn(this.latestEvents).terminal } catch { running = false }\n    if (!running) return\n    this.lastFeedAt = Date.now()\n    void this.load(this.sessionId, this.generation)\n  }\n\n  private async load(sessionId: string, generation: number): Promise<void> {\n"),
-    edit('lib/session-chat/store.ts', '    await this.client.respondToPermission(turnId, toolCallId, decision, metadata)\n', "    try {\n      await this.client.respondToPermission(turnId, toolCallId, decision, metadata)\n    } catch (error) {\n      // Settled already, or the turn ended: the screen was behind, catch up.\n      if (/no pending permission|is terminal/.test(error instanceof Error ? error.message : String(error))) { this.resync(); return }\n      throw error\n    }\n"),
+    // 02/12/2026: an approval already settled refreshes the turn in the store itself (session-chat/answer-delivery.ts).
     // DJAZZI(08/11/2026): the Library counts what its table lists (agent notes and the workspace too):
     // the header said « 6 notes in 2 folders » over 11 notes in 3, and the sidebar « updated 1 month ago » the day after a note.
     edit("components/knowledge-view.tsx", "    () => topLevel.reduce((sum, n) => sum + collectNotes(n).length, 0),\n    [topLevel],\n", "    () => tree.filter((n) => n.path !== 'knowledge/Meetings').reduce((sum, n) => sum + collectNotes(n).length, 0),\n    [tree],\n"),

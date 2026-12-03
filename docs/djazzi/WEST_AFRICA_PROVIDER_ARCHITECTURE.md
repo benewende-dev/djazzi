@@ -154,7 +154,21 @@ Depuis l'instruction BCEAO n° 001-01-2024 sur les services de paiement dans l'U
 
 ### 4.7 L'abonnement Djazzi
 
-Le flux le plus simple, et le premier à construire : LigdiCash en **encaissement avec redirection** (ou sans, pour l'application mobile), Djazzi marchand, dans les sept pays. Faute de paiement récurrent, un abonnement est une **suite de paiements** : un rappel avant l'échéance, un paiement par période, une période de grâce en cas d'échec. Même logique que les forfaits prépayés que les utilisateurs connaissent déjà (crédit téléphonique).
+**Décidé (29/11/2026, choix du propriétaire) : en Côte d'Ivoire, l'abonnement se paie par Wave et par Orange Money, avec leurs propres API ; dans les six autres pays, par l'agrégateur (LigdiCash, §4.2 et §4.3).** Un contrat Wave ou Orange se signe pays par pays (marchand enregistré dans son pays, une API et des clés par pays, d'après des sources tierces lues le 29/11/2026, non confirmé par leurs documentations) : un contrat ivoirien ne ferait donc pas payer un client de Dakar. LigdiCash n'a pas Wave en Côte d'Ivoire (§4.3), d'où le direct là. La carte bancaire viendra plus tard. LigdiCash reste aussi ce qu'il était pour les dépenses des agents (§4.4 à §4.6).
+
+À demander à Wave et à Orange avant de signer : un contrat ivoirien peut-il encaisser des clients d'autres pays ? Si oui, l'agrégateur ne sert plus qu'aux pays et opérateurs qu'ils n'ont pas.
+
+Ce que chaque API directe permet (paiement avec ou sans redirection, notification du résultat, environnement de test, frais, contrat marchand) n'a pas encore été lu dans leur documentation : **RESEARCH_REQUIRED**, à écrire ici avant de construire, avec les mêmes règles que l'adaptateur LigdiCash (§4.4 : notre identifiant d'abord, jamais de nouvel envoi après une réponse perdue).
+
+Le flux le plus simple, et le premier à construire : Djazzi marchand, un paiement Wave ou Orange Money par période. Faute de paiement récurrent, un abonnement est une **suite de paiements** : un rappel avant l'échéance, un paiement par période, une période de grâce en cas d'échec. Même logique que les forfaits prépayés que les utilisateurs connaissent déjà (crédit téléphonique).
+
+**Décidé (29/11/2026, choix du propriétaire) : sur iPhone, les forfaits se vendent aussi par Apple, en achat intégré, à un prix qui ajoute la commission d'Apple au prix du site.** Comme Claude, dont l'achat intégré coûte plus cher que sur le web. Raison : la règle 3.1.3(b) de l'App Store veut qu'un service vendu sur plusieurs plateformes soit aussi achetable dans l'app iPhone, et, hors de la vitrine américaine, l'app ne peut ni montrer ni lier un paiement fait ailleurs. Le site (Wave, Orange Money, LigdiCash, puis la carte) garde son prix ; l'app Mac, distribuée hors du Mac App Store, n'a pas de commission.
+
+- **Le prix dans l'app** : le prix du site divisé par (1 − la commission), arrondi au palier de prix d'Apple le plus proche au-dessus. Le prix d'un abonnement se fixe **vitrine par vitrine**, parmi 800 paliers par monnaie ; App Store Connect propose un prix pour chaque pays, qu'on peut changer. Apple ne retouche jamais le prix d'un abonnement après un changement de taxe ou de change : c'est à nous de le faire.
+- **La commission** (pages d'Apple lues le 30/11/2026, *Auto-renewable Subscriptions* et *App Store Small Business Program*) : sur un abonnement, Apple garde 30 % la première année d'un abonné, puis 15 % après un an de service payé (le compteur repart à zéro si l'abonné revient après plus de 60 jours). Un développeur du *Small Business Program* paie 15 % dès le premier jour : il faut un compte Apple Developer, moins d'un million de dollars de revenus l'année civile précédente (un nouveau développeur y a droit) et autant au plus l'année en cours, sinon le taux normal revient sur les ventes suivantes. Commission calculée sur le prix hors taxes. **À faire : y inscrire Djazzi dès l'ouverture du compte** ; la commission est alors de 15 %, et le prix dans l'app est le prix du site multiplié par 1/0,85, soit environ +17,6 % avant l'arrondi au palier ; à 30 %, ce serait environ +42,9 %.
+- **La monnaie** : la page des rapports financiers d'Apple range la Côte d'Ivoire, le Sénégal, le Mali, le Burkina Faso, le Niger, le Bénin et la Guinée-Bissau dans la région « Rest of World », rapportée en dollars ; le Togo n'y figure pas. Des sources tierces (non Apple, novembre 2026) montrent des prix en dollars dans les vitrines ivoirienne et sénégalaise, et annoncent un changement de prix d'Apple dans plusieurs pays d'Afrique au 03/12/2026, lié à une taxe ivoirienne (les abonnements en seraient exclus). Ni la monnaie payée par le client dans chaque pays, ni l'existence d'une vitrine togolaise ne sont confirmées par Apple : **RESEARCH_REQUIRED**, à lire dans App Store Connect (« All Prices and Currencies ») une fois le compte ouvert. Un prix en dollars ne sera donc pas un prix rond en F CFA.
+- **Un seul droit par compte** : un abonnement Apple ouvre le même forfait que le site, sur tous les appareils du compte. Le plan de contrôle l'apprend par les notifications serveur d'Apple (*App Store Server Notifications*) et vérifie chaque achat auprès d'Apple ; il ne croit jamais l'app sur parole.
+- **Pas deux abonnements en même temps** : un compte déjà abonné par le site ne voit pas l'achat Apple, et inversement ; le changer de l'un à l'autre attend la fin de la période payée.
 
 ### 4.8 Crypto et stablecoins
 
@@ -234,8 +248,9 @@ C'est là que la mission demande le plus de prudence : les API ouvertes sont rar
 
 | Catégorie | CI | BF | BJ | SN | TG | ML | NE |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| Abonnement Djazzi : mobile money (LigdiCash) | D | D | D | D | D | D (Orange seul) | D |
-| Abonnement Djazzi : carte Visa (LigdiCash) | D | D | D | D | D | D | D |
+| Abonnement Djazzi : Wave et Orange Money, API directes (décidé 29/11/2026) | R | — | — | — | — | — | — |
+| Abonnement Djazzi : mobile money par LigdiCash (décidé 29/11/2026) | — | D | D | D | D | D (Orange seul) | D |
+| Abonnement Djazzi : carte bancaire | plus tard | plus tard | plus tard | plus tard | plus tard | plus tard | plus tard |
 | Dépense d'agent : page du marchand (chemin A) | N | N | N | N | N | N | N |
 | Dépense d'agent : pour compte de tiers LigdiCash (chemin D) | R | R | R | R | R | R | R |
 | Dépense d'agent : débit pré-autorisé | U | U | U | U | U | U | U |
