@@ -56,10 +56,11 @@ export default function NewGroupScreen() {
     setRoster(null);
     setPicked(new Set());
     let active = true;
-    // 23/11/2026: one server, no org roster: the people you share a space with, and your agents (harbor spec §4).
+    // 03/12/2026: the upstream brought organizations back and dropped the
+    // contacts list (sync of 03/12/2026): the org roster again.
     client
-      .listContacts()
-      .then(({ members }) => { if (active) setRoster(members); })
+      .listOrgMembers()
+      .then((members) => { if (active) setRoster(members); })
       .catch((err) => {
         if (!active) return;
         setRoster([]);
@@ -114,7 +115,7 @@ export default function NewGroupScreen() {
       created.current = space;
       if (ids.length > 0) await client.addMembers(space.id, ids);
       if (invite) {
-        const { link } = await client.createInvite({ spaceId: space.id });
+        const { link } = await client.createInvite({ spaceIds: [space.id] });
         await Share.share({ message: link }).catch(() => {});
       }
       if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

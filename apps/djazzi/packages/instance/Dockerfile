@@ -27,12 +27,15 @@ RUN corepack enable && corepack prepare pnpm@10.20.0 --activate \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 
-# 1. Harbor's protocol package: @x/shared links it.
+# 1. Harbor's protocol and agent-runtime packages: @x/shared links both.
+# DJAZZI(03/12/2026): the upstream sync of 03/12 (#227) moved the agent loop
+# into @rowboat/agent-runtime (upstream #1469); without it @x/shared no longer builds.
 COPY apps/harbor/package.json apps/harbor/pnpm-lock.yaml apps/harbor/pnpm-workspace.yaml apps/harbor/tsconfig.base.json apps/harbor/
 COPY apps/harbor/packages/protocol apps/harbor/packages/protocol
+COPY apps/harbor/packages/agent-runtime apps/harbor/packages/agent-runtime
 COPY apps/harbor/packages/server/package.json apps/harbor/packages/server/
-RUN cd apps/harbor && pnpm install --frozen-lockfile --filter @rowboat/spaces-protocol \
- && pnpm --filter @rowboat/spaces-protocol build
+RUN cd apps/harbor && pnpm install --frozen-lockfile --filter @rowboat/spaces-protocol --filter @rowboat/agent-runtime \
+ && pnpm --filter @rowboat/spaces-protocol --filter @rowboat/agent-runtime build
 
 # 2. rowboat-server and what it needs, then its self-contained bundle. The
 # agent speaks of itself as Djazzi: the brand is applied to this copy of

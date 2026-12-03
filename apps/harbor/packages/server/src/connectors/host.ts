@@ -1,15 +1,17 @@
-import { type AgentCredential, type Member } from '@rowboat/spaces-protocol';
+import { isManagedHermesPlugin, isSpaceAgent, type AgentCredential, type Member } from '@rowboat/spaces-protocol';
 import { ulid } from 'ulid';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
 import type { SpaceHub } from '../hub.js';
-import { assertSealingConfigured, credentialHint, seal, SEAL_SCOPE, unseal } from '../sealing.js';
+import { assertSealingConfigured, credentialHint, seal, unseal } from '../sealing.js';
 import type { HarborService } from '../service.js';
 import type { Store } from '../store.js';
 import type { CredentialTarget, PlatformSetup } from '../core/agents.js';
-import { HOSTED_CONNECTIONS, PLATFORMS, type ConnectorEnv, type RunningConnector } from './platforms.js';
+import { HOSTED_CONNECTIONS, PLATFORMS, type ConnectorEnv, type ConnectorPlatform, type RunningConnector } from './platforms.js';
+import type { SpaceAgentModels } from './space-agent/models.js';
+import { spaceAgentPlatform } from './space-agent/index.js';
 
-// Runs the server's connectors (spec §8 Connectors, 2026-09-30): one per agent
+// Runs one org's connectors (spec §8 Connectors, 2026-09-30): one per agent
 // whose connection is a platform Harbor calls. Started at boot for every such
 // agent, and when one is added. One instance only for now: two Harbor
 // instances would both start each connector and could act on the same
@@ -22,8 +24,21 @@ export class HostedConnectors {
   private readonly minting = new Map<string, Promise<string>>();
 
   constructor(
-    private readonly deps: { store: Store; hub: SpaceHub; service: HarborService },
-  ) {}
+    private readonly deps: {
+      store: Store;
+      hub: SpaceHub;
+      service: HarborService;
+      orgId: string;
+      /** The space agent's model (spec §8 The space agent, 2026-12-02), when the deployment has one; `pollMs` for tests. */
+      spaceAgent?: { models: SpaceAgentModels; pollMs?: number };
+    },
+  ) {
+    const sa = deps.spaceAgent;
+    this.spaceAgent = sa ? spaceAgentPlatform(deps.store, sa.models, sa.pollMs !== undefined ? { pollMs: sa.pollMs } : {}) : undefined;
+  }
+
+  /** A space's own agent runs on the built-in connection, as Harbor itself, and needs the org's store for its turns. */
+  private readonly spaceAgent: ConnectorPlatform | undefined;
 
   /** Check a platform credential before anything is saved: that this Harbor can seal it, then with the platform. */
   async verify(connection: string, secret: string, target: CredentialTarget): Promise<void> {
@@ -33,10 +48,10 @@ export class HostedConnectors {
     await platform.verify(secret, target);
   }
 
-  /** Seal and store an agent's credential (a replacement clears a rejection). */
+  /** Seal and store an agent's credential for this org (a replacement clears a rejection). */
   async save(agentId: string, secret: string, setBy: string): Promise<AgentCredential> {
     const credential = { hint: credentialHint(secret), setBy, setAt: this.deps.service.now() };
-    await this.deps.store.putAgentCredential({ agentId, sealed: seal(secret, SEAL_SCOPE, agentId), ...credential });
+    await this.deps.store.putAgentCredential({ agentId, sealed: seal(secret, this.deps.orgId, agentId), ...credential });
     return credential;
   }
 
@@ -51,13 +66,14 @@ export class HostedConnectors {
   }
 
   async startAll(): Promise<void> {
-    for (const agent of await this.deps.store.listAgentsByConnection(HOSTED_CONNECTIONS)) this.ensure(agent);
+    for (const agent of await this.deps.store.listAgentsByConnection([...HOSTED_CONNECTIONS, 'plugin'])) this.ensure(agent);
   }
 
   /** Start the agent's connector if Harbor runs one for its connection and it isn't running yet. */
   ensure(agent: Member): void {
     if (agent.deactivatedAt || agent.removedAt || this.running.has(agent.id) || !agent.agentConnection) return;
-    const platform = PLATFORMS[agent.agentConnection];
+    const platform = isSpaceAgent(agent) ? this.spaceAgent
+      : isManagedHermesPlugin(agent) ? PLATFORMS.maritime : PLATFORMS[agent.agentConnection];
     if (!platform) return;
     this.running.set(agent.id, platform.start(this.env(agent)));
   }
@@ -77,11 +93,11 @@ export class HostedConnectors {
   }
 
   private env(agent: Member): ConnectorEnv {
-    const { store, hub, service } = this.deps;
+    const { store, hub, service, orgId } = this.deps;
     const tag = `[harbor] connector ${agent.agentConnection} ${agent.id}:`;
     return {
       agent,
-      serverUrl: serverUrl(service.server.address),
+      orgUrl: orgUrl(service.org.address),
       service,
       ctx: { memberId: agent.id, agent: true },
       subscribe: (fn) => hub.subscribeMember(agent.id, fn),
@@ -89,7 +105,7 @@ export class HostedConnectors {
       credential: async () => {
         const stored = await store.getAgentCredential(agent.id);
         if (!stored) throw new HarborError('invalid_request', 'this agent has no platform key');
-        return unseal(stored.sealed, stored.sealedScope ?? SEAL_SCOPE, agent.id);
+        return unseal(stored.sealed, stored.sealedScope ?? orgId, agent.id);
       },
       rejectCredential: (reason) => store.rejectAgentCredential(agent.id, service.now(), reason),
       agentKey: () => this.agentKey(agent.id),
@@ -107,11 +123,11 @@ export class HostedConnectors {
    * owner revoked it. Created by the agent itself, so the agent page lists it
    * beside the owner's keys.
    */
-  private agentKey(agentId: string): Promise<string> {
+  agentKey(agentId: string): Promise<string> {
     const inFlight = this.minting.get(agentId);
     if (inFlight) return inFlight;
     const work = (async () => {
-      const { store, service } = this.deps;
+      const { store, service, orgId } = this.deps;
       const kept = await store.getConnectorKey(agentId);
       if (kept) {
         const key = await store.getAgentKey(kept.keyId);
@@ -122,7 +138,7 @@ export class HostedConnectors {
       const keyId = ulid();
       const at = service.now();
       await store.putAgentKey({ id: keyId, agentId, hash: hashAgentKey(secret), createdBy: agentId, createdAt: at });
-      await store.putConnectorKey(agentId, keyId, seal(secret, SEAL_SCOPE, connectorKeyBinding(agentId)), at);
+      await store.putConnectorKey(agentId, keyId, seal(secret, orgId, connectorKeyBinding(agentId)), at);
       return secret;
     })().finally(() => this.minting.delete(agentId));
     this.minting.set(agentId, work);
@@ -134,6 +150,6 @@ export class HostedConnectors {
 const connectorKeyBinding = (agentId: string) => `${agentId}#workspace-key`;
 
 /** `host[:port]` → a URL: plain http only on this machine. */
-export function serverUrl(address: string): string {
+export function orgUrl(address: string): string {
   return /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(address) ? `http://${address}` : `https://${address}`;
 }

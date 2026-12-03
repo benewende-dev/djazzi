@@ -40,6 +40,8 @@ export * as turnFollower from './turn-follower.js';
 export * as spaces from './spaces.js';
 export * as autoRoute from './auto-route.js';
 export * as find from './find.js';
+export * as huddle from './huddle.js';
+export * as huddleTasks from './huddle-tasks.js';
 export { PrefixLogger };
 export * as sidebarLayout from './sidebar-layout.js';
 // DJAZZI(07/11/2026): the apps the phone offers to connect (connect.tsx).

@@ -12,7 +12,10 @@ import {
   ReadAssetResult,
   RestoreAssetResult,
 } from './changeset.js';
-import { ActingMode, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, Member, MemberRole, Membership, SpaceMember, Message, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
+import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
+import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
+import { ApplyChart, ProposeChart, SetAutonomy } from './chart.js';
+import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
   AgentHosting,
   HostingEnvVar,
   HostingConsole,
@@ -39,6 +42,24 @@ import { Approval, ApprovalClose, ApprovalDecision, ApprovalId, ApprovalRequest 
 import { ConnectorCapabilities, Invocation, InvocationId, InvocationOptionValues, InvocationUpdate } from './invocation.js';
 import { SearchKind, SearchResults } from './search.js';
 import { SpaceGraph } from './graph.js';
+import {
+  CONNECTION_NAME_MAX,
+  CONNECTION_TRIGGERS_MAX,
+  ConnectionApp,
+  ConnectionAppSlug,
+  ConnectionAgentAccess,
+  ConnectionCall,
+  ConnectionCallStatus,
+  ConnectionDelivery,
+  ConnectionEvent,
+  ConnectionTool,
+  ConnectionToolSlug,
+  ConnectionEventOutcome,
+  ConnectionId,
+  ConnectionTriggerInput,
+  ConnectionTriggerType,
+  SpaceConnection,
+} from './connection.js';
 
 /** The most threads one graph read returns. */
 export const GRAPH_THREAD_LIMIT_MAX = 2000;
@@ -51,7 +72,7 @@ export const GRAPH_THREAD_LIMIT_MAX = 2000;
 
 /**
  * Poll creation (the Discord create-request asymmetry: a duration in, an
- * expiry out — the server stamps `expiresAt` from its own clock). Answer ids are
+ * expiry out — the org stamps `expiresAt` from its own clock). Answer ids are
  * server-assigned. The message's `body` must carry a plain-markdown fallback
  * rendering of the poll (question + numbered options) so poll-blind clients
  * still show it; poll-aware clients render the card instead.
@@ -77,12 +98,26 @@ export const NewMessageSecret = z.object({ name: SecretName, value: z.string().m
 
 const NewMessage = z.object({
   /**
-   * Present = a reply into the flat thread under this root (the server
+   * Present = a reply into the flat thread under this root (the org
    * normalizes a reply's id to its root, Slack-style); absent = a new root
    * message in the space's one stream. Posting a message never creates a
    * container — a topic exists only via createTopic.
    */
   threadRoot: MessageId.optional(),
+  /**
+   * In place of `threadRoot`: a reply in this calendar entry's thread
+   * (2026-11-28, "channel calendar" in rowboat). An entry with no thread yet
+   * gets one first, its card posted as a new root by this author, so there
+   * is one thread per entry however many members post about it at once.
+   */
+  calendarEntryId: CalendarEntryId.optional(),
+  /**
+   * In place of `threadRoot`: a reply in this task's thread (2026-12-01,
+   * "pods, org charts and tasks" in rowboat), as `calendarEntryId` is for an
+   * entry. A task with no thread yet gets one first, its card posted as a new
+   * root by this author.
+   */
+  taskId: TaskId.optional(),
   /** Reply-to-activity-row provenance (root posts only): the change-set this message answers. */
   anchorChangeSetId: ChangeSetId.optional(),
   body: z.string().min(1).max(65_536),
@@ -101,10 +136,12 @@ const NewMessage = z.object({
    */
   agentOptions: z.record(MemberId, InvocationOptionValues).optional(),
   /**
-   * A thread reply meant for the people in it (spec §8, 2026-10-27): it
-   * continues no agent's conversation, and Ro tags no agent for it. A reply
-   * that mentions nobody otherwise invokes the agent its author last invoked
-   * in that thread. Mentions still invoke. Ignored on a new root message.
+   * A message meant for the people in its space (spec §8, 2026-10-27): it
+   * continues no agent's conversation, and Ro tags no agent for it. A message
+   * that mentions nobody otherwise invokes the agent it follows up
+   * (CONTRACT.md: a thread reply, and since 2026-12-02 any message in a space
+   * where a person is alone with its agent). Mentions still invoke. Honored
+   * on a new root message since 2026-12-02.
    */
   peopleOnly: z.boolean().optional(),
   /**
@@ -202,7 +239,7 @@ export type UnreadSnapshot = z.infer<typeof UnreadSnapshot>;
  * Activity (2026-09-10, the unread arc's layer 3): everything that involves
  * the member, across every space and DM they are in, newest first. Not a
  * table fanned out on write (Slack, Discord, GitHub) but a query over facts
- * the server already keeps — the stamped mentions, the follow rows, the DM
+ * the org already keeps — the stamped mentions, the follow rows, the DM
  * kind, the reactions (Zulip's Mentions/Inbox views work this way) — so
  * edits, deletes and the backfill stay consistent for free and there is no
  * second source of truth beside the read marks. Kinds, in the priority a
@@ -244,20 +281,20 @@ export const ActivityPage = z.object({
   nextCursor: z.string().optional(),
   /** Your activity-seen mark (reactions before it are read); null = never marked. */
   seenAt: z.iso.datetime().nullable(),
-  /** Display names for every member on the page (actors and mention tokens), from the server roster the caller may see. */
+  /** Display names for every member on the page (actors and mention tokens), from the org roster the caller may see. */
   names: z.record(MemberId, z.string()),
 });
 export type ActivityPage = z.infer<typeof ActivityPage>;
 
 export const routes = {
   // --- identity ------------------------------------------------------------
-  /** Who am I on this server — the client's only source of its own memberId under OAuth. */
+  /** Who am I on this org — the client's only source of its own memberId under OAuth. */
   // --- the web app's session (2026-10-12) ------------------------------------
   /**
    * Turn the caller's bearer into Harbor's session cookie, so a browser can
    * call every face with credentials and no bearer, and load blobs with a
    * plain <img> (CONTRACT.md). The cookie is HttpOnly, Secure, SameSite=Lax,
-   * scoped to Harbor's host, and
+   * scoped to the deployment's apex so one cookie covers every org on it, and
    * expires with the token. The bearer must come in the header.
    */
   createSession: {
@@ -277,35 +314,10 @@ export const routes = {
     response: z.object({ member: Member }),
   },
   /**
-   * Become a member (2026-11-09, spec §4 Joining): a signed-in account with
-   * no member row yet gets one, seeded from its IdP claims — the cold start
-   * with no invite link. An existing member gets their row back (idempotent);
-   * a deactivated one is refused like any sign-in. With `acceptInvite`'s bind,
-   * one of the two routes a token with no mapping may call.
-   */
-  enroll: {
-    method: 'POST',
-    path: '/v1/me',
-    response: z.object({ member: Member, created: z.boolean() }),
-  },
-  /**
    * Your own display name and title (spec §4 Member profile, 2026-10-19).
    * Only you edit your profile; an agent member's name is its owner's choice
    * at creation, so agents are refused. Unchanged fields are a no-op.
    */
-  /**
-   * Account deletion (2026-10-08; on the server itself since 2026-11-09, there
-   * being no apex): the caller is deactivated — out of every space, refused at
-   * sign-in, kept under their name so their messages keep an author — and
-   * their agents with them, the managed ones deleted. The app calls this
-   * before the account API bans the login, while the token is still good.
-   * Idempotent.
-   */
-  deleteMe: {
-    method: 'DELETE',
-    path: '/v1/me',
-    response: z.object({ ok: z.literal(true) }),
-  },
   updateMe: {
     method: 'PUT',
     path: '/v1/me',
@@ -315,10 +327,10 @@ export const routes = {
   // --- profile images (2026-10-02) -------------------------------------------
   /**
    * Your own avatar. The body is the image itself (PNG, JPEG, WebP or GIF,
-   * at most 1 MiB; the server sniffs the bytes and ignores the content-type).
-   * The member comes back with `avatarUrl` set: an absolute URL on this server
+   * at most 1 MiB; the org sniffs the bytes and ignores the content-type).
+   * The member comes back with `avatarUrl` set: an absolute URL on this org
    * that any member may read with their bearer (getImage). Clients send a
-   * small square; the server never resizes.
+   * small square; the org never resizes.
    */
   setAvatar: {
     method: 'PUT',
@@ -331,9 +343,44 @@ export const routes = {
     path: '/v1/me/avatar',
     response: z.object({ member: Member }),
   },
+  /** The org's logo, or nothing when none is set. Any member. */
+  getOrgLogo: {
+    method: 'GET',
+    path: '/v1/org/logo',
+    response: z.object({ logoUrl: z.string().url().optional() }),
+  },
+  /** Set the org's logo — admins only. Same body rules as setAvatar. */
+  setOrgLogo: {
+    method: 'PUT',
+    path: '/v1/org/logo',
+    response: z.object({ logoUrl: z.string().url() }),
+  },
+  /** Remove the org's logo — admins only. Idempotent. */
+  clearOrgLogo: {
+    method: 'DELETE',
+    path: '/v1/org/logo',
+    response: z.object({ logoUrl: z.string().url().optional() }),
+  },
+  /** The org's settings (2026-10-19): who may invite, and whether Ro is on (2026-10-30). Any member reads them. */
+  getOrgSettings: {
+    method: 'GET',
+    path: '/v1/org/settings',
+    response: z.object({ settings: OrgSettings }),
+  },
+  /**
+   * Change the org's settings — admins only (spec §4 Roles, 2026-10-19).
+   * Fields left out stay as they are; an unchanged value is a no-op. Every
+   * member's connections get an updated member or directory frame.
+   */
+  updateOrgSettings: {
+    method: 'PATCH',
+    path: '/v1/org/settings',
+    request: z.object({ invitePolicy: InvitePolicy.optional() }),
+    response: z.object({ settings: OrgSettings }),
+  },
   /**
    * An avatar's or logo's bytes: a stream or a 302 to a short-lived presigned
-   * URL, exactly as getBlob. Readable by every member of the server; hash-keyed,
+   * URL, exactly as getBlob. Readable by every member of the org; hash-keyed,
    * so cacheable forever.
    */
   getImage: {
@@ -355,14 +402,21 @@ export const routes = {
     query: z.object({ includeDirect: z.coerce.boolean().optional() }),
     response: z.object({
       spaces: z.array(Space),
+      /**
+       * The org is a group chat (spec §4, 2026-10-07): one shared space and
+       * no DMs, the same answer for every member. Clients show it as one
+       * conversation; DMs are off until a second space. Absent from orgs
+       * that predate it.
+       */
+      groupChat: z.boolean().optional(),
     }),
   },
   /**
    * Direct messages (2026-09-07): a DM is a `direct` space between exactly
    * two members — same substrate, fixed membership (see SpaceKind). Get-or-
-   * create, idempotent: the server keys DMs on the sorted participant pair, so
+   * create, idempotent: the org keys DMs on the sorted participant pair, so
    * two members can only ever have one; `created` says whether this call
-   * made it. No invite and no acceptance — the server is the trust boundary,
+   * made it. No invite and no acceptance — the org is the trust boundary,
    * as inside one Slack workspace. The other participant learns of the space
    * by a `space_added` live frame (events.ts) and on their next listing.
    * Your own id opens your self-DM (2026-09-08: one participant, one
@@ -379,7 +433,8 @@ export const routes = {
    * registers its Expo push token and the member's notify level in one
    * idempotent call — the phone re-registers on every start and on every
    * preference change. Level is per MEMBER (all their devices); tokens are
-   * per device.
+   * per device. Org-scoped like everything: each org pushes for its own
+   * spaces.
    */
   registerPush: {
     method: 'POST',
@@ -397,10 +452,32 @@ export const routes = {
     request: z.object({ token: z.string().min(1).max(200) }),
     response: z.object({ ok: z.literal(true) }),
   },
+  browseSpaces: {
+    method: 'GET',
+    path: '/v1/spaces/browse',
+    response: z.object({ spaces: z.array(z.object({ space: Space, joined: z.boolean() })) }),
+  },
+  joinSpace: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/join',
+    params: z.object({ spaceId: SpaceId }),
+    response: z.object({ space: Space, membership: Membership }),
+  },
   createSpace: {
     method: 'POST',
     path: '/v1/spaces',
-    request: z.object({ name: z.string().min(1).max(128) }),
+    request: z.object({
+      name: z.string().min(1).max(128),
+      visibility: SpaceVisibility.default('private'),
+      /**
+       * An autonomous space (2026-12-02): its DRI, a team agent added as a
+       * member, and the charter written to CHARTER.md. Left out, the space
+       * is regular. Being made DRI starts no turn. With no `dri`, the
+       * space's own agent is turned on and is its DRI (Arjun, 2026-12-02):
+       * an org admin's act, as turning it on is (setSpaceAgent).
+       */
+      autonomous: z.object({ dri: MemberId.optional(), charter: z.string().trim().min(1).max(20_000).optional() }).optional(),
+    }),
     response: z.object({ space: Space }),
   },
   /**
@@ -453,6 +530,24 @@ export const routes = {
     response: z.object({ space: Space }),
   },
   /**
+   * Turn the space's own agent on or off (spec §8 The space agent,
+   * 2026-12-02): an org admin's act, refused on a DM, and `invalid_request`
+   * to turn on where the server has no model for it or the admin has no
+   * Rowboat account to bill. On: Harbor makes the agent, a member the admin
+   * owns, joins it to the space and answers its mentions itself. Off: the
+   * agent is deleted like any managed agent; its messages keep their author.
+   * An unchanged value is a no-op with no event; a change is
+   * `space_agent_changed`. `name` names the agent when turning it on
+   * (default: the space's name plus "agent"); ignored otherwise.
+   */
+  setSpaceAgent: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/agent',
+    params: z.object({ spaceId: SpaceId }),
+    request: z.object({ enabled: z.boolean(), name: z.string().max(128).optional(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ space: Space }),
+  },
+  /**
    * Read the space graph: any member. Without `about`, the threads that
    * weigh most (all of them up to `limit`), with their edges and the
    * entities those name. With `about`, an entity's id or a topic, member or
@@ -471,11 +566,223 @@ export const routes = {
     response: SpaceGraph,
   },
   /**
+   * The apps a space can connect (spec §8 Space connections, 2026-11-28):
+   * any org member. `available` is false on a server without the control
+   * plane, where the list is empty and no space can connect anything.
+   */
+  listConnectionApps: {
+    method: 'GET',
+    path: '/v1/connections/apps',
+    query: z.object({ search: z.string().max(100).optional(), limit: z.coerce.number().int().positive().max(200).optional() }),
+    response: z.object({ apps: z.array(ConnectionApp), available: z.boolean(), /** More apps matched than were returned: narrow the search. */ truncated: z.boolean().optional() }),
+  },
+  /** The kinds of event one app can send, each with the config its setup needs: any org member. */
+  listConnectionTriggers: {
+    method: 'GET',
+    path: '/v1/connections/apps/:app/triggers',
+    params: z.object({ app: ConnectionAppSlug }),
+    response: z.object({ triggers: z.array(ConnectionTriggerType) }),
+  },
+  /**
+   * A space's connections: any member of the space. A `pending` one is
+   * checked with the control plane on the way, so it reads `active` once its
+   * person has authorised the app. `filterAvailable` says whether this server
+   * has Jev to decide what is worth a post.
+   */
+  listSpaceConnections: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/connections',
+    params: z.object({ spaceId: SpaceId }),
+    response: z.object({ connections: z.array(SpaceConnection), available: z.boolean(), filterAvailable: z.boolean() }),
+  },
+  /**
+   * Connect an app to a shared space: an org admin who is a member of it,
+   * refused on a DM. Makes the connection `pending`, with its member in the
+   * space, and answers the address where the person authorises the app; what
+   * it listens for is set afterwards with `updateSpaceConnection`. What it
+   * uses bills to the caller's Rowboat account, so a caller without one is
+   * refused.
+   */
+  createSpaceConnection: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/connections',
+    params: z.object({ spaceId: SpaceId }),
+    request: z.object({
+      app: ConnectionAppSlug,
+      /** Defaults to the app's name. */
+      name: z.string().max(CONNECTION_NAME_MAX).optional(),
+      actingMode: ActingMode,
+      agentName: z.string().max(64).optional(),
+    }),
+    response: z.object({ connection: SpaceConnection, authorizeUrl: z.string().url() }),
+  },
+  /**
+   * A new address to authorise a connection's app: for one still `pending`
+   * whose first address lapsed, or a `failed` one whose authorisation expired.
+   * An org admin. The connection is `pending` again until it is authorised.
+   */
+  authorizeSpaceConnection: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/connections/:connectionId/authorize',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    request: z.object({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ connection: SpaceConnection, authorizeUrl: z.string().url() }),
+  },
+  /**
+   * Change a connection: an org admin. A field left out is left alone.
+   * `triggers` replaces the whole set and needs the connection `active`
+   * (`invalid_request` before its app is authorised); each is checked against
+   * the app's own list. `filter` is "only post what matters"; `paused` drops
+   * what arrives.
+   */
+  updateSpaceConnection: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/connections/:connectionId',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    request: z.object({
+      name: z.string().min(1).max(CONNECTION_NAME_MAX).optional(),
+      triggers: z.array(ConnectionTriggerInput).max(CONNECTION_TRIGGERS_MAX).optional(),
+      filter: z.boolean().optional(),
+      paused: z.boolean().optional(),
+      /** What agents may do with the connected app (tools, 2026-12-01); needs the connection `active` to turn on. */
+      agentAccess: ConnectionAgentAccess.optional(),
+      actingMode: ActingMode,
+      agentName: z.string().max(64).optional(),
+    }),
+    response: z.object({ connection: SpaceConnection }),
+  },
+  /**
+   * The actions a connection's app offers (tools, 2026-12-01): any member of
+   * the space, while the connection's `agentAccess` is not `off`
+   * (`forbidden` otherwise). `search` is a few words on what is wanted;
+   * each tool carries the schema of its arguments.
+   */
+  listConnectionTools: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/connections/:connectionId/tools',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    query: z.object({ search: z.string().max(200).optional(), limit: z.coerce.number().int().positive().max(25).optional() }),
+    response: z.object({ tools: z.array(ConnectionTool) }),
+  },
+  /**
+   * Run one of a connection's actions as the connected account: any member
+   * of the space. A read-only action runs at once (`done`). Any other needs
+   * `agentAccess: 'write'` and a person's OK: called by an agent from the
+   * thread it is working in (`threadRootId`, with a `reason`), it raises an
+   * approval card there and answers `pending`; once a person allows it,
+   * Harbor runs it, and the same call with `approvalId` answers its result.
+   * Each run bills to whoever connected the app.
+   */
+  callConnectionTool: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/connections/:connectionId/tools/call',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    request: z.object({
+      /** The action and its arguments; left out when reading a decided write with `approvalId`. */
+      tool: ConnectionToolSlug.optional(),
+      arguments: z.record(z.string(), z.unknown()).optional(),
+      /** The thread the caller is working in: where a write's card goes, and who a read is recorded as asked by. */
+      threadRootId: MessageId.optional(),
+      /** Why, for the card; required with a write. */
+      reason: z.string().max(1000).optional(),
+      /** A write asked for earlier: answers `pending`, `denied`, or its result. */
+      approvalId: ApprovalId.optional(),
+    }),
+    response: z.object({
+      status: ConnectionCallStatus,
+      successful: z.boolean().optional(),
+      data: z.unknown().optional(),
+      error: z.string().optional(),
+      approval: Approval.optional(),
+    }),
+  },
+  /** How a connection's tools were used, newest first: an org admin. Who called which action and what came of it, never arguments or results. */
+  listConnectionCalls: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/connections/:connectionId/calls',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    query: z.object({ limit: z.coerce.number().int().positive().max(200).optional() }),
+    response: z.object({ calls: z.array(ConnectionCall) }),
+  },
+  /**
+   * Disconnect: an org admin. The app's authorisation and its triggers are
+   * removed on the control plane, and the connection's member leaves the
+   * space, deactivated; what it posted stays. Idempotent.
+   */
+  deleteSpaceConnection: {
+    method: 'DELETE',
+    path: '/v1/spaces/:spaceId/connections/:connectionId',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    response: z.object({}),
+  },
+  /**
+   * What a connection received, newest first: an org admin, to see what the
+   * filter skipped. Harbor keeps the most recent few hundred per connection.
+   */
+  listConnectionEvents: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/connections/:connectionId/events',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    query: z.object({ outcome: ConnectionEventOutcome.optional(), limit: z.coerce.number().int().positive().max(200).optional() }),
+    response: z.object({ events: z.array(ConnectionEvent) }),
+  },
+  /**
+   * The control plane's delivery of one event. Pre-auth: the request is
+   * signed with the key Harbor and the control plane share
+   * (`x-rowboat-timestamp`, `x-rowboat-signature`), and `ref` names the
+   * connection. Answers once the event is durably taken. `taken` is false
+   * when there was nothing new to take: a redelivery of an `id` already
+   * taken, or an event dropped for a paused connection, an archived space or
+   * a trigger the connection no longer has; the control plane bills only what
+   * was taken. A connection that is gone answers HTTP 410 with `not_found`,
+   * which tells the control plane to stop sending; 410 and not 404, so a
+   * proxy's 404 during a deploy is never read as "this connection is gone".
+   */
+  receiveConnectionEvent: {
+    method: 'POST',
+    path: '/v1/connections/events', // pre-auth allowed
+    request: ConnectionDelivery,
+    response: z.object({ ok: z.literal(true), taken: z.boolean() }),
+  },
+  /**
+   * Change a shared space's visibility (spec §4 Roles, 2026-10-19): an admin
+   * act by a member of the space, refused on a DM and on an archived space.
+   * The same value is a no-op with no event; a change appends
+   * `space_visibility_changed`. Every org member gets an updated member or directory frame, so
+   * browse listings move; making a space private also sends `space_removed`
+   * to every org member not in it, ending any reading subscription.
+   */
+  setSpaceVisibility: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/visibility',
+    params: z.object({ spaceId: SpaceId }),
+    request: z.object({ visibility: SpaceVisibility, actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ space: Space }),
+  },
+  /**
+   * Make a space a default space, or take it off the defaults (spec §5
+   * answer 3, 2026-10-19): everyone who accepts an invite to the org joins
+   * every default space. An admin act, on a shared open space only — a
+   * private space or a DM refuses with `invalid_request`, so an invite is
+   * never a back door into either; taking a flag off is allowed on any
+   * shared space. The admin need not be a member. Archived spaces refuse.
+   * Setting the flag a space already has is a no-op with no event. Members
+   * learn by `space_default_changed` on the log.
+   */
+  setDefaultSpace: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/default',
+    params: z.object({ spaceId: SpaceId }),
+    request: z.object({ isDefault: z.boolean(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ space: Space }),
+  },
+  /**
    * Delete a shared space (spec §6, 2026-10-14): an admin act, refused on a
    * DM, allowed on an archived space. The space and every row that hangs off
    * it go in one statement (the cascade, migration 039); blob bytes no other
-   * space or image of the server uses go after the commit. No body: no event
-   * survives to carry an attribution. Former members get `space_removed`. Deleting a deleted space is
+   * space or image of the org uses go after the commit. No body: no event
+   * survives to carry an attribution. Former members (every org member, for
+   * an open space) get `space_removed`. Deleting a deleted space is
    * `not_found`. The client confirms by name; the server does not ask.
    */
   deleteSpace: {
@@ -488,7 +795,7 @@ export const routes = {
     method: 'GET',
     path: '/v1/spaces/:spaceId/members',
     params: z.object({ spaceId: SpaceId }),
-    response: z.object({ members: z.array(SpaceMember) }),
+    response: z.object({ members: z.array(Member) }),
   },
   /**
    * Agent members and their keys (spec §4 Agent members, 2026-09-29). Render
@@ -519,6 +826,8 @@ export const routes = {
       credential: z.string().min(1).max(512).optional(),
       /** The platform instance the agent is (INSTANCE_CONNECTIONS only, 2026-10-05). */
       instance: z.string().min(1).max(128).optional(),
+      /** Only the owner may use it (spec §4 Agent members, 2026-10-26); absent = a channel agent, as before. */
+      personal: z.boolean().default(false),
       /** A super agent's setup card this completes (2026-11-02): its owner only; the agent joins the card's space. */
       request: ApprovalId.optional(),
     }),
@@ -581,6 +890,8 @@ export const routes = {
       kind: z.string().min(1).max(32),
       anthropicApiKey: z.string().min(1).max(512).optional(),
       env: z.array(z.object({ key: z.string().regex(/^[A-Z_][A-Z0-9_]{0,63}$/), value: z.string().max(4096), secret: z.boolean().optional() })).max(20).optional(),
+      /** A personal agent, as on createAgent (spec §4 Agent members, 2026-10-27). */
+      personal: z.boolean().default(false),
       /** A super agent's setup card this completes, as on createAgent (2026-11-02). */
       request: ApprovalId.optional(),
     }),
@@ -861,10 +1172,24 @@ export const routes = {
     response: z.object({ agent: Member }),
   },
   /**
+   * Switch an agent between channel and personal (spec §4 Agent members,
+   * amended 2026-10-27): its owner only, app only like its name. The same
+   * value is a no-op. No event, as with a rename: rosters carry it on the
+   * next read. Work already queued for it finishes; the rule applies to what
+   * is asked of it after.
+   */
+  setAgentPersonal: {
+    method: 'PUT',
+    path: '/v1/agents/:agentId/personal',
+    params: z.object({ agentId: MemberId }),
+    request: z.object({ personal: z.boolean() }),
+    response: z.object({ agent: Member }),
+  },
+  /**
    * Make an agent a super agent, change what it may do, or make it an
    * ordinary agent again with `null` (spec §4 Agent members, 2026-11-02):
    * admins only, for an agent with an owner, app only. The same value is a
-   * no-op. No event, as with a rename: rosters carry it on the next read.
+   * no-op. No event, as with personal: rosters carry it on the next read.
    */
   setAgentSuper: {
     method: 'PUT',
@@ -903,6 +1228,7 @@ export const routes = {
     method: 'POST',
     path: '/v1/agent/invocations/:invocationId/ack',
     params: z.object({ invocationId: InvocationId }),
+    query: z.object({ steers: InvocationId.optional() }),
     response: z.object({ invocation: Invocation }),
   },
   updateInvocation: {
@@ -949,7 +1275,7 @@ export const routes = {
   /**
    * What an agent's connector declared — the composer's options, whether Stop
    * is offered — and the defaults its owner set for those options, which the
-   * composer shows preselected (spec §8, 2026-10-01). Any member.
+   * composer shows preselected (spec §8, 2026-10-01). Any org member.
    */
   getAgentCapabilities: {
     method: 'GET',
@@ -1030,7 +1356,7 @@ export const routes = {
     response: z.object({ invocation: Invocation }),
   },
   /**
-   * Add existing members, people or agents, to a shared space the caller
+   * Add existing org members, people or agents, to a shared space the caller
    * is in (spec §4 Roles, 2026-09-29). Each one added gets a `joined` event
    * with `by`, and a `space_added` frame. Anyone already in is a no-op;
    * `memberships` answers for every id asked, in the order asked.
@@ -1041,12 +1367,6 @@ export const routes = {
     params: z.object({ spaceId: SpaceId }),
     request: z.object({
       memberIds: z.array(MemberId).min(1).max(100),
-      /**
-       * The seat for any agent among them (spec §4 Agent members, 2026-11-09):
-       * who may ask it in this space. Default `members`; a local agent's is
-       * `owner` whatever is sent. Only an agent's owner adds it.
-       */
-      invocableBy: z.enum(['owner', 'members']).optional(),
       actingMode: ActingMode,
       agentName: z.string().max(64).optional(),
     }),
@@ -1068,49 +1388,59 @@ export const routes = {
     response: z.object({ removed: z.boolean() }),
   },
   /**
-   * Your contacts (spec §3, §5; 2026-11-09, replacing the server roster): the
-   * people you share a space with now, DMs and archived spaces included, and
-   * the agents you own — sorted by display name, departed members left out.
-   * Nothing lists everyone on the server. `online` / `onlinePeople` are the
-   * presence lists the roster carried, over these members.
+   * The org roster: every member of the org, people and agents, sorted by
+   * display name (spec §5 answer 4, built 2026-09-29 — inside one org the org
+   * is the trust boundary, as inside one Slack workspace). Until then it was
+   * bounded to people sharing a space with the caller. Both faces use it: the
+   * app's pickers (New message, Add people, mentions) and the agent's
+   * `list_members` resolve a name to a memberId here.
    */
-  listContacts: {
+  listOrgMembers: {
     method: 'GET',
-    path: '/v1/contacts',
+    path: '/v1/members',
     response: z.object({
       members: z.array(Member),
-      /** The agents holding a live connection now (local agents, 2026-10-28); `agent_presence` keeps this fresh. */
+      /**
+       * The agents holding a live connection now (local agents, 2026-10-28):
+       * only agents whose connector holds their own key, since an agent
+       * Harbor runs is always reachable. Kept fresh by `agent_presence`.
+       * Absent from servers before it.
+       */
       online: z.array(MemberId).optional(),
       /** People with recent client activity and no manual away override (2026-11-05); member_presence keeps this fresh. */
       onlinePeople: z.array(MemberId).optional(),
     }),
   },
   /**
-   * Give or take the admin bit for one member of a space (spec §4 Roles,
-   * 2026-11-09): admins of the space only. An agent is refused
-   * (`invalid_request`); demoting the only admin is `forbidden`; the same
-   * role is a 200 no-op with no event; a change appends `role_changed`.
+   * Remove a member, person or agent, from the org (spec §4 Roles,
+   * 2026-10-19): admins only, never yourself, never Jev. The member leaves
+   * every shared space (a `removed` event with `by` on each, and
+   * `space_removed`), their push tokens go, keys of the agent and of agents
+   * they own are revoked, an admin becomes a member, and `removedAt` is
+   * stamped. Their DMs keep the membership, as with a deleted account. Their
+   * sign-in is `not_a_member` until an invite they accept reactivates the
+   * same row. Removing a removed member is a no-op. Every member's
+   * connections get an updated member or directory frame.
    */
-  /**
-   * Change an agent's seat in a space (spec §4 Agent members, 2026-11-09):
-   * its owner only. A local agent cannot be opened to everyone
-   * (`invalid_request`); an agent not in the space is `invalid_request`; the
-   * same value is a 200 no-op with no event; a change appends
-   * `agent_access_changed`.
-   */
-  setAgentAccess: {
-    method: 'PUT',
-    path: '/v1/spaces/:spaceId/members/:agentId/access',
-    params: z.object({ spaceId: SpaceId, agentId: MemberId }),
-    request: z.object({ invocableBy: z.enum(['owner', 'members']), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
-    response: z.object({ membership: Membership }),
-  },
-  setSpaceRole: {
+  removeOrgMember: {
     method: 'POST',
-    path: '/v1/spaces/:spaceId/members/:memberId/role',
-    params: z.object({ spaceId: SpaceId, memberId: MemberId }),
+    path: '/v1/members/:memberId/remove',
+    params: z.object({ memberId: MemberId }),
+    request: z.object({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ member: Member }),
+  },
+  /**
+   * Promote or demote an admin (spec §4 Roles, 2026-10-19): admins only.
+   * Agents are never admins; the org always keeps one, so demoting its last
+   * admin — yourself included — is refused. The same role is a no-op. Every
+   * member's connections get an updated member or directory frame.
+   */
+  setMemberRole: {
+    method: 'POST',
+    path: '/v1/members/:memberId/role',
+    params: z.object({ memberId: MemberId }),
     request: z.object({ role: MemberRole, actingMode: ActingMode, agentName: z.string().max(64).optional() }),
-    response: z.object({ membership: Membership }),
+    response: z.object({ member: Member }),
   },
   leaveSpace: {
     method: 'POST',
@@ -1121,12 +1451,11 @@ export const routes = {
 
   // --- invites -------------------------------------------------------------
   /**
-   * An invite to ONE space, or a person's link (`direct: true`) whose
-   * target is a DM with its maker (spec §4 Invites, amended 2026-11-09). Any
-   * member of the space may create one; a DM, an archived space, or a space
-   * the caller is not in is refused (`invalid_request` / `forbidden`).
-   * Accepting binds a newcomer to the server, then joins the space or opens
-   * the DM.
+   * An invite to the org, listing any spaces the caller is in (spec §4
+   * Invites, amended 2026-10-19). Any org member may create one; a listed
+   * DM refuses with `invalid_request`, a listed space the caller is not in
+   * or one that is archived with `forbidden`. Accepting joins the listed
+   * spaces and the org's defaults.
    */
   createInvite: {
     method: 'POST',
@@ -1261,9 +1590,9 @@ export const routes = {
   /**
    * Phase 1 of every upload (spec §6): put the bytes, get the address. Body is
    * the RAW BYTES, not JSON. Required header `x-blob-sha256`: the client-
-   * computed address — the server recomputes and refuses a mismatch, so a
+   * computed address — the org recomputes and refuses a mismatch, so a
    * truncated or corrupted body can never be stored under a healthy name.
-   * `content-type` is advisory; the server sniffs well-known types and stores its
+   * `content-type` is advisory; the org sniffs well-known types and stores its
    * own verdict. Idempotent by construction (same bytes → same hash → no-op).
    * Referencing the hash (a message's blob link, or proposeChange's blob
    * variant) is phase 2 — until then the blob is an orphan awaiting GC (§12).
@@ -1275,9 +1604,9 @@ export const routes = {
     response: z.object({ blob: BlobInfo }),
   },
   /**
-   * The bytes back: a stream (disk-driver servers) or a 302 to a short-lived
-   * presigned URL (S3-family servers) — clients just follow the redirect; which
-   * driver a server runs is never observable in client code. Membership-gated;
+   * The bytes back: a stream (disk-driver orgs) or a 302 to a short-lived
+   * presigned URL (S3-family orgs) — clients just follow the redirect; which
+   * driver an org runs is never observable in client code. Membership-gated;
    * hash-keyed means immutable, so responses are cacheable forever. Sniffed
    * images serve inline; everything else is forced `attachment` + nosniff.
    * `name` only shapes the download filename — never storage.
@@ -1343,11 +1672,11 @@ export const routes = {
       /**
        * With `replies`: the roots this page's replies belong to that the page
        * does not hold, so a client can name each reply's thread; `topics`
-       * covers them too. Empty otherwise, and absent from older servers.
+       * covers them too. Empty otherwise, and absent from older orgs.
        */
       threadRoots: z.array(Message).default([]),
       hasMore: z.boolean(),
-      /** Newer rows exist above this page. Optional on the wire so a client reading an older server treats absence as false. */
+      /** Newer rows exist above this page. Optional on the wire so a client reading an older org treats absence as false. */
       hasMoreAfter: z.boolean().optional(),
       /** The caller's stream mark (0 = never marked) — the New divider's anchor. */
       readOffset: StreamOffset,
@@ -1355,7 +1684,7 @@ export const routes = {
        * The log events the page shows as lines between its messages, oldest
        * first (2026-09-29): membership in v1. Each belongs to the page
        * holding the next message after it; the newest page also takes those
-       * after its newest message. Absent from older servers.
+       * after its newest message. Absent from older orgs.
        */
       events: z.array(StreamEvent).default([]),
     }),
@@ -1409,7 +1738,7 @@ export const routes = {
     path: '/v1/spaces/:spaceId/messages',
     params: z.object({ spaceId: SpaceId }),
     request: NewMessage,
-    /** `invocations`: the agents this message invoked, or refused to (spec §8) — absent from older servers. */
+    /** `invocations`: the agents this message invoked, or refused to (spec §8) — absent from older orgs. */
     response: z.object({ message: Message, invocations: z.array(Invocation).default([]) }),
   },
   /**
@@ -1480,6 +1809,221 @@ export const routes = {
       agentName: z.string().max(64).optional(),
     }),
     response: z.object({ message: Message }),
+  },
+  // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ----------
+  /**
+   * The entries that happen in [from, to), and each time they do: a repeating
+   * entry's occurrences are computed for the range (calendar.ts
+   * `expandOccurrences`), so a reader needs no recurrence arithmetic. Deleted
+   * entries are left out. The range is at most CALENDAR_RANGE_DAYS_MAX days.
+   * Readable wherever the space is.
+   */
+  listCalendarEntries: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/calendar',
+    params: z.object({ spaceId: SpaceId }),
+    query: z.object({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }) }),
+    response: z.object({ entries: z.array(CalendarEntry), occurrences: z.array(CalendarOccurrence) }),
+  },
+  /**
+   * Put an entry on the space's calendar. Any member may, and may tag any
+   * members of the space. Tagging someone other than yourself tells them:
+   * Harbor posts the entry's card as you, mentioning them, as a new root, or
+   * as a reply when `threadRoot` names the entry's thread. That is `message`,
+   * with the agents it invoked. An entry that tags no one else posts nothing.
+   * Nothing happens when the entry starts.
+   */
+  createCalendarEntry: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/calendar',
+    params: z.object({ spaceId: SpaceId }),
+    request: NewCalendarEntry,
+    response: z.object({ entry: CalendarEntry, message: Message.optional(), invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * Change an entry: any member may, whoever created it. Only the fields
+   * present change, and a change that changes nothing is a no-op with no
+   * event. A new time, or newly tagged members, is told in the entry's thread
+   * to the tagged members it concerns, other than you (`message`); an entry
+   * with no thread gets its card first.
+   */
+  updateCalendarEntry: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/calendar/:entryId',
+    params: z.object({ spaceId: SpaceId, entryId: CalendarEntryId }),
+    request: CalendarEntryPatch,
+    response: z.object({ entry: CalendarEntry, message: Message.optional(), invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * Delete an entry: any member may. It leaves the calendar and its card says
+   * so; the tagged members other than you are told in its thread
+   * (`message`). Deleting twice is a no-op. POST like deleteMessage: the
+   * acting mode rides the body.
+   */
+  deleteCalendarEntry: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/calendar/:entryId/delete',
+    params: z.object({ spaceId: SpaceId, entryId: CalendarEntryId }),
+    request: z.object({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ entry: CalendarEntry, message: Message.optional(), invocations: z.array(Invocation).default([]) }),
+  },
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ---------------
+  /**
+   * A space's tasks, newest first, at most TASK_LIST_MAX: all of them, or
+   * those in the `status`es named (comma-separated), or one `assignee`'s.
+   * `refs` says what this reader may know of every task those name as a
+   * parent or wait on. Readable wherever the space is.
+   */
+  listTasks: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/tasks',
+    params: z.object({ spaceId: SpaceId }),
+    query: z.object({
+      status: z.string().transform((v) => v.split(',').filter(Boolean)).pipe(z.array(TaskStatus).max(6)).optional(),
+      assignee: MemberId.optional(),
+    }),
+    response: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
+  },
+  /**
+   * One task, with what this reader may know of the tasks it names (`refs`)
+   * and of the tasks that are part of it (`children`: those naming it as
+   * their parent, in this space or any other the reader can read).
+   */
+  getTask: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/tasks/:taskId',
+    params: z.object({ spaceId: SpaceId, taskId: TaskId }),
+    response: z.object({ task: Task, refs: z.array(TaskRefInfo), children: z.array(TaskRefInfo) }),
+  },
+  /**
+   * Open a task in a space. Any member may, for any member of the space.
+   * Giving it to someone other than yourself tells them: Harbor posts the
+   * task's card as you, mentioning the assignee, as a new root, or as a reply
+   * when `threadRoot` names the task's thread. That is `message`, with the
+   * agents it invoked. A task for yourself, or for no one, posts nothing. A
+   * `parent` or `waitsOn` task must be one you can read.
+   */
+  createTask: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/tasks',
+    params: z.object({ spaceId: SpaceId }),
+    request: NewTask,
+    response: z.object({ task: Task, message: Message.optional(), invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * Change a task: any member may, with two exceptions. A task with a
+   * reviewer is marked done by that reviewer alone, and its reviewer is
+   * changed only by the reviewer, the task's creator or an admin. Only the
+   * fields present change; a change that changes nothing is a no-op with no
+   * event. `done` needs a `result` and `blocked` a reason. What concerns
+   * someone other than you is told in the task's thread (`message`): a new
+   * assignee, the reviewer when it is ready for review, and the creator and
+   * assignee when it is done, cancelled, blocked or sent back; `note` rides
+   * that message. A task with no thread gets its card first.
+   */
+  updateTask: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/tasks/:taskId',
+    params: z.object({ spaceId: SpaceId, taskId: TaskId }),
+    request: TaskPatch,
+    response: z.object({ task: Task, message: Message.optional(), invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * Take a task no one has: you become its assignee and it is in progress.
+   * Decided inside the space's lock, so of two members taking at once one
+   * gets it. `taken` is false when someone else already has it, with the
+   * task as it stands: an outcome, not an error. Taking your own task again
+   * is a no-op.
+   */
+  takeTask: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/tasks/:taskId/take',
+    params: z.object({ spaceId: SpaceId, taskId: TaskId }),
+    request: z.object({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ task: Task, taken: z.boolean(), message: Message.optional(), invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * The member's own tasks in every space they are in: the live ones
+   * assigned to them, and the ones waiting for their review, newest first,
+   * at most TASK_LIST_MAX.
+   */
+  myTasks: {
+    method: 'GET',
+    path: '/v1/tasks',
+    response: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
+  },
+  // --- autonomous spaces and the chart (2026-12-02, "autonomous channels") --------
+  /**
+   * Make a space autonomous with an agent as its DRI, give it another DRI,
+   * or (`dri: null`) make it regular again. Any member of a shared space may,
+   * as any member renames it. The DRI is a team agent of the org, never
+   * someone's personal agent, and joins the space if it is not in it. Being
+   * made DRI starts no turn: the DRI starts when something reaches it. With
+   * `charter`, CHARTER.md is written as the caller when the space has none.
+   * Setting what the space already has is a no-op with no event.
+   */
+  setAutonomy: {
+    method: 'PUT',
+    path: '/v1/spaces/:spaceId/autonomy',
+    params: z.object({ spaceId: SpaceId }),
+    request: SetAutonomy,
+    response: z.object({ space: Space }),
+  },
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; positions and teams 2026-12-02) ---
+  /**
+   * The org chart as the caller may see it: the positions whose channels
+   * they can read, each with whom it reports to and the work that follows
+   * it, the named teams whose channels they can read, each with its
+   * channel's name, autonomy and DRI, and the default team's channel. A
+   * position under one the caller cannot read says only `reportsToHidden`.
+   * Any org member may ask. Read it again on a `chart_changed` frame.
+   */
+  getChart: {
+    method: 'GET',
+    path: '/v1/chart',
+    response: Chart,
+  },
+  /**
+   * Apply a batch of chart changes, in order, all or none. A person's act,
+   * made directly: an agent proposes instead (proposeChart). The caller must
+   * be an admin, or hold a position above every position the batch changes
+   * (at or above where it adds one), and be a member of the channel of what
+   * it changes; a root position is an admin's to make or move. `created`
+   * maps each `ref` in the batch to the id it was given, positions' and
+   * teams' apart, and `chart` is the chart afterwards.
+   */
+  applyChart: {
+    method: 'POST',
+    path: '/v1/chart',
+    request: ApplyChart,
+    response: z.object({ chart: Chart, created: z.object({ positions: z.record(z.string(), PositionId), teams: z.record(z.string(), TeamId) }) }),
+  },
+  /**
+   * Propose chart changes for a person to apply: any member of the space,
+   * person or agent. The changes are checked as applying them would be, but
+   * for who may, so a proposal that could never apply is refused with why.
+   * Harbor posts the proposal's card in the space as the proposer (`message`),
+   * as a new root or as a reply when `threadRoot` names a thread; the card
+   * mentions no one. Nothing on the chart changes until a person applies it.
+   */
+  proposeChart: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/chart-proposals',
+    params: z.object({ spaceId: SpaceId }),
+    request: ProposeChart,
+    response: z.object({ proposal: ChartProposal, message: Message, invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * Dismiss an open proposal: a person in its space, acting directly, or
+   * whoever proposed it. Dismissing one that is already applied or dismissed
+   * is a no-op that answers it as it stands.
+   */
+  dismissChartProposal: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/chart-proposals/:proposalId/dismiss',
+    params: z.object({ spaceId: SpaceId, proposalId: MessageId }),
+    request: z.object({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ proposal: ChartProposal }),
   },
   /**
    * Toggle a vote on a poll answer (reaction semantics: per-(member, answer),
@@ -1620,7 +2164,7 @@ export const routes = {
 
   // --- read state ----------------------------------------------------------
   /**
-   * Read marks (2026-09-09): per-member cursors the server owns, so every device
+   * Read marks (2026-09-09): per-member cursors the org owns, so every device
    * agrees. Two scopes: the space's STREAM (no threadRootId) and one FOLLOWED
    * thread (threadRootId; a reply's id resolves to its root). The unit is the
    * space's event offset — the same integer that pages and replays — never a
@@ -1649,7 +2193,7 @@ export const routes = {
   /**
    * Follow or unfollow a thread. Only followed threads count toward unread
    * and badge (v1 tracks followed threads only); a mark can sit on any thread. Which acts follow
-   * automatically is server behaviour, not client convention — provisional rules
+   * automatically is org behaviour, not client convention — provisional rules
    * today: replying follows, and a root's author follows from the first reply
    * on. Unfollowing keeps the mark, so re-following never floods.
    */
@@ -1751,29 +2295,9 @@ export const routes = {
     }),
     response: SearchResults,
   },
-  /**
-   * The same search over every space the caller is in (2026-11-09, spec §5):
-   * DMs and archived spaces included, every hit carrying its `spaceId`.
-   * `spaceId` narrows it to one space, the per-space route's answer.
-   */
-  searchAll: {
-    method: 'GET',
-    path: '/v1/search',
-    query: z.object({
-      q: z.string().min(1).max(512),
-      spaceId: SpaceId.optional(),
-      kinds: z
-        .string()
-        .transform((s) => s.split(','))
-        .pipe(z.array(SearchKind))
-        .optional(),
-      limit: z.coerce.number().int().positive().max(50).optional(),
-    }),
-    response: SearchResults,
-  },
 
   // --- live ----------------------------------------------------------------
-  /** WebSocket upgrade. Frames: events.ts ClientFrame / ServerFrame. One socket per server. */
+  /** WebSocket upgrade. Frames: events.ts ClientFrame / ServerFrame. One socket per org. */
   live: {
     method: 'GET',
     path: '/v1/live',

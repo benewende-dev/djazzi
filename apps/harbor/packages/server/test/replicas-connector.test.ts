@@ -6,7 +6,7 @@ import { PLATFORMS } from '../src/connectors/platforms.js';
 import { replicasPlatform } from '../src/connectors/replicas/index.js';
 import { startHarbor, type RunningHarbor } from '../src/server.js';
 import { claudeTurn, codexTurn, FakeReplicas } from './fake-replicas.js';
-import { freshStore, restClient } from './helpers.js';
+import { agentClient, freshStore, restClient } from './helpers.js';
 
 // The Replicas connector (spec §8 Connectors, 2026-09-30), end to end: a real
 // Harbor running the connector against a stand-in Replicas built from its
@@ -36,7 +36,7 @@ class Org {
   async start(): Promise<this> {
     this.harbor = await startHarbor({
       store: this.store.store,
-      name: 'Rowboat Labs',
+      orgName: 'Rowboat Labs',
       // A second space: a one-space org is a group chat, where DMs are off (2026-10-07).
       seedSpaces: [{ name: 'Lobby', creator: 'ramnique' }],
       seedMembers: [
@@ -120,6 +120,7 @@ describe('the Replicas connector', () => {
     }, 'capabilities');
     expect(caps).toEqual({
       stop: false,
+      steer: false,
       options: [
         { type: 'select', key: 'model', label: 'Model', choices: [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] },
         {
@@ -133,7 +134,7 @@ describe('the Replicas connector', () => {
     });
   });
 
-  it('a first mention creates the thread’s workspace, shows progress, and answers in the thread', async () => {
+  it('a first mention creates the workspace and shows progress without posting its transcript or PR links', async () => {
     const reports = vi.spyOn(org.harbor.service, 'updateInvocation');
     fake.nextTurn = claudeTurn('Fixed the login bug.', { prUrls: ['https://github.com/acme/web/pull/42'] });
     const { message, invocations } = await org.post(`${mention(claude)} fix the login bug`);
@@ -148,8 +149,8 @@ describe('the Replicas connector', () => {
     expect(prompt.endsWith(`[Spaces request ${message.id}]`)).toBe(true);
     expect(prompt).toContain('Requested by Harsh');
 
-    const reply = (await org.thread(message.id)).find((m) => m.author.memberId === claude.id)!;
-    expect(reply.body).toBe('Fixed the login bug.\n\nPull request: https://github.com/acme/web/pull/42');
+    expect(prompt).toContain('Only post_message sends your words to Rowboat chat.');
+    expect(await org.thread(message.id)).toEqual([]);
     const trigger = (await org.as('dev-harsh').get(`/v1/spaces/${org.spaceId}/threads/${message.id}`)).body.root as Message;
     expect(trigger.reactions).toEqual([expect.objectContaining({ emoji: '👀', memberIds: [claude.id] })]);
     const activities = reports.mock.calls.map(([, , update]) => ('activity' in update ? update.activity : undefined));
@@ -175,6 +176,42 @@ describe('the Replicas connector', () => {
     expect(prompt).not.toContain('fix checkout'); // the workspace heard that already
   });
 
+  it('delivers explicit posts during and after a turn, and keeps the recap in Replicas', async () => {
+    const { message: root } = await org.post('Mac release');
+    fake.nextTurn = { events: [], hold: true };
+    const { invocations: [request] } = await org.post(`${mention(claude)} monitor the build`, { threadRoot: root.id });
+    const workspace = await until(async () => [...fake.workspaces.values()].find((w) => w.name === `spaces-${root.id}`), 'the workspace');
+    expect(fake.creates().at(-1)!.body!.message).toContain(`spaceId ${org.spaceId} and threadRoot ${root.id}`);
+    const { body } = await org.as('dev-ramnique').post(`/v1/agents/${claude.id}/keys`);
+    const client = await agentClient(org.harbor, body.key.secret);
+    try {
+      const thread = { spaceId: org.spaceId, threadRoot: root.id };
+      const sent = await client.callTool({ name: 'post_message', arguments: { ...thread, body: 'Still watching.' } });
+      expect(sent.structuredContent).toMatchObject({ threadRoot: root.id, messageId: expect.any(String) });
+      const sends = fake.sends().length;
+      await fake.play(workspace, claudeTurn('I told the team I was watching.'));
+      expect((await org.ended(request!.id)).state).toBe('done');
+      expect(fake.sends()).toHaveLength(sends);
+      const result = await client.callTool({ name: 'post_message', arguments: { ...thread, body: 'The build finished.' } });
+      expect(result.structuredContent).toMatchObject({ threadRoot: root.id, messageId: expect.any(String) });
+      expect((await org.thread(root.id)).filter(m => m.author.memberId === claude.id).map(m => m.body))
+        .toEqual(['Still watching.', 'The build finished.']);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('directs a Replicas voice huddle to post the answer in the originating DM', async () => {
+    const owner = org.as('dev-ramnique');
+    const dm = (await owner.post('/v1/direct', { memberId: claude.id })).body.space.id;
+    const { message, invocations } = await org.post('A question from our huddle.', {
+      agentOptions: { [claude.id]: { huddle: 'question' } },
+    }, 'dev-ramnique', dm);
+    expect((await org.ended(invocations[0]!.id, dm)).state).toBe('done');
+    expect(fake.creates().at(-1)!.body!.message).toContain(`Use post_message with spaceId ${dm} and threadRoot ${message.id} once with the answer for the call`);
+    expect((await owner.get(`/v1/spaces/${dm}/threads/${message.id}`)).body.messages).toEqual([]);
+  });
+
   it('keeps mentions and writes authors as tokens, so the agent can mention anyone in the thread', async () => {
     const { message, invocations: first } = await org.post(`${mention(claude)} look at the cart`);
     expect((await org.ended(first[0]!.id)).state).toBe('done');
@@ -184,7 +221,7 @@ describe('the Replicas connector', () => {
     const prompt = String(fake.sends().at(-1)!.body!.message);
     expect(prompt.startsWith('/plan pair with [@Ramnique](#member:ramnique) on it')).toBe(true); // its mention goes only before a command, so Replicas runs it
     expect(prompt).toContain('Earlier in this thread:\n[@Ramnique](#member:ramnique): [@Harsh](#member:harsh) can you check the totals?');
-    expect(prompt).toContain(`You are [@Claude](#member:${claude.id}) in Rowboat, and this request comes from [@Harsh](#member:harsh) in the space "Payments"`);
+    expect(prompt).toContain(`You are [@Claude](#member:${claude.id}), a teammate on Rowboat, a team chat. [@Harsh](#member:harsh) wrote the message above to you in the space "Payments"`);
     expect(prompt).toContain('Agents see only messages that mention them');
   });
 
@@ -277,31 +314,33 @@ describe('the Replicas connector', () => {
     expect(String(create.message).startsWith(`${mention(claude)} why does this render wrong? [attached: shot]`)).toBe(true); // no raw link for Replicas to render broken
   });
 
-  it('reads Codex’s answer too', async () => {
+  it('keeps Codex’s native answer in Replicas too', async () => {
     const codex = await org.agent('codex', 'Codex');
     fake.nextTurn = codexTurn('Tests pass on main.');
     const { message, invocations } = await org.post(`${mention(codex)} run the tests`);
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
     expect(fake.creates().at(-1)!.body).toMatchObject({ coding_agent: 'codex' });
-    expect((await org.thread(message.id)).find((m) => m.author.memberId === codex.id)!.body).toBe('Tests pass on main.');
+    expect(await org.thread(message.id)).toEqual([]);
   });
 
-  it('for a coding agent whose events Replicas does not document, posts the links it knows', async () => {
+  it('completes an undocumented coding agent’s turn without generating a fallback message', async () => {
     const cursor = await org.agent('cursor', 'Cursor');
     fake.nextTurn = { events: [{ type: 'cursor-assistant', payload: { text: 'hello' } }], prUrls: ['https://github.com/acme/web/pull/7'] };
     const { message, invocations } = await org.post(`${mention(cursor)} tidy the README`);
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect((await org.thread(message.id)).find((m) => m.author.memberId === cursor.id)!.body).toEqual(
-      expect.stringMatching(/^Finished in Replicas\.\n\nPull request: https:\/\/github\.com\/acme\/web\/pull\/7\n\nWorkspace: https:\/\/app\.replicas\.dev\/workspace\/ws-\d+$/),
-    );
+    expect(await org.thread(message.id)).toEqual([]);
   });
 
   it('fails a turn Replicas reports as failed, with Claude’s own reason', async () => {
     fake.nextTurn = {
-      events: [{ type: 'claude-result', payload: { type: 'result', subtype: 'error_max_turns', is_error: true, errors: ['Reached the turn limit'] } }],
+      events: [
+        ...claudeTurn('A partial answer in Replicas.').events.slice(0, -1),
+        { type: 'claude-result', payload: { type: 'result', subtype: 'error_max_turns', is_error: true, errors: ['Reached the turn limit'] } },
+      ],
     };
-    const { invocations } = await org.post(`${mention(claude)} rewrite everything`);
+    const { message, invocations } = await org.post(`${mention(claude)} rewrite everything`);
     expect(await org.ended(invocations[0]!.id)).toMatchObject({ state: 'failed', error: 'Reached the turn limit' });
+    expect(await org.thread(message.id)).toEqual([]);
   });
 
   it('finishes a turn that ended before its stream connected, while Replicas talks about other things', async () => {
@@ -315,7 +354,7 @@ describe('the Replicas connector', () => {
     const ended = await org.ended(invocations[0]!.id);
     fake.chatter = false;
     expect(ended.state).toBe('done');
-    expect((await org.thread(message.id)).find((m) => m.author.memberId === claude.id)!.body).toBe('Hi Ramnique!');
+    expect(await org.thread(message.id)).toEqual([]);
     const workspace = [...fake.workspaces.values()].find((w) => w.name === `spaces-${message.id}`);
     expect(workspace).toBeDefined();
     const creates = fake.creates().length;
@@ -329,7 +368,7 @@ describe('the Replicas connector', () => {
     fake.nextTurn = claudeTurn('Recovered.', { dropAfter: 1 });
     const { message, invocations } = await org.post(`${mention(claude)} flaky network please`);
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect((await org.thread(message.id)).find((m) => m.author.memberId === claude.id)!.body).toBe('Recovered.');
+    expect(await org.thread(message.id)).toEqual([]);
   });
 
   it('fails at Replicas’s workspace limit with its reason', async () => {
@@ -368,12 +407,12 @@ describe('the Replicas connector starting up', () => {
     let releaseList!: () => void;
     const listHeld = new Promise<void>((r) => (releaseList = r));
     vi.spyOn(service, 'listAgentInvocations').mockImplementationOnce(async (...args) => (await listHeld, list(...args)));
-    const members = service.namesFor.bind(service);
+    const members = service.listOrgMembers.bind(service);
     let releasePrompt!: () => void;
     const promptHeld = new Promise<void>((r) => (releasePrompt = r));
     let first = true;
-    vi.spyOn(service, 'namesFor').mockImplementation(async (...args) => {
-      if (first) {
+    vi.spyOn(service, 'listOrgMembers').mockImplementation(async (...args) => {
+      if (args[0].agent && first) {
         first = false;
         await promptHeld;
       }
@@ -413,7 +452,7 @@ describe('the Replicas connector after a restart', () => {
     org.spaceId = spaceId;
     await org.start();
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect((await org.thread(message.id)).filter((m) => m.author.memberId === claude.id).map((m) => m.body)).toEqual(['Done while you were away.']);
+    expect(await org.thread(message.id)).toEqual([]);
     expect(fake.received.slice(calls).filter((r) => r.method === 'POST')).toEqual([]);
     await org.harbor.close();
     await store.db.close();
