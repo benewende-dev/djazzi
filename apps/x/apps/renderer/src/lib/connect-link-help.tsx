@@ -87,9 +87,32 @@ export function ConnectBrowserPicker({ url, browsers }: { url: string; browsers:
   )
 }
 
+// DJAZZI(03/12/2026, review of PR #215): the picker no longer times out, so
+// it closes itself once Composio reports the account, whichever screen
+// started the sign-in. `pending` is the link being offered: a dismiss that
+// lands while the browsers are still being listed wins, and the picker never
+// shows up after it.
+let pending: string | null = null
+let stopListening: (() => void) | null = null
+
+function listenForConnection(): void {
+  stopListening?.()
+  stopListening = null
+  try {
+    if (typeof window.ipc?.on === 'function') {
+      stopListening = window.ipc.on('composio:didConnect', () => dismissConnectLinkHelp())
+    }
+  } catch {
+    // the web app has no IPC events: the person closes the picker
+  }
+}
+
 export function showConnectLinkHelp(redirectUrl: string | undefined): void {
   if (!redirectUrl) return
+  pending = redirectUrl
+  listenForConnection()
   void listBrowsers().then((browsers) => {
+    if (pending !== redirectUrl) return
     toast.custom(() => <ConnectBrowserPicker url={redirectUrl} browsers={browsers} />, {
       id: TOAST_ID,
       duration: Infinity,
@@ -98,5 +121,8 @@ export function showConnectLinkHelp(redirectUrl: string | undefined): void {
 }
 
 export function dismissConnectLinkHelp(): void {
+  pending = null
+  stopListening?.()
+  stopListening = null
   toast.dismiss(TOAST_ID)
 }

@@ -14,8 +14,9 @@ import type { useConnection } from '@/lib/connection';
 type Rpc = NonNullable<ReturnType<typeof useConnection>['rpc']>;
 
 /** Resolves when the app is in front again after the page sent it to the background. */
-function backToApp(): Promise<void> {
-  return new Promise((resolve) => {
+function backToApp(): { promise: Promise<void>; stop: () => void } {
+  let stop = () => {};
+  const promise = new Promise<void>((resolve) => {
     let left = false;
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') left = true;
@@ -24,7 +25,9 @@ function backToApp(): Promise<void> {
         resolve();
       }
     });
+    stop = () => sub.remove();
   });
+  return { promise, stop };
 }
 
 export async function isAccountConnected(rpc: Rpc, toolkitSlug: string): Promise<boolean> {
@@ -38,9 +41,15 @@ export function connectAccount(rpc: Rpc, toolkitSlug: string): Promise<composioC
     isConnected: (slug) => isAccountConnected(rpc, slug),
     openPage: async (url) => {
       // Android's tab does not say when it is closed: coming back to the app does.
+      // DJAZZI(03/12/2026, review of PR #215): the listener goes away if the tab never opens.
       const back = process.env.EXPO_OS === 'android' ? backToApp() : null;
-      await WebBrowser.openBrowserAsync(url, { dismissButtonStyle: 'close', enableBarCollapsing: true });
-      if (back) await back;
+      try {
+        await WebBrowser.openBrowserAsync(url, { dismissButtonStyle: 'close', enableBarCollapsing: true });
+      } catch (error) {
+        back?.stop();
+        throw error;
+      }
+      if (back) await back.promise;
     },
     closePage: () => {
       if (process.env.EXPO_OS === 'ios') void WebBrowser.dismissBrowser().catch(() => {});

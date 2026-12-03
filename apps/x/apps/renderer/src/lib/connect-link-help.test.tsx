@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn(), custom: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
-import { ConnectBrowserPicker, showConnectLinkHelp } from './connect-link-help'
+import { ConnectBrowserPicker, dismissConnectLinkHelp, showConnectLinkHelp } from './connect-link-help'
 
 const link = 'https://connect.composio.dev/link/lk_1'
 const browsers = [{ id: 'safari', name: 'Safari' }, { id: 'comet', name: 'Comet' }]
@@ -30,6 +30,32 @@ describe('showConnectLinkHelp', () => {
     await waitFor(() => expect(toast.custom).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ id: 'composio-connect-link', duration: Infinity })))
     expect(invoke).toHaveBeenCalledTimes(1)
     expect(invoke).toHaveBeenCalledWith('shell:listBrowsers', {})
+  })
+
+  it('closes itself once the account is connected', async () => {
+    let onConnect: (() => void) | undefined
+    const off = vi.fn()
+    const invoke = vi.fn(async () => ({ browsers }))
+    const ipc = { invoke, on: vi.fn((_channel: string, handler: () => void) => { onConnect = handler; return off }) }
+    vi.stubGlobal('ipc', ipc)
+    ;(window as unknown as { ipc: unknown }).ipc = ipc
+    showConnectLinkHelp(link)
+    expect(ipc.on).toHaveBeenCalledWith('composio:didConnect', expect.any(Function))
+    onConnect!()
+    expect(toast.dismiss).toHaveBeenCalledWith('composio-connect-link')
+    expect(off).toHaveBeenCalled()
+  })
+
+  it('never shows up after being dismissed while the browsers are listed', async () => {
+    let answer: (value: unknown) => void = () => {}
+    const invoke = vi.fn(() => new Promise((resolve) => { answer = resolve }))
+    vi.stubGlobal('ipc', { invoke })
+    ;(window as unknown as { ipc: unknown }).ipc = { invoke }
+    showConnectLinkHelp(link)
+    dismissConnectLinkHelp()
+    answer({ browsers })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(toast.custom).not.toHaveBeenCalled()
   })
 
   it('says nothing without a link', () => {

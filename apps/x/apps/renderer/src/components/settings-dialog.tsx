@@ -675,7 +675,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
     setConnectingToolkit(toolkitSlug)
     try {
       const result = await window.ipc.invoke("composio:initiate-connection", { toolkitSlug })
-      showConnectLinkHelp(result.redirectUrl) // DJAZZI(28/11/2026): opens in Safari or Edge
+      showConnectLinkHelp(result.redirectUrl) // DJAZZI(29/11/2026): the person picks the browser
       if (!result.success) {
         toast.error(result.error || "Failed to connect")
         setConnectingToolkit(null)
