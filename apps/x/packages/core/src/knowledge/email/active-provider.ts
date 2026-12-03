@@ -15,10 +15,14 @@ import type { EmailProviderId } from './provider.js';
 async function hasTokens(id: EmailProviderId): Promise<boolean> {
     const repo = await lazyResolve<import('../../auth/repo.js').IOAuthRepo>('oauthRepo');
     const connection = await repo.read(id);
-    // DJAZZI(03/12/2026): Gmail connected through Composio is the Google mailbox too (composio/djazzi-google-proxy.ts).
+    // DJAZZI(03/12/2026): Gmail or Outlook connected through Composio is the mailbox too (composio/djazzi-*-proxy.ts).
     if (!connection.tokens && id === 'google') {
         const { composioGoogleScopes } = await import('../../composio/djazzi-google-proxy.js');
         return composioGoogleScopes().some((scope) => scope.includes('/gmail.'));
+    }
+    if (!connection.tokens && id === 'microsoft') {
+        const { composioOutlookScopes } = await import('../../composio/djazzi-outlook-proxy.js');
+        return composioOutlookScopes().length > 0;
     }
     return !!connection.tokens;
 }

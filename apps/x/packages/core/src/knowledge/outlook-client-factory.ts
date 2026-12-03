@@ -10,6 +10,7 @@ import {
     noteOutlookSuccess,
     outlookCooldownInfo,
 } from './outlook-rate-limit.js';
+import { COMPOSIO_OUTLOOK_TOKEN, composioGraphFetch, composioOutlookScopes } from '../composio/djazzi-outlook-proxy.js';
 
 const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
 
@@ -60,7 +61,8 @@ export class OutlookClientFactory {
     private static async getAccessTokenInner(): Promise<string | null> {
         const oauthRepo = container.resolve<IOAuthRepo>('oauthRepo');
         const { tokens } = await oauthRepo.read(this.PROVIDER_NAME);
-        if (!tokens) return null;
+        // DJAZZI(03/12/2026): no Microsoft sign-in of our own yet; Outlook connected through Composio serves instead.
+        if (!tokens) return composioOutlookScopes().length > 0 ? COMPOSIO_OUTLOOK_TOKEN : null;
 
         if (!oauthClient.isTokenExpired(tokens)) {
             return tokens.access_token;
@@ -114,7 +116,9 @@ export class OutlookClientFactory {
             headers.set('Content-Type', 'application/json');
         }
 
-        let res = await fetch(url, { ...init, headers });
+        // DJAZZI(03/12/2026): through Composio when that is where Outlook is connected (composio/djazzi-outlook-proxy.ts).
+        const send = token === COMPOSIO_OUTLOOK_TOKEN ? composioGraphFetch : fetch;
+        let res = await send(url, { ...init, headers });
 
         if (res.status === 429) {
             const retryHeader = res.headers.get('Retry-After');
@@ -122,7 +126,7 @@ export class OutlookClientFactory {
             if (waitMs !== null) {
                 console.warn(`[Outlook] Graph 429 — retrying after ${waitMs}ms`);
                 await new Promise((resolve) => setTimeout(resolve, waitMs));
-                res = await fetch(url, { ...init, headers });
+                res = await send(url, { ...init, headers });
             }
 
             if (res.status === 429) {
@@ -133,7 +137,7 @@ export class OutlookClientFactory {
             }
         }
 
-        if (res.status === 401) {
+        if (res.status === 401 && token !== COMPOSIO_OUTLOOK_TOKEN) {
             const oauthRepo = container.resolve<IOAuthRepo>('oauthRepo');
             await oauthRepo.upsert(this.PROVIDER_NAME, { error: 'Reconnect Microsoft' });
             this.clearCache();
@@ -172,10 +176,12 @@ export class OutlookClientFactory {
         const oauthRepo = container.resolve<IOAuthRepo>('oauthRepo');
         const { tokens } = await oauthRepo.read(this.PROVIDER_NAME);
         const scopesArray = Array.isArray(requiredScopes) ? requiredScopes : [requiredScopes];
-        if (!tokens) {
+        // DJAZZI(03/12/2026): Outlook connected through Composio counts (composio/djazzi-outlook-proxy.ts).
+        const viaComposio = tokens ? [] : composioOutlookScopes();
+        if (!tokens && viaComposio.length === 0) {
             return { connected: false, hasRequiredScopes: false, missingScopes: scopesArray };
         }
-        const granted = tokens.scopes ?? [];
+        const granted = tokens ? tokens.scopes ?? [] : viaComposio;
         if (granted.length === 0) {
             return { connected: true, hasRequiredScopes: false, missingScopes: scopesArray };
         }

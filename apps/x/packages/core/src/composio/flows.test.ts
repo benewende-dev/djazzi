@@ -12,6 +12,8 @@ vi.mock("../auth/loopback-server.js", () => ({ openLoopback: mocks.openLoopback 
 vi.mock("../runtime/assembly/copilot/instructions.js", () => ({ invalidateCopilotInstructionsCache: mocks.invalidate }));
 vi.mock("../knowledge/sync_gmail.js", () => ({ triggerSync: mocks.triggerGmailSync }));
 vi.mock("../knowledge/sync_calendar.js", () => ({ triggerSync: mocks.triggerCalendarSync }));
+vi.mock("../knowledge/sync_outlook.js", () => ({ triggerSync: vi.fn() }));
+vi.mock("../knowledge/sync_outlook_calendar.js", () => ({ triggerSync: vi.fn() }));
 import { initiateConnection } from "./flows.js";
 
 beforeEach(() => {

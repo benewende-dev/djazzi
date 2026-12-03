@@ -7,6 +7,8 @@ import { CURATED_TOOLKIT_SLUGS } from '@x/shared/dist/composio.js';
 import type { LocalConnectedAccount, Toolkit } from '../composio/types.js';
 import { triggerSync as triggerGmailSync } from '../knowledge/sync_gmail.js';
 import { triggerSync as triggerCalendarSync } from '../knowledge/sync_calendar.js';
+import { triggerSync as triggerOutlookSync } from '../knowledge/sync_outlook.js';
+import { triggerSync as triggerOutlookCalendarSync } from '../knowledge/sync_outlook_calendar.js';
 
 const REDIRECT_URI = 'http://localhost:8081/oauth/callback';
 
@@ -148,6 +150,11 @@ export async function initiateConnection(toolkitSlug: string): Promise<{
                     }
                     if (toolkitSlug === 'googlecalendar') {
                         triggerCalendarSync();
+                    }
+                    // DJAZZI(03/12/2026): Outlook through Composio is the mailbox and calendar (composio/djazzi-outlook-proxy.ts).
+                    if (toolkitSlug === 'outlook') {
+                        triggerOutlookSync();
+                        triggerOutlookCalendarSync();
                     }
                 } else {
                     emitComposioEvent({

@@ -1,7 +1,5 @@
 import { OAuth2Client } from 'google-auth-library';
-import { z } from 'zod';
-import { composioApiCall } from './client.js';
-import { composioAccountsRepo } from './repo.js';
+import { activeComposioAccount as activeAccount, composioProxy } from './djazzi-composio-proxy.js';
 
 // DJAZZI(03/12/2026): Gmail (and Google Calendar) connected through Composio
 // serve as the mailbox until Djazzi has Google sign-in of its own (the
@@ -20,11 +18,6 @@ const SCOPES: Record<Toolkit, string[]> = {
     gmail: ['https://www.googleapis.com/auth/gmail.modify'],
     googlecalendar: ['https://www.googleapis.com/auth/calendar.events.readonly'],
 };
-
-function activeAccount(slug: Toolkit): { id: string } | null {
-    const account = composioAccountsRepo.getAccount(slug);
-    return account && account.status === 'ACTIVE' ? { id: account.id } : null;
-}
 
 /** The toolkit a Google API URL belongs to; Drive, Docs and the rest have none. */
 export function toolkitFor(url: string): Toolkit | null {
@@ -49,12 +42,6 @@ export function absoluteUrl(url: string | URL, params?: Record<string, unknown>)
     return target.toString();
 }
 
-const ZProxyResponse = z.object({
-    data: z.unknown().optional(),
-    status: z.number(),
-    headers: z.record(z.string(), z.unknown()).optional(),
-}).passthrough();
-
 /** An error shaped like gaxios': the Gmail code reads `response.status`, `code` and `response.data.error`. */
 function apiError(status: number, data: unknown, config: unknown, headers: Record<string, unknown> = {}): Error {
     const message = (data as { error?: { message?: unknown } } | null)?.error?.message;
@@ -78,25 +65,8 @@ export class ComposioGoogleAuth extends OAuth2Client {
         if (!account) {
             throw apiError(403, { error: { message: 'This Google service is not connected through Composio.' } }, opts);
         }
-        let res: z.infer<typeof ZProxyResponse>;
-        try {
-            res = await composioApiCall(ZProxyResponse, '/tools/execute/proxy', {}, {
-                method: 'POST',
-                body: JSON.stringify({
-                    connected_account_id: account.id,
-                    user_id: 'rowboat-user',
-                    endpoint: url,
-                    method: (opts.method ?? 'GET').toUpperCase(),
-                    ...(opts.data !== undefined ? { body: opts.data } : {}),
-                }),
-            });
-        } catch (error) {
-            // Composio itself refused (connection expired, quota…): a 502 the
-            // sync treats like any failed call, never a crash.
-            const message = error instanceof Error ? error.message : String(error);
-            throw apiError(502, { error: { message } }, opts);
-        }
-        const headers = res.headers ?? {};
+        const res = await composioProxy({ accountId: account.id, url, method: opts.method ?? 'GET', body: opts.data });
+        const headers = res.headers;
         if (res.status < 200 || (res.status >= 300 && res.status !== 304)) {
             throw apiError(res.status, res.data, opts, headers);
         }
