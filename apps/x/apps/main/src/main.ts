@@ -52,7 +52,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import container, { registerBrowserControlService, registerNotificationService, registerScreenPointerService, registerTextInsertService } from "@x/core/dist/di/container.js";
 import { forwardRpc } from "./rpc-forwarder.js";
-import { bounceAllLive, getClient as getSpaceClient, listOrgs as listSpaceOrgs } from "@x/core/dist/spaces/orgs.js";
+import { bounceAllLive, listOrgs as listSpaceOrgs } from "@x/core/dist/spaces/orgs.js";
 import { apexUrl } from "@x/core/dist/spaces/oauth.js";
 import { onServer, parseOrgUrl } from "@x/shared/dist/spaces.js";
 import type { CodeModeManager } from "@x/core/dist/code-mode/acp/manager.js";
