@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { MENTION_GRAMMAR } from './mentions.js';
 import { ActivityKind, NewPoll, ThreadListing } from './api.js';
+import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
+import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
+import { CHARTER_MAX, ChartTemplateId } from './chart.js';
 import {
   Asset,
   ChangeSet,
@@ -11,12 +14,30 @@ import {
   ReadAssetResult,
   RestoreAssetResult,
 } from './changeset.js';
-import { Attribution, Member, SpaceMember, SuperAgentResult, MemberRole, Membership, Message, SessionMark, ReactionEmoji, Space, SpaceKind, Topic, UpdateProfile } from './core.js';
+import { Attribution, CalendarEntry, CalendarEntryId, CHART_OPS_MAX, Chart, ChartOp, ChartProposal, Task, TaskId, TaskStatus, InvitePolicy, Member, SecretName, SuperAgentResult, MemberRole, Membership, Message, OrgSettings, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, Topic, UpdateProfile } from './core.js';
 import { AssetId, AssetPath, BlobHash, MemberId, MessageId, SpaceId, TopicId } from './ids.js';
-import { CreateInviteResult } from './invite.js';
+import { CreateInviteResult, MAX_INVITE_SPACES } from './invite.js';
 import { Invocation, InvocationId, InvocationOptionValues, InvocationRefusal, InvocationState } from './invocation.js';
 import { SearchKind, SearchLimit, SearchResults } from './search.js';
 import { SpaceGraph } from './graph.js';
+import { Approval } from './approval.js';
+import {
+  CONNECTION_NAME_MAX,
+  CONNECTION_TRIGGERS_MAX,
+  ConnectionApp,
+  ConnectionAppSlug,
+  ConnectionAgentAccess,
+  ConnectionCall,
+  ConnectionCallStatus,
+  ConnectionEvent,
+  ConnectionEventOutcome,
+  ConnectionTool,
+  ConnectionToolSlug,
+  ConnectionId,
+  ConnectionTriggerInput,
+  ConnectionTriggerType,
+  SpaceConnection,
+} from './connection.js';
 
 // Decision 5 (CONTRACT.md): the agent face — direct projections of the core
 // operations; the MCP server attributes every call as the token's member with
@@ -61,18 +82,18 @@ function tool<In extends z.ZodType, Out extends z.ZodType>(t: McpToolDef<In, Out
 export const whoami = tool({
   name: 'whoami',
   description:
-    'Who your person is: their memberId and display name, plus the server ' +
-    '(name and address — the host every link is minted on, e.g. a file link ' +
+    'Who your person is on this org: their memberId, display name, and role, plus the org itself ' +
+    '(name and address — the host every link on this org is minted on, e.g. a file link ' +
     'https://<address>/s/<spaceId>/a/<assetId>). Use it to recognise their own messages and ' +
     'reactions in what you read, and to open their notes-to-self DM (open_direct with their own memberId).',
   input: z.object({}),
-  output: z.object({ member: Member, server: z.object({ name: z.string(), address: z.string() }) }),
+  output: z.object({ member: Member, org: z.object({ name: z.string(), address: z.string() }) }),
 });
 
 export const updateProfile = tool({
   name: 'update_profile',
   description:
-    "Change your person's own display name or title (what they do, e.g. \"Design lead\") on this server. " +
+    "Change your person's own display name or title (what they do, e.g. \"Design lead\") on this org. " +
     'Pass only what changes; an empty title removes it. Only when they ask — it is how every teammate ' +
     'sees them. Availability can set manualAway, custom status with expiry, notification pauses and a timezone schedule. Nobody can change anyone else’s profile.',
   input: UpdateProfile,
@@ -82,21 +103,11 @@ export const updateProfile = tool({
 export const listMembers = tool({
   name: 'list_members',
   description:
-    "A space's members, people and agents, each with their role there (admin or member) and when they joined. " +
-    'This is how a name becomes a memberId — match displayName (case-insensitive, first name is usually enough); ' +
-    'if several match, say so and ask. Messages and reactions carry memberIds only; resolve them here before naming anyone. ' +
-    'For people outside this space, list_contacts.',
-  input: z.object({ spaceId: SpaceId }),
-  output: z.object({ members: z.array(SpaceMember) }),
-});
-
-export const listContacts = tool({
-  name: 'list_contacts',
-  description:
-    "Everyone your person can reach: the people they share a space with (DMs and archived spaces included) and the agents they own, sorted by display name. " +
-    'There is no list of everyone on the server; someone not here is reached by their invite link. ' +
-    'Use it to resolve a name to a memberId for open_direct or add_members.',
-  input: z.object({}),
+    'People and agents, with names. Omit spaceId for the whole org roster, sorted by display name. ' +
+    "Pass spaceId for that space's members only. This is how a name becomes a memberId — match displayName " +
+    '(case-insensitive, first name is usually enough); if several match, say so and ask. ' +
+    'Messages and reactions carry memberIds only; resolve them here before naming anyone.',
+  input: z.object({ spaceId: SpaceId.optional() }),
   output: z.object({ members: z.array(Member) }),
 });
 
@@ -105,7 +116,7 @@ export const listContacts = tool({
 export const listSpaces = tool({
   name: 'list_spaces',
   description:
-    'List the spaces you are a member of, each with its file listing. ' +
+    'List the spaces you are a member of on this org, each with its file listing. ' +
     'Call this first: it resolves a space name (e.g. "Roadboard") to the spaceId every other ' +
     'tool needs, and lists every file with its assetId (what read_asset and every file tool take) ' +
     'and its path (the display name). Discovery is mechanical — never guess a spaceId or an assetId. ' +
@@ -124,6 +135,7 @@ export const listSpaces = tool({
         id: SpaceId,
         name: z.string(),
         kind: SpaceKind,
+        visibility: SpaceVisibility.default('private'),
         /** Direct spaces only: the member ids (one = a self-DM). */
         participants: z.array(MemberId).optional(),
         /** Direct spaces only: true when the caller is the only participant — their notes to self. */
@@ -133,6 +145,8 @@ export const listSpaces = tool({
         assets: z.array(Asset.omit({ state: true })),
       }),
     ),
+    /** The org is a group chat (spec §4, 2026-10-07): one space, DMs off until a second space. */
+    groupChat: z.boolean(),
   }),
 });
 
@@ -156,13 +170,33 @@ export const listAssets = tool({
   output: z.object({ entries: z.array(Asset) }),
 });
 
+export const browseSpaces = tool({
+  name: 'browse_spaces',
+  description: 'Browse this org’s shared open spaces, including those already joined. Read any result without joining; call join_space before posting or other actions. Private spaces and DMs are never listed.',
+  input: z.object({}),
+  output: z.object({ spaces: z.array(z.object({ space: Space, joined: z.boolean() })) }),
+});
+
+export const joinSpace = tool({
+  name: 'join_space',
+  description: 'Join a shared open space as your person before posting or other actions. Repeated joins are a no-op. Private spaces and DMs cannot be self-joined.',
+  input: z.object({ spaceId: SpaceId }),
+  output: z.object({ space: Space, membership: Membership }),
+});
+
 export const createSpace = tool({
   name: 'create_space',
   description:
-    'Create a new shared space (a group: one message stream plus a file folder). Your person ' +
-    'becomes its first member and its admin; others arrive by invite link or by being added. Check list_spaces ' +
-    'first so you do not create a duplicate of a space that already exists.',
-  input: z.object({ name: z.string().min(1).max(128) }),
+    'Create a new shared space (a channel: one message stream plus a file folder). Your person ' +
+    'becomes its first member. Visibility defaults to private (invite required); open spaces allow org members to browse and self-join. Check list_spaces and browse_spaces ' +
+    'first so you do not create a duplicate of a space that already exists. Pass `autonomous` ({dri, charter?}) ' +
+    'to make an autonomous space: a team agent as its DRI, which runs it, and the charter written to CHARTER.md. ' +
+    'Leave `dri` out to have the space\'s own agent run it (org admins only; it bills to your person).',
+  input: z.object({
+    name: z.string().min(1).max(128),
+    visibility: SpaceVisibility.default('private'),
+    autonomous: z.object({ dri: MemberId.optional(), charter: z.string().trim().min(1).max(CHARTER_MAX).optional() }).optional(),
+  }),
   output: z.object({ space: Space }),
 });
 
@@ -194,6 +228,17 @@ export const setSpaceGraph = tool({
   output: z.object({ space: Space }),
 });
 
+export const setSpaceAgent = tool({
+  name: 'set_space_agent',
+  description:
+    'Turn a shared space\'s own agent on or off (org admins only; DMs refuse). While on, the space has an agent ' +
+    'Rowboat runs for it, which anyone in the space can mention; it belongs to, and its model calls bill to, ' +
+    'whoever turned it on. `name` names it when turning it on (default: the space\'s name plus "agent"). ' +
+    'Turning it off deletes that agent. Only when your person asked for it.',
+  input: z.object({ spaceId: SpaceId, enabled: z.boolean(), name: z.string().max(128).optional() }),
+  output: z.object({ space: Space }),
+});
+
 export const readGraph = tool({
   name: 'read_graph',
   description:
@@ -205,6 +250,134 @@ export const readGraph = tool({
     'thread itself with read_thread. `status` says when the graph is off or still building.',
   input: z.object({ spaceId: SpaceId, about: z.string().min(1).max(400).optional(), limit: z.number().int().positive().max(200).optional() }),
   output: SpaceGraph,
+});
+
+// --- space connections (spec §8 Space connections, 2026-11-28) -------------------
+
+export const listConnections = tool({
+  name: 'list_connections',
+  description:
+    'The apps connected to a space (Linear, GitHub, …): each posts what happens there as its own member. Shows what ' +
+    'each listens for, whether it filters to what matters, and how many events it posted and skipped this week.',
+  input: z.object({ spaceId: SpaceId }),
+  output: z.object({ connections: z.array(SpaceConnection), available: z.boolean(), filterAvailable: z.boolean() }),
+});
+
+export const listConnectionApps = tool({
+  name: 'list_connection_apps',
+  description: 'The apps a space can connect, optionally narrowed by a search word. `available` false = this server connects none.',
+  input: z.object({ search: z.string().max(100).optional(), limit: z.number().int().positive().max(200).optional() }),
+  output: z.object({ apps: z.array(ConnectionApp), available: z.boolean(), truncated: z.boolean().optional() }),
+});
+
+export const listConnectionTriggers = tool({
+  name: 'list_connection_triggers',
+  description:
+    'The kinds of event one app can send to a space, each with the JSON Schema of the config it needs (a team, a ' +
+    'repository). Read this before update_connection so every trigger gets the config it requires.',
+  input: z.object({ app: ConnectionAppSlug }),
+  output: z.object({ triggers: z.array(ConnectionTriggerType) }),
+});
+
+export const createConnection = tool({
+  name: 'create_connection',
+  description:
+    'Connect an app to a shared space (org admins only; DMs refuse). Returns the connection, still pending, and an ' +
+    '`authorizeUrl`: give it to your person to authorise the app, then check list_connections until it is active and ' +
+    'set what it listens for with update_connection. What it uses bills to your person\'s Rowboat account. Only when ' +
+    'your person asked for it.',
+  input: z.object({ spaceId: SpaceId, app: ConnectionAppSlug, name: z.string().max(CONNECTION_NAME_MAX).optional() }),
+  output: z.object({ connection: SpaceConnection, authorizeUrl: z.string().url() }),
+});
+
+export const authorizeConnection = tool({
+  name: 'authorize_connection',
+  description:
+    'A new address to authorise a connection\'s app (org admins only): for a pending one whose address lapsed, or a ' +
+    'failed one whose authorisation expired. Give the address to your person.',
+  input: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+  output: z.object({ connection: SpaceConnection, authorizeUrl: z.string().url() }),
+});
+
+export const updateConnection = tool({
+  name: 'update_connection',
+  description:
+    'Change a space connection (org admins only): its name, the triggers it listens for (`triggers` replaces the ' +
+    'whole set and needs the connection active), `filter` (only post what matters to the space, judged by Jev) and ' +
+    '`paused`. A field left out is left alone.',
+  input: z.object({
+    spaceId: SpaceId,
+    connectionId: ConnectionId,
+    name: z.string().min(1).max(CONNECTION_NAME_MAX).optional(),
+    triggers: z.array(ConnectionTriggerInput).max(CONNECTION_TRIGGERS_MAX).optional(),
+    filter: z.boolean().optional(),
+    paused: z.boolean().optional(),
+    agentAccess: ConnectionAgentAccess.optional(),
+  }),
+  output: z.object({ connection: SpaceConnection }),
+});
+
+export const listConnectionTools = tool({
+  name: 'list_connection_tools',
+  description:
+    'The actions you can run on an app connected to a space (see list_connections: its `agentAccess` must be `read` or ' +
+    '`write`). Pass `search` with a few words on what you want to do. Each tool has its slug, the JSON Schema of its ' +
+    'arguments, and `readOnly`: read-only tools run at once, any other needs a person\'s approval.',
+  input: z.object({ spaceId: SpaceId, connectionId: ConnectionId, search: z.string().max(200).optional(), limit: z.number().int().positive().max(25).optional() }),
+  output: z.object({ tools: z.array(ConnectionTool) }),
+});
+
+export const callConnectionTool = tool({
+  name: 'call_connection_tool',
+  description:
+    'Run an action on an app connected to a space, as the space\'s connected account (not yours, and not your ' +
+    'person\'s). Get the tool\'s slug and argument schema from list_connection_tools first. A read-only tool answers ' +
+    '`done` with the app\'s `data`. Any other tool changes the app: pass `threadRootId` (the thread you are working ' +
+    'in) and a `reason`, and it answers `pending` with an approval card posted in that thread; say you asked and end ' +
+    'your turn. When a person allows it, Harbor runs it and you are asked to carry on: call again with only ' +
+    '`approvalId` to read the result. Say which connection you used when you answer. Each run bills to whoever ' +
+    'connected the app.',
+  input: z.object({
+    spaceId: SpaceId,
+    connectionId: ConnectionId,
+    tool: ConnectionToolSlug.optional(),
+    arguments: z.record(z.string(), z.unknown()).optional(),
+    threadRootId: MessageId.optional(),
+    reason: z.string().max(1000).optional(),
+    approvalId: z.string().min(1).max(64).optional(),
+  }),
+  output: z.object({
+    status: ConnectionCallStatus,
+    successful: z.boolean().optional(),
+    data: z.unknown().optional(),
+    error: z.string().optional(),
+    approval: Approval.optional(),
+  }),
+});
+
+export const listConnectionCalls = tool({
+  name: 'list_connection_calls',
+  description: 'How a space connection\'s tools were used, newest first (org admins only): who called which action, who asked, who allowed it, and whether it ran.',
+  input: z.object({ spaceId: SpaceId, connectionId: ConnectionId, limit: z.number().int().positive().max(200).optional() }),
+  output: z.object({ calls: z.array(ConnectionCall) }),
+});
+
+export const deleteConnection = tool({
+  name: 'delete_connection',
+  description:
+    'Disconnect an app from a space (org admins only): its authorisation and triggers are removed and it stops ' +
+    'posting; what it posted stays. Only when your person asked for it.',
+  input: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+  output: z.object({}),
+});
+
+export const listConnectionEvents = tool({
+  name: 'list_connection_events',
+  description:
+    'What a space connection received, newest first (org admins only): each event\'s title, whether it was posted or ' +
+    'skipped, and the score the filter gave it. Use `outcome: "skipped"` to review what the filter left out.',
+  input: z.object({ spaceId: SpaceId, connectionId: ConnectionId, outcome: ConnectionEventOutcome.optional(), limit: z.number().int().positive().max(200).optional() }),
+  output: z.object({ events: z.array(ConnectionEvent) }),
 });
 
 export const unarchiveSpace = tool({
@@ -225,44 +398,73 @@ export const deleteSpace = tool({
   output: z.object({ deleted: z.literal(true) }),
 });
 
+export const setSpaceVisibility = tool({
+  name: 'set_space_visibility',
+  description:
+    "Change a shared space's visibility (admins only, in a space they are in; DMs and archived " +
+    'spaces refuse). open: any org member can find, read and join it. private: members only, and ' +
+    'nobody else can see it. The same value is a no-op. Only when your person asked for it.',
+  input: z.object({ spaceId: SpaceId, visibility: SpaceVisibility }),
+  output: z.object({ space: Space }),
+});
+
 export const addMembers = tool({
   name: 'add_members',
   description:
-    'Add people or agents your person can reach to a shared space they are in. Take ' +
+    'Add existing org members, people or agents, to a shared space your person is in. Take ' +
     'memberIds from list_members. Anyone already in is a no-op. Direct messages cannot be added to. ' +
-    "An agent is added only by its owner; invocableBy sets who may ask it there (members, the default, or owner). " +
+    "Someone else's personal agent (personal: true) can be added only by its owner. " +
     'Only when your person asked for it.',
-  input: z.object({ spaceId: SpaceId, memberIds: z.array(MemberId).min(1).max(100), invocableBy: z.enum(['owner', 'members']).optional() }),
+  input: z.object({ spaceId: SpaceId, memberIds: z.array(MemberId).min(1).max(100) }),
   output: z.object({ memberships: z.array(Membership) }),
-});
-
-export const setAgentAccess = tool({
-  name: 'set_agent_access',
-  description:
-    "Change who may ask one of your person's agents in a space: everyone there (members) or your person only (owner). " +
-    'Only the agent’s owner may; an agent on its owner’s own computer stays owner-only. The same value is a no-op. Only when your person asked for it.',
-  input: z.object({ spaceId: SpaceId, agentId: MemberId, invocableBy: z.enum(['owner', 'members']) }),
-  output: z.object({ membership: Membership }),
 });
 
 export const removeMember = tool({
   name: 'remove_member',
   description:
-    "Remove someone, person or agent, from a shared space (the space's admins only; " +
+    'Remove someone, person or agent, from a shared space (admins only, in a space they are in; ' +
     'DMs refuse). Take the memberId from list_members. To take your person out, use leave_space. ' +
     'Someone not in the space is a no-op. Only when your person explicitly asked to remove them.',
   input: z.object({ spaceId: SpaceId, memberId: MemberId }),
   output: z.object({ removed: z.boolean() }),
 });
 
+export const removeOrgMember = tool({
+  name: 'remove_org_member',
+  description:
+    'Remove someone, person or agent, from the whole org (admins only; never your person). They ' +
+    'leave every shared space and can no longer sign in; their messages stay, attributed. A new ' +
+    'invite brings the same member back. Only when your person explicitly asked to remove this ' +
+    'person from the org by name — never as a step toward something else.',
+  input: z.object({ memberId: MemberId }),
+  output: z.object({ member: Member }),
+});
+
 export const setMemberRole = tool({
   name: 'set_member_role',
   description:
-    "Make a member of a space one of its admins, or a member again (the space's admins only). Agents can't be admins, " +
-    'the only admin cannot step down, and a DM has no admin. The same role is a no-op. Only when your person asked for it.',
-  input: z.object({ spaceId: SpaceId, memberId: MemberId, role: MemberRole }),
-  output: z.object({ membership: Membership }),
+    "Make a person an admin, or a member again (admins only). Agents can't be admins, and the org " +
+    'always keeps one admin. The same role is a no-op. Only when your person asked for it.',
+  input: z.object({ memberId: MemberId, role: MemberRole }),
+  output: z.object({ member: Member }),
 });
+
+export const getOrgSettings = tool({
+  name: 'get_org_settings',
+  description: "The org's settings: invitePolicy says who may create invite links (members, or admins only).",
+  input: z.object({}),
+  output: z.object({ settings: OrgSettings }),
+});
+
+export const setInvitePolicy = tool({
+  name: 'set_invite_policy',
+  description:
+    'Set who may create invite links: members (anyone) or admins (admins only). Admins only. ' +
+    'The same value is a no-op. Only when your person asked for it.',
+  input: z.object({ invitePolicy: InvitePolicy }),
+  output: z.object({ settings: OrgSettings }),
+});
+
 
 export const leaveSpace = tool({
   name: 'leave_space',
@@ -273,17 +475,28 @@ export const leaveSpace = tool({
   output: z.object({ left: z.literal(true) }),
 });
 
+export const setDefaultSpace = tool({
+  name: 'set_default_space',
+  description:
+    'Make a shared open space a default space, or take it off the defaults (admins only). ' +
+    'Everyone who accepts an invite to the org joins every default space. Private spaces and ' +
+    'DMs cannot be defaults. Only when your person asked for it.',
+  input: z.object({ spaceId: SpaceId, isDefault: z.boolean() }),
+  output: z.object({ space: Space }),
+});
+
 export const createInvite = tool({
   name: 'create_invite',
   description:
-    'Make an invite link: to one shared space your person is in (spaceId), or a personal link ' +
-    '(direct: true) that opens a DM with your person when accepted — the way to reach someone who ' +
-    'shares no space with them yet. Exactly one of the two. Anyone in a space may invite to it. Returns ' +
+    "Make an invite link to the org (any member may, unless the org's invite policy is admins only). " +
+    'The person who accepts joins the org, its ' +
+    'default spaces, and any spaceIds listed — each one a shared space your person is in. Returns ' +
     'the link to share — delivery is up to your person (paste it in a DM, an email, wherever they ' +
-    'said). Links are multi-use and expire, seven days by default.',
+    'said). The org may cap expiresInHours.',
   input: z.object({
+    spaceIds: z.array(SpaceId).max(MAX_INVITE_SPACES).optional(),
+    /** One space, the form before 2026-10-19: the same as `spaceIds: [spaceId]`. */
     spaceId: SpaceId.optional(),
-    direct: z.literal(true).optional(),
     expiresInHours: z.number().int().positive().max(24 * 30).optional(),
   }),
   output: CreateInviteResult,
@@ -355,7 +568,7 @@ export const readThread = tool({
 export const searchSpace = tool({
   name: 'search_space',
   description:
-    'Search a space, or every space your person is in when spaceId is omitted: messages, topic titles, and files (by extracted content or filename), ' +
+    'Search a space: messages, topic titles, and files (by extracted content or filename), ' +
     'returned as three independently-ranked lists. Query words are AND-ed; a word that is a ' +
     "member's name also matches @-mentions of them. Filters narrow message hits and work alone: " +
     'from:<name>, mentions:<name> (me is you), in:<thread title>, has:link|image|file; a ' +
@@ -365,8 +578,7 @@ export const searchSpace = tool({
     'rather than raising the limit. Use before posting a new root to avoid duplicating a ' +
     'conversation, and to locate files without listing everything.',
   input: z.object({
-    /** One space; omit it to search every space your person is in (2026-11-09) — each hit then says which. */
-    spaceId: SpaceId.optional(),
+    spaceId: SpaceId,
     query: z.string().min(1).max(512),
     /** Narrow to specific categories; omit for all three. */
     kinds: z.array(SearchKind).optional(),
@@ -389,10 +601,17 @@ export const postMessage = tool({
     'a few lines: a plan, research, a report), also pass `summary`: one or two lines with the outcome, ' +
     'which people see first, with "Show more" for the full body. Pass `session: {title}` on a new root ' +
     'to start a session (short-lived work someone ends when done) when your person asks for one. ' +
+    'To say something about a calendar entry, pass calendarEntryId in place of threadRoot: the message ' +
+    'goes in that entry\'s one thread, which is started with the entry\'s card if it has none. ' +
+    'To say something about a task, pass taskId the same way: the message goes in that task\'s one thread. ' +
     MENTION_GRAMMAR,
   input: z.object({
     spaceId: SpaceId,
     threadRoot: MessageId.optional(),
+    /** In place of threadRoot: reply in this calendar entry's thread, starting it if there is none (2026-11-28). */
+    calendarEntryId: CalendarEntryId.optional(),
+    /** In place of threadRoot: reply in this task's thread, starting it if there is none (2026-12-01). */
+    taskId: TaskId.optional(),
     body: z.string().min(1).max(65_536),
     /** One or two lines with the outcome of a long body; shown first (2026-10-25). */
     summary: z.string().min(1).max(1_000).optional(),
@@ -470,6 +689,229 @@ export const react = tool({
     action: z.enum(['add', 'remove']),
   }),
   output: z.object({ message: Message }),
+});
+
+// --- the space calendar (2026-11-28, "channel calendar" in rowboat) -----------
+
+/** What a calendar write answers: the entry, and the message Harbor posted about it, if any. */
+const CalendarWriteResult = z.object({
+  entry: CalendarEntry,
+  /** The message Harbor posted to tell the tagged members, when there was someone to tell. */
+  messageId: MessageId.optional(),
+  /** Agents that message invoked, or was refused (spec §8): say so if one was refused. */
+  invocations: z.array(z.object({ agentId: MemberId, state: InvocationState, refusal: InvocationRefusal.optional() })).optional(),
+});
+
+export const listCalendarEntries = tool({
+  name: 'list_calendar_entries',
+  description:
+    "A space's calendar: the entries that happen between `from` and `to` (default: the next 30 days from now), " +
+    'and `occurrences`, each time they happen in that range with repeats already worked out. An entry is ' +
+    'what a member, person or agent, said they plan to do and when; nothing enforces it. `threadRoot` on an ' +
+    'entry is the one thread about it (read_thread).',
+  input: z.object({
+    spaceId: SpaceId,
+    /** ISO 8601 instants, e.g. 2026-12-01T00:00:00Z. At most 400 days apart. */
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+  }),
+  output: z.object({ entries: z.array(CalendarEntry), occurrences: z.array(CalendarOccurrence) }),
+});
+
+export const createCalendarEntry = tool({
+  name: 'create_calendar_entry',
+  description:
+    "Put an entry on a space's calendar: something planned, with a title and a time. Use it for your own " +
+    'scheduled or recurring work too, so people can see what you do and when. An entry is a record only: ' +
+    'nothing runs and nobody is reminded when it starts, so add your own entry once the schedule that will ' +
+    'actually run it exists. `start` and `end` are ISO 8601 instants with an offset ' +
+    '(2026-12-01T09:00:00-08:00). Leave `end` out for work that starts at a time and takes as long as it ' +
+    'takes, which is most of what an agent schedules; give one only when the length is real, as a meeting\'s ' +
+    'is. For an all-day entry pass allDay and dates (YYYY-MM-DD, end = its last day, or left out for one day). ' +
+    '`timeZone` is the IANA zone the times are meant in (the person\'s if you know it, else UTC); a repeat ' +
+    'keeps its wall-clock time in that zone. `recurrence` repeats it: {freq: daily|weekly|monthly, interval?, ' +
+    'weekdays? (weekly; 0 = Sunday to 6 = Saturday), until? (YYYY-MM-DD)}. `attendees` tags members of the ' +
+    'space by member id: tagging anyone but yourself posts the entry\'s card in the space mentioning them, ' +
+    'which notifies people and starts a turn for agents; an entry that tags no one else posts nothing. ' +
+    'When the entry comes out of a thread, pass that thread as `threadRoot`, so what follows about it ' +
+    'stays there.',
+  input: NewCalendarEntry.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId }),
+  output: CalendarWriteResult,
+});
+
+export const updateCalendarEntry = tool({
+  name: 'update_calendar_entry',
+  description:
+    'Change a calendar entry (entryId from list_calendar_entries, or the `calendarEntry` on its card): pass ' +
+    'only what changes; null clears the description, the repeat, or the end time. Any member may change any entry. A ' +
+    'repeating entry changes as a whole series. A new time, or newly tagged members, is told in the ' +
+    "entry's thread to the tagged members it concerns. Keep your own entries current: move or delete one " +
+    'when the plan changes.',
+  input: CalendarEntryPatch.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId, entryId: CalendarEntryId }),
+  output: CalendarWriteResult,
+});
+
+export const deleteCalendarEntry = tool({
+  name: 'delete_calendar_entry',
+  description:
+    'Delete a calendar entry: it leaves the calendar, its card says so, and the tagged members other than ' +
+    'you are told in its thread. A repeating entry is deleted as a whole series.',
+  input: z.object({ spaceId: SpaceId, entryId: CalendarEntryId }),
+  output: CalendarWriteResult,
+});
+
+// --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ---------------
+
+/** What a task write answers: the task, and the message Harbor posted about it, if any. */
+const TaskWriteResult = z.object({
+  task: Task,
+  /** The message Harbor posted in the task's thread to tell who the change concerns, when there was one. */
+  messageId: MessageId.optional(),
+  /** Agents that message invoked, or was refused (spec §8): say so if one was refused. */
+  invocations: z.array(z.object({ agentId: MemberId, state: InvocationState, refusal: InvocationRefusal.optional() })).optional(),
+});
+
+export const listTasks = tool({
+  name: 'list_tasks',
+  description:
+    "A space's tasks, newest first: work members asked for, who has each (`assignee`), and where it stands " +
+    '(`status`: open, in_progress, blocked, in_review, done, cancelled). Narrow with `status` (a list) or ' +
+    '`assignee` (a member id). A task with no assignee is open for any member to take (take_task). `refs` ' +
+    'says what you may know of the tasks these name as `parent` or `waitsOn`: a title and status, or just ' +
+    'the ids when the task is in a space you cannot read. A task waits while any task it waits on is not ' +
+    'done or cancelled. `threadRoot` on a task is the one thread about it (read_thread).',
+  input: z.object({ spaceId: SpaceId, status: z.array(TaskStatus).max(6).optional(), assignee: MemberId.optional() }),
+  output: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
+});
+
+export const listMyTasks = tool({
+  name: 'list_my_tasks',
+  description:
+    'Your own tasks in every space you are in: the ones assigned to you that are not done or cancelled, and ' +
+    'the ones waiting for your review (`status` in_review with you as `reviewer`). Start here when you ' +
+    'wake up to work on your own schedule. `refs` is as in list_tasks.',
+  input: z.object({}),
+  output: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
+});
+
+export const readTask = tool({
+  name: 'read_task',
+  description:
+    'One task in full, with `refs` (what you may know of its parent and the tasks it waits on) and ' +
+    '`children` (the tasks that are part of it, in this space or others you can read). Read its thread ' +
+    '(`threadRoot`, via read_thread) for the hand-offs and the conversation so far before you work on it.',
+  input: z.object({ spaceId: SpaceId, taskId: TaskId }),
+  output: z.object({ task: Task, refs: z.array(TaskRefInfo), children: z.array(TaskRefInfo) }),
+});
+
+export const createTask = tool({
+  name: 'create_task',
+  description:
+    'Open a task in a space: a piece of work with a `title`, and a `description` that says what done looks ' +
+    'like. `assignee` gives it to a member of the space by member id: giving it to anyone but yourself posts ' +
+    "the task's card in the space mentioning them, which notifies a person and starts a turn for an agent; " +
+    'a task for yourself or for no one posts nothing. Leave `assignee` out for work any member may take. ' +
+    '`reviewer` names the one member who may mark it done. `parent` ({spaceId, taskId}) makes it part of a ' +
+    'larger task, and `waitsOn` lists tasks that must finish first; both may be in another space you can ' +
+    'read. `due` is a date (YYYY-MM-DD) and a record only. When the task comes out of a thread, pass that ' +
+    'thread as `threadRoot`, so what follows about it stays there. To give work to a member of another ' +
+    'space, open the task in that space (join it first if it is open).',
+  input: NewTask.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId }),
+  output: TaskWriteResult,
+});
+
+export const updateTask = tool({
+  name: 'update_task',
+  description:
+    'Change a task (taskId from list_tasks, list_my_tasks, or the `task` on its card): pass only what ' +
+    'changes; null clears the description, assignee, reviewer, parent or due date. Set `status` as the work ' +
+    'moves: in_progress when you start, blocked with `blocked` (why, and who you need) when you cannot go on, ' +
+    'in_review when it has a reviewer and is ready for them, done with `result` (what came of it) when it is ' +
+    'finished. Add what it produced to `outputs` ({title, url}: a pull request, a file, a page). Hand it on ' +
+    'by setting `assignee`, and say in `note` what is done, what is left and where the outputs are: the ' +
+    "note goes in the task's thread with the change. A task that has a reviewer is marked done only by " +
+    'that reviewer, who may also send it back by setting in_progress with a `note`. The members a change ' +
+    'concerns, other than you, are told in the thread.',
+  input: TaskPatch.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId, taskId: TaskId }),
+  output: TaskWriteResult,
+});
+
+export const takeTask = tool({
+  name: 'take_task',
+  description:
+    'Take a task that has no assignee: you become its assignee and it is in progress. `taken` is false when ' +
+    'another member already has it (the task comes back as it stands): leave it to them. Taking a task you ' +
+    'already have changes nothing.',
+  input: z.object({ spaceId: SpaceId, taskId: TaskId }),
+  output: TaskWriteResult.extend({ taken: z.boolean() }),
+});
+
+// --- autonomous spaces (2026-12-02, "autonomous channels") ----------------------
+
+export const setAutonomy = tool({
+  name: 'set_autonomy',
+  description:
+    'Make a shared space autonomous with an agent as its DRI, give it another DRI, or pass dri: null to make it a ' +
+    'regular space again. Any member of the space may. The DRI is a team agent (never a personal agent) and joins ' +
+    'the space if it is not in it; being made DRI does not start it. The DRI runs the space: it is told of every ' +
+    'message that mentions no one, every task opened for no one, and every task that is done, blocked or ready for ' +
+    'review. Pass `charter` to write CHARTER.md, what the space is for and how it runs, when the space has none; ' +
+    'one already there is edited as any file (read_asset, propose_change).',
+  input: z.object({ spaceId: SpaceId, dri: MemberId.nullable(), charter: z.string().trim().min(1).max(CHARTER_MAX).optional() }),
+  output: z.object({ space: Space }),
+});
+
+export const readChart = tool({
+  name: 'read_chart',
+  description:
+    'The org chart as you may see it: one tree of positions. Each position is a job: a `title`, the `holder` ' +
+    '(a member id, or absent when it is open), `reportsTo` (the position it reports to; absent at the top, and ' +
+    '`reportsToHidden` when you cannot see it), its `manual` (a file in its channel saying what the job owns and ' +
+    'how to do it: read it with read_asset), its channel (`spaceId`), and the work that follows it (`liveTasks`, ' +
+    '`current`). People and agents report alike. `teams` are names on a manager\'s position (`headId`), covering ' +
+    'it and everything under it down to the next named team; each has a channel (`spaceId`, `spaceName`), which may ' +
+    'be autonomous (`autonomous`) and run by its DRI (`dri`). Positions under no named team are the default team, ' +
+    'whose channel is `defaultSpace`. Find your own positions by your member id in `holder`, and read their manuals ' +
+    'before you work in their channels.',
+  input: z.object({}),
+  output: Chart,
+});
+
+export const proposeChart = tool({
+  name: 'propose_chart',
+  description:
+    'Propose changes to the org chart for a person to apply; nothing changes until they do. Pass `ops`, a ' +
+    'list applied in order, all or none: ' +
+    '{op: "create_position", ref?: "new:<name>", title, reportsTo?, holder?, manual?, count?} adds positions under ' +
+    '`reportsTo` (none: at the top, which a person must hold); ' +
+    '{op: "update_position", position, title?, holder?, manual?, reportsTo?} renames, fills (holder), empties ' +
+    '(holder: null) or moves it with everything under it (reportsTo; null puts it at the top); ' +
+    '{op: "remove_position", position} deletes it, and its reports then report to its manager; ' +
+    '{op: "name_team", position, ref?, name, purpose?, space?, visibility?, autonomous?: false} names a team on a ' +
+    'manager\'s position: its channel is a new autonomous space named after it (its DRI is the head when that is a ' +
+    'team agent), or a regular one with autonomous: false, or, with `space`, an existing space id you are a member of ' +
+    'or the ref of a team named earlier in the list; ' +
+    '{op: "update_team", team, name?, purpose?, space?} renames it, or moves it to another channel; ' +
+    '{op: "unname_team", team} takes the name off and leaves its space. ' +
+    'A `position` or `team` is an id from read_chart, or the `ref` of something made earlier in the same list. A ' +
+    '`manual` is {assetId} for a file already in the position\'s channel, or {path, content} to write one. A holder ' +
+    'is a person or a team agent, never a personal agent. In place of `ops`, pass `template` ("startup") with ' +
+    '`leads`, the member id of the person who will hold its top positions. The proposal is posted as a card in ' +
+    '`spaceId` (in `threadRoot` when you pass the thread you were asked in), with your `note`. The card mentions no ' +
+    'one: say in the thread who should review it.',
+  input: z.object({
+    spaceId: SpaceId,
+    ops: z.array(ChartOp).min(1).max(CHART_OPS_MAX).optional(),
+    template: ChartTemplateId.optional(),
+    leads: MemberId.optional(),
+    note: z.string().min(1).max(2_000).optional(),
+    threadRoot: MessageId.optional(),
+  }),
+  output: z.object({
+    proposal: ChartProposal,
+    messageId: MessageId,
+    invocations: z.array(z.object({ agentId: MemberId, state: InvocationState, refusal: InvocationRefusal.optional() })).optional(),
+  }),
 });
 
 export const votePoll = tool({
@@ -638,7 +1080,7 @@ export const readAsset = tool({
     'the version you read is your base version. Pass `version` to read an older version (time ' +
     'travel); omit for the current one. Binary files (images, pdfs, uploads) return empty content ' +
     'plus a `blob` {hash, size, mime}: no tool carries the bytes, which download by that hash from ' +
-    'GET /v1/spaces/{spaceId}/blobs/{hash} on the server\'s address.',
+    'GET /v1/spaces/{spaceId}/blobs/{hash} on the org\'s address.',
   input: z.object({ spaceId: SpaceId, assetId: AssetId, version: z.number().int().positive().optional() }),
   output: ReadAssetResult,
 });
@@ -753,7 +1195,7 @@ export const diff = tool({
 /**
  * Activity (2026-09-10): the one call behind "what's new for me?". Everything
  * that involves the person across every space and DM, newest first, with the
- * server's read marks saying what is still unread.
+ * org's read marks saying what is still unread.
  */
 export const readActivity = tool({
   name: 'read_activity',
@@ -762,7 +1204,7 @@ export const readActivity = tool({
     'messages that name them (`mention`), `@here` announcements (`here`), messages in their DMs (`dm`), ' +
     'replies in threads they follow (`reply`), and reactions on their own messages (`reaction`, folded per ' +
     "message and emoji). This is the one call for \"what's new for me?\", \"catch me up\", \"did anyone need " +
-    'me?\": call it once (`unread: true` for only what they have not read — the server\'s read marks decide), ' +
+    'me?\": call it once (`unread: true` for only what they have not read — the org\'s read marks decide), ' +
     'then summarise by space, name people by displayName, lead with the unread items, and offer to open or ' +
     'reply. Do not walk spaces one by one for this. `truncated` means more: pass `cursor` back to page.',
   input: z.object({
@@ -794,7 +1236,7 @@ export const readActivity = tool({
 });
 
 /**
- * Mark everything read for the person — the server's "mark all as read" (2026-09-11).
+ * Mark everything read for the person — the org's "mark all as read" (2026-09-11).
  */
 export const markAllRead = tool({
   name: 'mark_all_read',
@@ -826,7 +1268,8 @@ export const createAgent = tool({
     'or codex on maritime, or a bot (posthog, cal, attio). Ask your person in the thread for the name, kind and ' +
     'where it runs first; never ask for keys. Pass the thread you are working in: anything needing your owner\'s ' +
     'details (a key, an instance, setting it up where it runs) becomes a setup card there that only they fill in, ' +
-    'and the result is "pending" — say so and end your turn, and read the thread for the outcome when asked again. ' +
+    'and the result is "pending". When it needs only a key, ask your owner to reply with it as a secret that mentions ' +
+    'you and finish it with complete_agent_setup; either way end your turn, and read the thread when asked again. ' +
     'Only when the work needs another agent.',
   input: z.object({
     spaceId: SpaceId,
@@ -835,6 +1278,30 @@ export const createAgent = tool({
     kind: z.string().min(1).max(32),
     connection: z.string().min(1).max(32).optional(),
     reason: z.string().min(1).max(1000),
+  }),
+  output: SuperAgentResult,
+});
+
+export const completeAgentSetup = tool({
+  name: 'complete_agent_setup',
+  description:
+    'Finish a setup card you raised with create_agent, from your owner\'s key in the chat (only for a super agent). ' +
+    'When create_agent answers pending for an agent that needs a key (Claude Code on Rowboat: an Anthropic key; replicas, ' +
+    'conductor, agent37, maritime, posthog, cal or attio: that platform\'s key), ask your owner, by mention, to reply in ' +
+    'this thread with the key as a secret (the composer\'s Add secret, not the message text) that mentions you. Then call ' +
+    'this with the card\'s approval id and where the secret is: its message id and name. You never see the key; Harbor ' +
+    'reads it, checks it with the platform and creates the agent as your owner\'s, in this space. For agent37 or maritime ' +
+    'it may answer needs_instance with the instances the key reaches: ask your owner which, then call again with ' +
+    '`instance` (an id) or, on agent37 when canCreate, `newInstance`. When it answers done with keyMessageId, Harbor gave ' +
+    'your owner the new agent\'s Rowboat key in that message: tell them to add the MCP server it names, with that key, ' +
+    'where the agent runs. An agent set up where it runs (plugin, contract) is finished on its card, not here.',
+  input: z.object({
+    spaceId: SpaceId,
+    threadRootId: MessageId,
+    approvalId: z.string().min(1).max(64),
+    secret: z.object({ messageId: MessageId, name: SecretName }),
+    instance: z.string().min(1).max(128).optional(),
+    newInstance: z.object({ monthlyBudgetUsd: z.number().positive().max(10_000) }).optional(),
   }),
   output: SuperAgentResult,
 });
@@ -853,20 +1320,25 @@ export const mcpTools = [
   whoami,
   updateProfile,
   listMembers,
-  listContacts,
   listSpaces,
+  browseSpaces,
   listAssets,
+  joinSpace,
   openDirect,
   createSpace,
   renameSpace,
   archiveSpace,
   unarchiveSpace,
+  setDefaultSpace,
   deleteSpace,
+  setSpaceVisibility,
   addMembers,
-  setAgentAccess,
   removeMember,
   leaveSpace,
+  removeOrgMember,
   setMemberRole,
+  getOrgSettings,
+  setInvitePolicy,
   createInvite,
   readStream,
   readThread,
@@ -881,6 +1353,19 @@ export const mcpTools = [
   react,
   votePoll,
   endPoll,
+  listCalendarEntries,
+  createCalendarEntry,
+  updateCalendarEntry,
+  deleteCalendarEntry,
+  listTasks,
+  listMyTasks,
+  readTask,
+  createTask,
+  updateTask,
+  takeTask,
+  setAutonomy,
+  readChart,
+  proposeChart,
   listTopics,
   createTopic,
   manageTopic,
@@ -897,8 +1382,21 @@ export const mcpTools = [
   assetHistory,
   diff,
   setSpaceGraph,
+  setSpaceAgent,
   readGraph,
+  listConnections,
+  listConnectionApps,
+  listConnectionTriggers,
+  createConnection,
+  authorizeConnection,
+  updateConnection,
+  deleteConnection,
+  listConnectionEvents,
+  listConnectionTools,
+  callConnectionTool,
+  listConnectionCalls,
   createAgent,
+  completeAgentSetup,
   deleteAgent,
 ] as const;
 
@@ -907,25 +1405,37 @@ export const mcpTools = [
  * 2026-11-02): Harbor lists them to agents only, and a person's own
  * assistant (the desktop's projection) leaves them out.
  */
-export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.name, deleteAgent.name]);
+export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.name, completeAgentSetup.name, deleteAgent.name]);
 
 /** Tool names whose only effect is reading — no event is appended, nothing is written. */
 export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   whoami.name,
   listMembers.name,
-  listContacts.name,
   listSpaces.name,
+  browseSpaces.name,
   listAssets.name,
   readStream.name,
   readThread.name,
   readActivity.name,
   searchSpace.name,
   readGraph.name,
+  listConnections.name,
+  listConnectionApps.name,
+  listConnectionTriggers.name,
+  listConnectionEvents.name,
+  listConnectionTools.name,
+  listConnectionCalls.name,
   listTopics.name,
   listArchivedThreads.name,
   listMyThreads.name,
+  listCalendarEntries.name,
+  listTasks.name,
+  listMyTasks.name,
+  readTask.name,
+  readChart.name,
   readAsset.name,
   assetHistory.name,
   diff.name,
   getInvocations.name,
+  getOrgSettings.name,
 ]);

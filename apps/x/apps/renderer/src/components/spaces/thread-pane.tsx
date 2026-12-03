@@ -1,6 +1,10 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
+import { HuddleMessageCard } from '@/components/spaces/huddle-message'
+import { useHuddleCard } from '@/hooks/use-huddle-card'
+import { HuddleDoneLine, HuddleMoreLine, HuddleTaskCard } from '@/components/spaces/huddle-task-card'
+import { huddleDoneIn, parseHuddleMore, parseHuddleTasks, withHuddleMore, type HuddleTaskItem } from '@/lib/huddle-tasks'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { useSpaceAccess, ArchivedNotice } from '@/lib/spaces-access'
+import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -18,6 +22,9 @@ import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spac
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
 import { MemberName, MemberText } from '@/components/spaces/member-text'
+import { CalendarCard } from '@/components/spaces/calendar-card'
+import { TaskCard } from '@/components/spaces/task-card'
+import { ChartProposalCard } from '@/components/spaces/chart-proposal-card'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { MessageRow, NewDivider, TypingIndicator } from '@/components/spaces/message-row'
 import type { ChatMessage, SpacePresence } from '@/hooks/use-space-chat'
@@ -68,7 +75,7 @@ const NEW_FADE_MS = 800
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames, refreshTick,
-    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true,
+    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true, taskId,
 }: {
     org: OrgWithSpaces
     space: spaces.Space
@@ -102,8 +109,15 @@ export function ThreadPane({
     onFolding?: (busy: boolean) => void
     /** False while kept mounted but off screen (read mode, hidden Spaces view) — no presence, no read marks. */
     visible?: boolean
+    /**
+     * The task whose thread this is, when it is drawn under the task
+     * (2026-12-01, "pods, org charts and tasks"): a reply is addressed to the
+     * task and Harbor finds its thread, and the task's own card is left out,
+     * since the task is what is above it.
+     */
+    taskId?: string
 }) {
-    const { writable } = useSpaceAccess()
+    const { member, writable } = useSpaceAccess()
     // The cached copy from the last open — plus any replies that streamed in
     // live while the pane was closed. Seeding paints the whole thread in the
     // first frame; the fetch below reconciles right behind it. A PARTIAL
@@ -144,7 +158,7 @@ export function ThreadPane({
     const parkedTopRef = useRef<number | null>(null)
     /** Composer prefill (quote-reply, mention-from-profile); a new nonce re-applies it. */
     const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean } | null>(null)
-    const { onType } = usePresenceSender(org.id, space.id, rootMessageId, visible)
+    const { onType } = usePresenceSender(org.id, space.id, rootMessageId, visible && member)
     // The plain-text faces (quotes, titles, copies) name a space token by its current name.
     const spaceNames = useSpaceNames(org.id)
 
@@ -329,7 +343,7 @@ export function ThreadPane({
                     setHasMore(res.hasMore)
                 }
                 setLoaded(true)
-                if (visibleRef.current) markThreadRead(org.id, space.id, rootMessageId, newestOffset(res.messages, res.root.offset))
+                if (member && visibleRef.current) markThreadRead(org.id, space.id, rootMessageId, newestOffset(res.messages, res.root.offset))
             })
             .catch(() => {})
         return () => {
@@ -354,7 +368,7 @@ export function ThreadPane({
     // Marks only advance, so a detached window never regresses one, and
     // paging forward (or snapping back) moves it on.
     useEffect(() => {
-        if (visible && loaded && root) markThreadRead(org.id, space.id, rootMessageId, newestOffset(messages, root.offset))
+        if (member && visible && loaded && root) markThreadRead(org.id, space.id, rootMessageId, newestOffset(messages, root.offset))
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [visible, loaded, org.id, space.id, rootMessageId, messages.length, hasMoreAfter])
 
@@ -426,7 +440,7 @@ export function ThreadPane({
     const ownActivity = useSpaceAgentActivity(org.id, space.id)
     // Your own agent, blocked mid-turn on a tool permission: surface it here
     // instead of letting it idle behind a "working…" spinner (or silence).
-    const permissionWait = useTopicAgentPermissionWait(org.id, space.id, rootMessageId, visible)
+    const permissionWait = useTopicAgentPermissionWait(org.id, space.id, rootMessageId, visible && member)
     // While blocked, the amber pill replaces the own-agent spinner.
     const spinningAgents = permissionWait.length > 0 ? workingAgents.filter((id) => id !== org.memberId) : workingAgents
 
@@ -601,6 +615,7 @@ export function ThreadPane({
     }
 
     /** What @rowboat and sessions call this conversation. */
+    const rootCard = useHuddleCard(root)
     const threadLabel = topic?.title ?? threadLabelOf(root?.body ?? '')
 
     // Following (org-owned read state): only a followed thread badges you.
@@ -633,7 +648,7 @@ export function ThreadPane({
         () => (hasMoreAfter || !root ? [] : [root, ...messages.filter((m) => !m.pending && !m.failed)]),
         [hasMoreAfter, root, messages],
     )
-    const followUp = useFollowUpAgent(org.id, space.id, rootMessageId, org.memberId, followUpThread)
+    const followUp = useFollowUpAgent(org.id, space.id, rootMessageId, org.memberId, followUpThread, space)
     const [peopleOnly, setPeopleOnly] = useState(false)
     const [draftMentions, setDraftMentions] = useState(false)
 
@@ -653,7 +668,8 @@ export function ThreadPane({
         }
         const pending = buildPendingMessage(space.id, org.memberId, body, rootMessageId)
         setMessages((prev) => [...prev, pending])
-        void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, threadRoot: rootMessageId, body, ...agentOptionsPayload(agent), ...(toPeople ? { peopleOnly: true } : {}) })
+        // Harbor takes one address: the task, or the thread's root.
+        void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, ...(taskId ? { taskId } : { threadRoot: rootMessageId }), body, ...agentOptionsPayload(agent), ...(toPeople ? { peopleOnly: true } : {}) })
             .then((result) => {
                 noteInvocations(org.id, space.id, result.invocations)
                 setMessages((prev) => {
@@ -983,6 +999,8 @@ export function ThreadPane({
 
     // The stop square beside your working chip: cancel the run from here.
     // The chip clears when the cancelled turn releases its presence lease.
+    // "Done" lines opened back into the replies they stand for.
+    const [openDone, setOpenDone] = useState<ReadonlySet<string>>(new Set())
     const [stopping, setStopping] = useState(false)
     const stopRowboat = async () => {
         setStopping(true)
@@ -999,6 +1017,11 @@ export function ThreadPane({
     // Replies with compaction and the New line. Deleted replies disappear
     // (nothing anchors to a reply, so no tombstone row is needed here).
     const visibleReplies = replies.filter((m) => !m.deletedAt)
+    // A huddle's tasks are their card, and the agent's replies that only say one is done are a line (2026-12-01).
+    const huddleTasks = visibleReplies.reduce<{ message: spaces.Message; agentId: string; tasks: HuddleTaskItem[] } | null>((found, message) => {
+        const parsed = found ? null : parseHuddleTasks(message.body)
+        return parsed ? { message, agentId: parsed.agentId, tasks: withHuddleMore(parsed, visibleReplies, message.offset) } : found
+    }, null)
     const rows: ReactNode[] = []
     let prev: spaces.Message | undefined
     let newShown = false
@@ -1008,11 +1031,27 @@ export function ThreadPane({
             newShown = true
             prev = undefined
         }
+        const isTasks = message.id === huddleTasks?.message.id
+        const more = huddleTasks && !isTasks && message.offset > huddleTasks.message.offset && message.author.memberId !== huddleTasks.agentId && !openDone.has(message.id) && !message.pending && !message.failed && !message.reactions?.length ? parseHuddleMore(message.body) : null
+        if (more && more.agentId === huddleTasks?.agentId) {
+            rows.push(<HuddleMoreLine key={message.id} message={message} title={more.task.title} name={message.author.memberId === org.memberId ? 'You' : memberNames.get(message.author.memberId) ?? 'Someone'} onOpen={() => setOpenDone(new Set([...openDone, message.id]))} />)
+            prev = undefined
+            continue
+        }
+        if (huddleTasks && !isTasks && message.author.memberId === huddleTasks.agentId && message.offset > huddleTasks.message.offset && !openDone.has(message.id) && !message.reactions?.length) {
+            const { done, only } = huddleDoneIn(message.body, huddleTasks.tasks)
+            if (only) {
+                rows.push(<HuddleDoneLine key={message.id} message={message} titles={done.map((d) => d.task.title)} name={memberNames.get(huddleTasks.agentId) ?? 'The agent'} onOpen={() => setOpenDone(new Set([...openDone, message.id]))} />)
+                prev = undefined
+                continue
+            }
+        }
         rows.push(
             <MessageRow
                 orgId={org.id}
                 visible={visible}
                 key={message.id}
+                card={isTasks ? <HuddleTaskCard orgId={org.id} message={message} replies={visibleReplies} memberNames={memberNames} /> : undefined}
                 message={message}
                 memberNames={memberNames}
                 spaceNames={spaceNames}
@@ -1035,7 +1074,7 @@ export function ThreadPane({
                 dense
             />,
         )
-        prev = message
+        prev = isTasks ? undefined : message
     }
 
     const typingNames = (presence.typing.get(rootMessageId) ?? []).map((id) => memberNames.get(id) ?? id)
@@ -1073,7 +1112,7 @@ export function ThreadPane({
                         />
                     ) : (
                         <>
-                            {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : 'from a message'}
+                            {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : taskId ? 'on this task' : 'from a message'}
                             {groups.length > 0 ? ` · ${groups.length} ${groups.length === 1 ? 'file' : 'files'} changed` : ''}
                         </>
                     )}
@@ -1109,7 +1148,7 @@ export function ThreadPane({
                         variant="ghost"
                         size="xs"
                         className={cn('gap-1 px-2', following ? 'text-foreground' : 'text-muted-foreground')}
-                        onClick={() => void toggleFollow()}
+                        disabled={!member} onClick={() => void toggleFollow()}
                         title={following ? 'Following — new replies here badge you. Click to stop.' : 'Follow — new replies here will badge you.'}
                     >
                         {following ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />} {following ? 'Following' : 'Follow'}
@@ -1177,7 +1216,8 @@ export function ThreadPane({
                                 )}
                             </>
                         )}
-                        {!showBack && (
+                        {/* Under a task there is nothing to close: the thread is part of the task's view (2026-12-01). */}
+                        {!showBack && !taskId && (
                             <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onClick={onBack}><X className="size-3.5 mr-2" /> Close</DropdownMenuItem>
@@ -1197,7 +1237,7 @@ export function ThreadPane({
                         {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
                     </Button>
                 )}
-                {!showBack && (
+                {!showBack && !taskId && (
                     <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" onClick={onBack} aria-label="Close thread">
                         <X className="size-4" />
                     </Button>
@@ -1265,7 +1305,7 @@ export function ThreadPane({
                         </div>
                     </button>
                 )}
-                {root && (
+                {root && !(taskId && root.task?.id === taskId) && (
                     <div className="spaces-thread-root flex items-start gap-3">
                         <MemberProfilePopover id={root.author.memberId}>
                             <button type="button" aria-label={`${parentName}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
@@ -1286,10 +1326,20 @@ export function ThreadPane({
                             <div className={MESSAGE_PROSE}>
                                 {root.deletedAt ? (
                                     <span className="italic text-muted-foreground">This message was deleted</span>
-                                ) : (
+                                ) : root.calendarEntry ? (
+                                    // A calendar event's thread opens on its card, as the stream shows it (2026-11-28).
+                                    <CalendarCard entry={root.calendarEntry} />
+                                ) : root.task ? (
+                                    // A task's thread opens on its card, as the stream shows it (2026-12-01).
+                                    <TaskCard task={root.task} />
+                                ) : root.chartProposal ? (
+                                    // A chart proposal's thread opens on its card, as the stream shows it (2026-12-01).
+                                    <ChartProposalCard proposal={root.chartProposal} />
+                                ) : rootCard ? null : (
                                     <SpaceMarkdown body={root.body} />
                                 )}
                             </div>
+                            {!root.deletedAt && rootCard && <HuddleMessageCard card={rootCard} memberNames={memberNames} />}
                         </div>
                     </div>
                 )}
@@ -1526,7 +1576,7 @@ export function ThreadPane({
                         hint: 'Copy an invite link to this space',
                         run: async () => {
                             try {
-                                const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceId: space.id })
+                                const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
                                 await navigator.clipboard.writeText(result.link)
                                 analytics.spacesInviteLinkCopied()
                                 toast('Invite link copied to clipboard', 'success')
@@ -1536,7 +1586,7 @@ export function ThreadPane({
                         },
                     },
                 ]}
-            /> : <ArchivedNotice />}
+            /> : <JoinSpacePrompt />}
 
         </div>
     )

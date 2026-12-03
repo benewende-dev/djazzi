@@ -1,7 +1,7 @@
 import { Availability } from './availability.js';
 import { z } from 'zod';
 import { Approval, type ApprovalAction } from './approval.js';
-import { AssetId, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId } from './ids.js';
+import { AssetId, AssetPath, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId, Ulid } from './ids.js';
 
 // Core objects shared by both faces. Every act in a space belongs to a member
 // (spec §2, principle 4); attribution carries the acting mode. An agent that
@@ -20,9 +20,8 @@ export const Attribution = z.object({
 export type Attribution = z.infer<typeof Attribution>;
 
 /**
- * The admin bit (spec §4 Roles, rewritten 2026-11-09): on a MEMBERSHIP row,
- * meaning admin of that space. Until 2026-11-09 it sat on the member and
- * meant admin of the org.
+ * The org-level admin bit (spec §4, amended 2026-08-19): admin powers are
+ * membership and policy, never content — the content plane is role-flat.
  */
 export const MemberRole = z.enum(['admin', 'member']);
 export type MemberRole = z.infer<typeof MemberRole>;
@@ -55,11 +54,12 @@ export type SuperAgent = z.infer<typeof SuperAgent>;
 export const Member = z.object({
   availability: Availability.optional(),
   id: MemberId,
-  /** Display-only, server-scoped, not unique. Attribution keys on `id`, never on names. */
+  /** Display-only, org-scoped, not unique. Attribution keys on `id`, never on names. */
   displayName: z.string().min(1).max(128),
   /** What they do, as the roster shows it (spec §4 Member profile; built 2026-10-19). Absent = none. */
   title: z.string().min(1).max(128).optional(),
   avatarUrl: z.string().url().optional(),
+  role: MemberRole.default('member'),
   /** Absent from servers before 2026-09-29, whose members are all people. */
   kind: MemberKind.default('human'),
   /**
@@ -79,9 +79,16 @@ export const Member = z.object({
    * The platform instance the agent is, for a connection in
    * INSTANCE_CONNECTIONS (2026-10-05): Agent37's instance id. Not a secret.
    * Fixed at creation like the kind and connection: another instance is
-   * another agent. Absent for every other agent and for people.
+   * another agent. Managed Hermes plugin members also carry their Maritime VM id (2026-11-27).
    */
   agentInstance: z.string().min(1).max(128).optional(),
+  /**
+   * A personal agent (spec §4 Agent members, 2026-10-26): only its owner may
+   * invoke it, add it to a space or DM it; everyone still sees it and its
+   * replies. Absent = a channel agent, which anyone sharing a space with it
+   * may invoke. Fixed at creation; independent of the kind and connection.
+   */
+  personal: z.boolean().optional(),
   /**
    * A super agent (spec §4 Agent members, 2026-11-02): an agent an admin let
    * create agents, and delete the managed ones it created.
@@ -92,7 +99,7 @@ export const Member = z.object({
    * An agent's instructions from its owner (2026-10-29, agent personalities):
    * how it should behave, in its owner's words, which its connector gives the
    * agent with every invocation (Invocation.instructions). Optional, set only
-   * by the owner, read by every member like the rest of the profile.
+   * by the owner, read by every org member like the rest of the profile.
    * Absent for people and for agents without any.
    */
   instructions: z.string().min(1).max(AGENT_INSTRUCTIONS_MAX).optional(),
@@ -104,15 +111,39 @@ export const Member = z.object({
    */
   deactivatedAt: z.string().optional(),
   /**
-   * A row that departed: built 2026-10-19 for an org admin's removal; since
-   * 2026-11-09 a duplicate identity the one-server migration folded into
-   * another member, or the retired Jev. Like a deactivated account, the row
-   * stays so their messages keep their author, and clients mark them and
-   * leave them out of pickers. Absent = active.
+   * When an admin removed the member from the org (spec §4 Roles, built
+   * 2026-10-19): the member's state is `removed`. Like a deactivated
+   * account, the row stays so their messages keep their author, and clients
+   * mark them and leave them out of pickers. Unlike it, an invite accepted
+   * by the same identity reactivates the row and clears this. Absent = active.
    */
   removedAt: z.string().optional(),
 });
 export type Member = z.infer<typeof Member>;
+
+/** Managed creation alone assigns an instance to a plugin member (2026-11-27). */
+export function isManagedHermesPlugin(member: Member | undefined): member is Member & { agentInstance: string } {
+  return member?.agentKind === 'hermes' && member.agentConnection === 'plugin' && !!member.agentInstance;
+}
+
+/**
+ * Who may create invites (spec §4 Invites and Roles, built 2026-10-19): any
+ * member, Slack's default, or admins only. An admin sets it.
+ */
+export const InvitePolicy = z.enum(['members', 'admins']);
+export type InvitePolicy = z.infer<typeof InvitePolicy>;
+
+/** The org's settings any member may read and an admin sets (2026-10-19). */
+export const OrgSettings = z.object({
+  invitePolicy: InvitePolicy.default('members'),
+  /**
+   * Whether Ro, the built-in Jev agent, is on (spec §8 Jev, 2026-10-30): off,
+   * it tags no one and clients leave it out of their agent lists and pickers.
+   * It keeps its spaces, so on again it carries on there. Off until an admin
+   * turns it on (2026-11-03, Arjun's call).
+   */
+});
+export type OrgSettings = z.infer<typeof OrgSettings>;
 
 /**
  * Edit your own profile (spec §4 Member profile; built 2026-10-19): a field
@@ -187,15 +218,99 @@ export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37',
  */
 export const INSTANCE_CONNECTIONS: readonly string[] = ['agent37', 'maritime'];
 /**
- * Connections whose agents answer their owner only, in every space (2026-10-28;
- * seats since 2026-11-09): a local agent runs commands on its owner's
- * computer, so its seats are locked to `owner` whatever is asked.
+ * Connections whose agents are always personal (2026-10-28): a local agent
+ * runs commands on its owner's computer, so only its owner may invoke it.
+ * Added personal whatever the request says, and never switched to channel.
  */
-export const OWNER_ONLY_CONNECTIONS: readonly string[] = [LOCAL_CONNECTION];
+export const PERSONAL_ONLY_CONNECTIONS: readonly string[] = [LOCAL_CONNECTION];
+/**
+ * An agent Harbor itself is (2026-10-07, Jev): built into the org, on the
+ * deployment's own key, so no person adds it, owns it or holds a key for it.
+ * Never in AGENT_PAIRS: people add it to spaces like any agent, but never
+ * create one. Jev is TypeSafe's decision model; it reads every message in
+ * its spaces and tags whoever a message needs (spec §8 Jev).
+ */
+export const BUILT_IN_CONNECTION = 'builtin';
+export const JEV_KIND = 'jev';
+
+/**
+ * A space's own agent (spec §8 The space agent, 2026-12-02): the agent an
+ * admin turns on for one space, which Harbor runs itself on the agent loop
+ * the desktop app runs (@rowboat/agent-runtime). Its kind on the built-in
+ * connection. Never in AGENT_PAIRS: no person adds one from the Agents page;
+ * it comes and goes with its space's switch (api.ts setSpaceAgent), and the
+ * admin who turned it on owns it like any agent they added.
+ */
+export const SPACE_AGENT_KIND = 'rowboat';
+/**
+ * A space agent's name when no one gives it one (2026-12-02): the space's,
+ * so a mention reads as asking the space. Kept in step with the space's name
+ * until its owner names it otherwise (Spaces.renameSpace).
+ */
+export function defaultSpaceAgentName(spaceName: string): string {
+  return `${spaceName} agent`.slice(0, 128);
+}
+/** Whether a member is a space's own agent. */
+export function isSpaceAgent(member: { kind?: string; agentKind?: string | undefined; agentConnection?: string | undefined } | undefined): boolean {
+  return member?.kind === 'agent' && member.agentKind === SPACE_AGENT_KIND && member.agentConnection === BUILT_IN_CONNECTION;
+}
+
+/**
+ * A space connection's member (spec §8 Space connections, 2026-11-28): the
+ * author of the updates a connected app posts in one space. Made by Harbor
+ * when an admin connects the app and gone with the connection, so never in
+ * AGENT_PAIRS: no person adds one, holds a key for it, or asks it anything.
+ * Clients draw it with its app's logo and leave it out of pickers.
+ */
+export const CONNECTION_KIND = 'connection';
+export const COMPOSIO_CONNECTION = 'composio';
+/** Whether a member is a space connection's. */
+export function isConnectionMember(member: { kind?: string; agentKind?: string | undefined } | undefined): boolean {
+  return member?.kind === 'agent' && member.agentKind === CONNECTION_KIND;
+}
+
+/** Integrations that answer only commands (2026-10-03): a reply in words would get "I don't know". */
+export const COMMAND_CONNECTIONS: readonly string[] = ['posthog', 'cal', 'attio'];
+
+/**
+ * Whether a person's message that mentions nobody may reach this agent
+ * (spec §8, amended 2026-12-02, "agent onboarding" in rowboat): a reply in a
+ * thread the agent started, and in a space where its own agent is the only
+ * one listening, every message. Not Ro, which tags and never converses; not
+ * a connection's member, which no one asks anything; not a command bot; not
+ * someone else's personal agent, which would only refuse. Harbor and the
+ * composers decide with this one rule.
+ */
+export function takesUnaddressed(
+  member: { kind?: string; agentKind?: string | undefined; agentConnection?: string | undefined; personal?: boolean | undefined; ownerId?: string | undefined } | undefined,
+  authorId: string,
+): boolean {
+  if (member?.kind !== 'agent') return false;
+  if (member.agentKind === JEV_KIND || member.agentKind === CONNECTION_KIND) return false;
+  if (member.agentConnection && COMMAND_CONNECTIONS.includes(member.agentConnection)) return false;
+  return !(member.personal && member.ownerId !== authorId);
+}
+
+/**
+ * Whether a shared space is one person and its own agent (2026-12-02): the
+ * first space a new org's founder lands in. There every message the person
+ * sends reaches the agent, as in a DM, so a new user talks to it before
+ * learning mentions. Other agents don't count; a second person ends it.
+ */
+export function aloneWithSpaceAgent(
+  space: { kind?: string; agentId?: string | undefined },
+  members: ReadonlyArray<{ id: string; kind?: string; deactivatedAt?: string | undefined; removedAt?: string | undefined }>,
+  authorId: string,
+): boolean {
+  if (space.kind !== 'shared' || !space.agentId) return false;
+  const people = members.filter((m) => m.kind === 'human' && !m.deactivatedAt && !m.removedAt);
+  return people.length === 1 && people[0]!.id === authorId;
+}
+
 /**
  * What a super agent may ask for (spec §4 Agent members, 2026-11-02): an
  * agent Rowboat runs (no connection, one of MARITIME_AGENTS), or any pair in
- * AGENT_PAIRS but a local one, which answers its owner only and so can't be handed work.
+ * AGENT_PAIRS but a local one, which is personal and so can't be handed work.
  */
 export function superAgentMayCreate(kind: string, connection?: string): boolean {
   if (connection === undefined) return (MARITIME_AGENTS as readonly string[]).includes(kind);
@@ -213,13 +328,22 @@ export function ownerSetsUp(action: ApprovalAction): boolean {
   return action.kind === 'create_agent' && (action.connection !== undefined || !(TRIAL_KINDS as readonly string[]).includes(action.agentKind));
 }
 
+/**
+ * A setup card its owner can finish in the chat (2026-12-02): one that needs
+ * only a key, which they hand the super agent as a message secret, rather
+ * than setting the agent up where it runs (plugin, contract).
+ */
+export function setupTakesKeyInChat(action: ApprovalAction): boolean {
+  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || HARBOR_RUN_CONNECTIONS.includes(action.connection));
+}
+
 export function isAgentPair(kind: string, connection: string): boolean {
   return AGENT_PAIRS.some((pair) => pair.kind === kind && pair.connection === connection);
 }
 
 /**
  * A credential an agent member presents as itself (spec §4, 2026-09-29): a
- * bearer secret the server stores only as a hash. The secret is shown once, at
+ * bearer secret the org stores only as a hash. The secret is shown once, at
  * creation (AgentKeySecret); every other read is this metadata.
  */
 export const AgentKey = z.object({
@@ -254,7 +378,7 @@ export type AgentCredential = z.infer<typeof AgentCredential>;
 /**
  * Where a platform agent's alerts land (spec §8 Alerts, 2026-10-03): the
  * service posts to a secret address, and the agent posts what it says into
- * this space. The address is shown once, when it is set; the server keeps its hash.
+ * this space. The address is shown once, when it is set; the org keeps its hash.
  */
 export const AgentHook = z.object({
   spaceId: SpaceId,
@@ -477,12 +601,26 @@ export type PlatformInstance = z.infer<typeof PlatformInstance>;
 
 /** What a super agent's create or delete did: done now, or waiting on its owner's card. */
 export const SuperAgentResult = z.object({
-  status: z.enum(['done', 'pending']),
+  /**
+   * `needs_instance` (complete_agent_setup, 2026-12-02): the key reaches
+   * the platform, but the agent is one of its instances and none was named;
+   * `instances` lists the ones the key reaches.
+   */
+  status: z.enum(['done', 'pending', 'needs_instance']),
   /** The agent created or deleted, when done. */
   agent: Member.optional(),
   hosting: AgentHosting.optional(),
   /** The card its owner decides on, when pending. */
   approval: Approval.optional(),
+  /** What the owner's key reaches, when `needs_instance`; `canCreate` when Rowboat can make a new one there. */
+  instances: z.array(PlatformInstance).optional(),
+  canCreate: z.boolean().optional(),
+  /**
+   * The message in which Harbor handed the new agent's Rowboat key to its
+   * owner as a secret (2026-12-02), when the agent's platform needs the key
+   * placed there by hand for the Spaces tools (Replicas, Agent37).
+   */
+  keyMessageId: MessageId.optional(),
 });
 
 export type SuperAgentResult = z.infer<typeof SuperAgentResult>;
@@ -491,7 +629,7 @@ export const AgentListing = z.object({ agent: Member, keys: z.array(AgentKey), c
 export type AgentListing = z.infer<typeof AgentListing>;
 
 /**
- * What a space IS at the server level (direct messages, 2026-09-07). `shared` =
+ * What a space IS at the org level (direct messages, 2026-09-07). `shared` =
  * the ordinary space: invites, leave, files, feed. `direct` = a DM: the SAME
  * container on the same substrate (stream, threads, files, offsets, agent
  * sessions all unchanged), with a FIXED membership — exactly `participants`,
@@ -501,6 +639,9 @@ export type AgentListing = z.infer<typeof AgentListing>;
  */
 export const SpaceKind = z.enum(['shared', 'direct']);
 export type SpaceKind = z.infer<typeof SpaceKind>;
+
+export const SpaceVisibility = z.enum(['private', 'open']);
+export type SpaceVisibility = z.infer<typeof SpaceVisibility>;
 
 export const Space = z.object({
   id: SpaceId,
@@ -512,6 +653,8 @@ export const Space = z.object({
   name: z.string().min(1).max(128),
   createdAt: z.iso.datetime(),
   kind: SpaceKind.default('shared'),
+  /** Old payloads and existing spaces stay private (spec §5, 2026-09-22). */
+  visibility: SpaceVisibility.default('private'),
   /**
    * Direct spaces only: the fixed member set, sorted — the DM's identity.
    * Absent on shared spaces. ONE element = the member's self-DM (notes to
@@ -531,6 +674,37 @@ export const Space = z.object({
    * space's messages to Jev to be judged. Old payloads read as off.
    */
   graph: z.boolean().default(false),
+  /**
+   * A default space (spec §5 answer 3, built 2026-10-19): everyone who
+   * accepts an invite to the org joins it. Only a shared open space can be
+   * one, and only an admin sets it. Old payloads and every existing space
+   * are not defaults.
+   */
+  isDefault: z.boolean().default(false),
+  /**
+   * An autonomous space (2026-12-02, Arjun: "autonomous channels"): one its
+   * DRI, an agent, runs without anyone having to step in. People may still
+   * post and change tasks; nothing waits on them. What it is for is its
+   * charter, the file CHARTER.md in the space. Absent or false: a regular
+   * space, as every space before it is. Optional, not defaulted, so the
+   * many places that write a space whole need not name it.
+   */
+  autonomous: z.boolean().optional(),
+  /**
+   * The agent that runs an autonomous space, a member of it (spec §5
+   * Autonomous spaces). It hears what no one else is asked: a person's
+   * message that mentions no one, a task opened for no one, and every task
+   * that is finished, blocked or ready for review. Absent on a regular
+   * space, and on an autonomous one whose DRI has left, until a member names
+   * another.
+   */
+  dri: MemberId.optional(),
+  /**
+   * The space's own agent (spec §8 The space agent, 2026-12-02): the member
+   * Harbor runs for this space while an admin has it turned on. Absent = the
+   * space has none, as every space before it and every DM.
+   */
+  agentId: MemberId.optional(),
 });
 export type Space = z.infer<typeof Space>;
 
@@ -538,31 +712,8 @@ export const Membership = z.object({
   spaceId: SpaceId,
   memberId: MemberId,
   joinedAt: z.iso.datetime(),
-  /**
-   * Admin of this space (spec §4 Roles, 2026-11-09): the creator at birth,
-   * given and taken by admins, inherited by the longest-standing human when
-   * the last admin goes. Never on an agent's row. Older payloads parse as
-   * members.
-   */
-  role: MemberRole.default('member'),
-  /**
-   * An agent's seat (spec §4 Agent members, 2026-11-09): who may ask it in
-   * this space — everyone here, or its owner only. Set by the owner when
-   * they add it, changed by the owner any time; locked to `owner` for an
-   * agent on its owner's own computer, and in a DM. Absent on a person's row.
-   */
-  invocableBy: z.enum(['owner', 'members']).optional(),
 });
 export type Membership = z.infer<typeof Membership>;
-
-/** A space's roster entry (listMembers, 2026-11-09): the member with their seat in this space. */
-export const SpaceMember = Member.extend({
-  role: MemberRole,
-  joinedAt: z.iso.datetime(),
-  /** An agent's seat here (Membership.invocableBy); absent on a person. */
-  invocableBy: z.enum(['owner', 'members']).optional(),
-});
-export type SpaceMember = z.infer<typeof SpaceMember>;
 
 /**
  * The deliberate conversation object (spec §7, annotation model 2026-09-01):
@@ -681,7 +832,7 @@ export type Poll = z.infer<typeof Poll>;
 
 /**
  * One member's vote toggle on one poll answer — the payload of `poll_vote`.
- * Per-(member, answer), reaction semantics; on single-select polls the server
+ * Per-(member, answer), reaction semantics; on single-select polls the org
  * moves a vote by emitting a `removed` then an `added` under one lock.
  */
 export const PollVote = z.object({
@@ -703,6 +854,328 @@ export const PollEnd = z.object({
   at: z.iso.datetime(),
 });
 export type PollEnd = z.infer<typeof PollEnd>;
+
+/** An IANA time zone name the runtime knows ("America/Los_Angeles", "UTC"). */
+export const TimeZone = z.string().min(1).max(100).refine((value) => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}, 'expected an IANA time zone');
+export type TimeZone = z.infer<typeof TimeZone>;
+
+export const CalendarEntryId = Ulid;
+export type CalendarEntryId = z.infer<typeof CalendarEntryId>;
+
+/**
+ * How a calendar entry repeats (2026-11-28, "channel calendar" in rowboat):
+ * daily, weekly or monthly, the whole series edited as one. Occurrences are
+ * computed, never stored (calendar.ts `expandOccurrences`), in the entry's
+ * time zone, so 9:00 stays 9:00 across a daylight-saving change. A monthly
+ * entry repeats on its start's day of the month and skips months without it.
+ */
+export const CalendarRecurrence = z.object({
+  freq: z.enum(['daily', 'weekly', 'monthly']),
+  /** Every `interval` days, weeks or months. */
+  interval: z.number().int().min(1).max(99).default(1),
+  /** Weekly only: the days it falls on, 0 = Sunday to 6 = Saturday. Absent = the start's weekday. */
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
+  /** The last date, in the entry's time zone, an occurrence may start on. Absent = it never ends. */
+  until: z.iso.date().optional(),
+});
+export type CalendarRecurrence = z.infer<typeof CalendarRecurrence>;
+
+/**
+ * One entry on a space's calendar (2026-11-28, "channel calendar" in
+ * rowboat): what a member plans to do and when, written by people and agents
+ * alike. It is a record: Harbor runs nothing and reminds no one when it
+ * starts. `Entry` on the wire, "event" in the UI, since an event here is a
+ * fact on the log.
+ *
+ * A timed entry's `start` and `end` are UTC instants; an all-day entry's are
+ * dates, `end` being its last day. A timed entry may have no `end`
+ * (2026-11-30, "channel calendar" in rowboat): most of what agents put here
+ * is work that starts at a time, not a meeting with a length, and a made-up
+ * end would be a claim nobody made. It then says only when it starts; an
+ * all-day entry always has its last day. `threadRoot` is the one thread about it:
+ * the card Harbor posts when the entry tags someone else, the thread it was
+ * asked for in, or the card posted with the first update. A deleted entry
+ * keeps its row so its card can say so.
+ */
+export const CalendarEntry = z.object({
+  id: CalendarEntryId,
+  spaceId: SpaceId,
+  title: z.string().min(1).max(200),
+  /** Markdown. */
+  description: z.string().min(1).max(4_000).optional(),
+  allDay: z.boolean(),
+  start: z.string(),
+  end: z.string().optional(),
+  /** The zone the times were meant in: recurrence expands in it, and Harbor's text names times in it. */
+  timeZone: TimeZone,
+  recurrence: CalendarRecurrence.optional(),
+  /** The members it tags, each a member of the space when tagged. */
+  attendees: z.array(MemberId).max(50).default([]),
+  threadRoot: MessageId.optional(),
+  createdBy: Attribution,
+  createdAt: z.iso.datetime(),
+  updatedBy: Attribution.optional(),
+  updatedAt: z.iso.datetime().optional(),
+  deletedAt: z.iso.datetime().optional(),
+});
+export type CalendarEntry = z.infer<typeof CalendarEntry>;
+
+export const TaskId = Ulid;
+export type TaskId = z.infer<typeof TaskId>;
+
+/**
+ * Where a task stands (2026-12-01, "pods, org charts and tasks" in rowboat).
+ * `blocked` is a member saying it cannot move without someone, with a reason;
+ * a task that waits on another task is not blocked, it waits (task.ts
+ * `taskWaitsOn`). `done` and `cancelled` are the two ends; either reopens.
+ */
+export const TaskStatus = z.enum(['open', 'in_progress', 'blocked', 'in_review', 'done', 'cancelled']);
+export type TaskStatus = z.infer<typeof TaskStatus>;
+
+/** Another task, in this space or another: the task a task is part of, or one it waits on. */
+export const TaskRef = z.object({ spaceId: SpaceId, taskId: TaskId });
+export type TaskRef = z.infer<typeof TaskRef>;
+
+/** Something a task produced, as a link: a pull request, a file in a space, a page. */
+export const TaskOutput = z.object({
+  title: z.string().trim().min(1).max(200),
+  url: z.string().max(2_000).regex(/^https?:\/\//, 'expected an http(s) link'),
+});
+export type TaskOutput = z.infer<typeof TaskOutput>;
+
+/**
+ * One task in a space (2026-12-01, "pods, org charts and tasks" in rowboat):
+ * a piece of work a member asked for, who has it, and where it stands,
+ * written by people and agents alike. It is a record, like a calendar entry:
+ * Harbor runs nothing when a task is assigned beyond telling the assignee in
+ * the space, which notifies a person and invokes an agent as any mention does.
+ *
+ * Its requester is `createdBy`. `assignee` is the one member who has it;
+ * without one it is open for any member to take. `reviewer`, when set, is the
+ * only member who marks it done (policy.ts `canFinishTask`). `parent` and
+ * `waitsOn` may name tasks in other spaces; what a reader sees of those is
+ * decided per reader on read (api.ts `TaskRefInfo`), never stored here.
+ * `threadRoot` is the one thread about it: the card Harbor posts when it is
+ * given to someone else, the thread it was asked for in, or the card posted
+ * with the first message about it. `result` says what came of it and is
+ * required to be done; `blocked` says why, while it is blocked.
+ */
+export const Task = z.object({
+  id: TaskId,
+  spaceId: SpaceId,
+  title: z.string().min(1).max(200),
+  /** Markdown. */
+  description: z.string().min(1).max(10_000).optional(),
+  status: TaskStatus,
+  assignee: MemberId.optional(),
+  reviewer: MemberId.optional(),
+  parent: TaskRef.optional(),
+  waitsOn: z.array(TaskRef).max(20).default([]),
+  /** The date it is wanted by (YYYY-MM-DD). A record: nothing happens when it passes. */
+  due: z.iso.date().optional(),
+  outputs: z.array(TaskOutput).max(20).default([]),
+  /** Markdown: what came of it. */
+  result: z.string().min(1).max(4_000).optional(),
+  /** Why it cannot move, while its status is `blocked`. */
+  blocked: z.string().min(1).max(1_000).optional(),
+  /**
+   * The position its assignee held in this space when they got it (pods,
+   * 2026-12-01). A task follows it: when the position's holder changes, the
+   * task goes to the new holder, and one a holder leaves behind waits,
+   * unassigned, for the next. Harbor sets it; a member never does.
+   */
+  position: Ulid.optional(),
+  threadRoot: MessageId.optional(),
+  createdBy: Attribution,
+  createdAt: z.iso.datetime(),
+  updatedBy: Attribution.optional(),
+  updatedAt: z.iso.datetime().optional(),
+  /**
+   * When it was marked done or cancelled, and by whom; absent while it is
+   * live. Kept apart from `updatedAt` so a finished task that is edited
+   * afterwards stays where it was in a log of what got done (2026-12-01).
+   */
+  finishedAt: z.iso.datetime().optional(),
+  finishedBy: Attribution.optional(),
+});
+export type Task = z.infer<typeof Task>;
+
+export const PositionId = Ulid;
+export type PositionId = z.infer<typeof PositionId>;
+
+/** A named team's own id (2026-12-02). */
+export const TeamId = Ulid;
+export type TeamId = z.infer<typeof TeamId>;
+
+/**
+ * A position on the org chart (2026-12-01, "pods, org charts and tasks" in
+ * rowboat; one tree since 2026-12-02, Arjun: "a team is a named collection
+ * of positions … not every position is part of a named team"): a job, kept
+ * apart from whoever does it. It has a title, at most one holder, a person or
+ * a team agent, a manual, a file in its channel that says what the job owns
+ * and how to do it, and the position it reports to, which is stored. People
+ * and agents report alike, an agent to an agent too. A position that reports
+ * to no one is a root, and is held by a person.
+ *
+ * Its channel (`spaceId`) is worked out, never stored: the space of the
+ * nearest named team at or above it (`teamId`), else the org's default
+ * space; absent when the org has none. `liveTasks` and `current` are worked
+ * out when the chart is read: the live tasks in its channel that follow it,
+ * and the one being worked on.
+ *
+ * A reader is told of a position when they can read its channel (one with
+ * no channel, everyone). `reportsTo` is present when they can see that
+ * position too; when they cannot, `reportsToHidden` says only that there is
+ * one.
+ */
+export const Position = z.object({
+  id: PositionId,
+  title: z.string().min(1).max(120),
+  holder: MemberId.optional(),
+  manual: z.object({ assetId: AssetId, path: z.string() }).optional(),
+  reportsTo: PositionId.optional(),
+  reportsToHidden: z.boolean().optional(),
+  /** The nearest named team at or above it, absent in the default team. */
+  teamId: TeamId.optional(),
+  /** Its channel, absent when it is in the default team and the org has no default space. */
+  spaceId: SpaceId.optional(),
+  liveTasks: z.number().int().nonnegative().default(0),
+  current: z.object({ taskId: TaskId, title: z.string(), status: TaskStatus }).optional(),
+  createdBy: Attribution,
+  createdAt: z.iso.datetime(),
+  updatedBy: Attribution.optional(),
+  updatedAt: z.iso.datetime().optional(),
+});
+export type Position = z.infer<typeof Position>;
+
+/**
+ * A named team (2026-12-02, Arjun: "a named team is a convenience, when a
+ * few positions are governed by a manager … a named team could default to a
+ * separate channel"): a name on a manager's position, its head, covering it
+ * and every position under it down to the next named team. Teams nest by
+ * definition. A team has a channel, a space (`spaceId`) whose name,
+ * visibility, archive state, autonomy and DRI are read with it; by default
+ * one of its own, open and autonomous, and several teams may share one.
+ * Positions under no named team are the org's default team, whose channel
+ * is the default space (Chart.defaultSpace).
+ */
+export const Team = z.object({
+  id: TeamId,
+  headId: PositionId,
+  name: z.string().min(1).max(128),
+  purpose: z.string().min(1).max(1_000).optional(),
+  spaceId: SpaceId,
+  spaceName: z.string(),
+  visibility: SpaceVisibility,
+  archived: z.boolean(),
+  autonomous: z.boolean().default(false),
+  dri: MemberId.optional(),
+  /** The live tasks in its channel. */
+  liveTasks: z.number().int().nonnegative().default(0),
+  createdBy: Attribution,
+  createdAt: z.iso.datetime(),
+  updatedBy: Attribution.optional(),
+  updatedAt: z.iso.datetime().optional(),
+});
+export type Team = z.infer<typeof Team>;
+
+/** The org chart as one reader may see it: the positions and named teams whose channels they can read, and the default team's channel. */
+export const Chart = z.object({
+  positions: z.array(Position),
+  teams: z.array(Team),
+  defaultSpace: z.object({ spaceId: SpaceId, name: z.string() }).optional(),
+});
+export type Chart = z.infer<typeof Chart>;
+
+/**
+ * A name for a position or a team that one batch of chart changes creates,
+ * so later changes in the batch can point at it before it has an id. One
+ * namespace for both.
+ */
+export const ChartRef = z.string().regex(/^new:[A-Za-z0-9_-]{1,40}$/, 'expected new:<name>');
+export type ChartRef = z.infer<typeof ChartRef>;
+
+/** A position's manual: a file already in its channel, or one to write there (a file already at that path is used as it is). */
+export const ManualSpec = z.union([
+  z.object({ assetId: AssetId }),
+  z.object({ path: AssetPath, content: z.string().max(20_000) }),
+]);
+export type ManualSpec = z.infer<typeof ManualSpec>;
+
+const PositionRef = z.union([PositionId, ChartRef]);
+const TeamRef = z.union([TeamId, ChartRef]);
+/** A team's channel: an existing space, or the channel of a team named earlier in the batch, by its ref. */
+const ChannelRef = z.union([SpaceId, ChartRef]);
+const positionTitle = z.string().trim().min(1).max(120);
+const teamName = z.string().trim().min(1).max(128);
+const teamPurpose = z.string().trim().min(1).max(1_000);
+
+/**
+ * One change to the org chart (2026-12-01; positions and teams since
+ * 2026-12-02). Changes are applied as a batch, in order, all or none
+ * (api.ts applyChart): a canvas gesture, a draft, an agent's proposal and a
+ * template are all a list of these.
+ *
+ * - `create_position` adds `count` positions with one title, reporting to
+ *   `reportsTo` (none: a root); only one with no `count` may have a holder
+ *   or a `ref`.
+ * - `update_position` renames it, fills it (`holder`), empties it (`holder:
+ *   null`), sets its manual, or moves it under another (`reportsTo`; null
+ *   makes it a root), with everything under it.
+ * - `remove_position` deletes it; its direct reports then report to its
+ *   manager (a root's become roots), and a team it heads is unnamed.
+ * - `name_team` names a team on a position. Its channel is, without
+ *   `space`, a new space named after it, open (or `visibility`) and
+ *   autonomous, whose DRI is the head's holder when that is an agent that
+ *   may be one (`autonomous: false` makes it regular); with `space`, an
+ *   existing space the caller is a member of, or the channel of a team
+ *   named earlier in the batch, by its ref.
+ * - `update_team` renames it (and its channel, when it is that channel's
+ *   only team and not the default space), says what it is for, or moves it
+ *   to another channel (`space`).
+ * - `unname_team` takes the name off: its positions fall to the next team
+ *   up. The space stays.
+ */
+export const ChartOp = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('create_position'), ref: ChartRef.optional(), title: positionTitle, reportsTo: PositionRef.optional(), holder: MemberId.optional(), manual: ManualSpec.optional(), count: z.number().int().min(1).max(50).optional() }),
+  z.object({ op: z.literal('update_position'), position: PositionRef, title: positionTitle.optional(), holder: MemberId.nullable().optional(), manual: ManualSpec.nullable().optional(), reportsTo: PositionRef.nullable().optional() }),
+  z.object({ op: z.literal('remove_position'), position: PositionRef }),
+  z.object({ op: z.literal('name_team'), position: PositionRef, ref: ChartRef.optional(), name: teamName, purpose: teamPurpose.optional(), space: ChannelRef.optional(), visibility: SpaceVisibility.optional(), autonomous: z.literal(false).optional() }),
+  z.object({ op: z.literal('update_team'), team: TeamRef, name: teamName.optional(), purpose: teamPurpose.nullable().optional(), space: ChannelRef.optional() }),
+  z.object({ op: z.literal('unname_team'), team: TeamRef }),
+]);
+export type ChartOp = z.infer<typeof ChartOp>;
+
+/** The most changes one batch carries. */
+export const CHART_OPS_MAX = 200;
+
+/**
+ * Chart changes a member proposed for a person to apply (2026-12-01): how an
+ * agent changes the chart, since applying is a person's act. It rides on its
+ * card, a message in the space it was proposed in, as an approval rides on
+ * its own. `applied` and `dismissed` are its two ends.
+ */
+export const ChartProposal = z.object({
+  id: Ulid,
+  spaceId: SpaceId,
+  messageId: MessageId,
+  ops: z.array(ChartOp).min(1).max(CHART_OPS_MAX),
+  /** The proposer's words for it. */
+  note: z.string().min(1).max(2_000).optional(),
+  state: z.enum(['open', 'applied', 'dismissed']),
+  by: Attribution,
+  at: z.iso.datetime(),
+  decidedBy: Attribution.optional(),
+  decidedAt: z.iso.datetime().optional(),
+});
+export type ChartProposal = z.infer<typeof ChartProposal>;
 
 /**
  * The author tombstoning their own message — the one act the content plane
@@ -761,7 +1234,7 @@ export const Message = z.object({
   /**
    * The write-once reply pointer (annotation model): absent = a root message
    * in the space's one stream; present = a reply in the flat thread under
-   * that root. Always a ROOT's id — never a reply's (the server normalizes), so
+   * that root. Always a ROOT's id — never a reply's (the org normalizes), so
    * threads are flat by shape, not convention. Set at post time, immutable.
    */
   threadRoot: MessageId.optional(),
@@ -778,7 +1251,7 @@ export const Message = z.object({
   /**
    * Reply denorm on ROOT messages: live (non-tombstoned) replies in this
    * message's thread, so every listing can render the reply chip without a
-   * reverse lookup. Maintained by the server; 0 on replies and on stored
+   * reverse lookup. Maintained by the org; 0 on replies and on stored
    * message events (reads carry the current truth, like reactions).
    */
   replyCount: z.number().int().nonnegative().default(0),
@@ -830,9 +1303,31 @@ export const Message = z.object({
    * show the card.
    */
   approval: Approval.optional(),
+  /**
+   * Present on a calendar entry's card (2026-11-28, "channel calendar" in
+   * rowboat), folded to the entry as it stands wherever messages are read;
+   * `calendar_entry` space events carry each change. `body` keeps the text
+   * Harbor wrote when it posted the card, for agents and for clients that
+   * cannot show it. Deletion redacts it with the body.
+   */
+  calendarEntry: CalendarEntry.optional(),
+  /**
+   * Present on a task's card (2026-12-01, "pods, org charts and tasks" in
+   * rowboat), folded to the task as it stands wherever messages are read;
+   * `task` space events carry each change. `body` keeps the text Harbor wrote
+   * when it posted the card. Deletion redacts it with the body.
+   */
+  task: Task.optional(),
+  /**
+   * Present on a chart proposal's card (2026-12-01), folded to the proposal
+   * as it stands wherever messages are read; `chart_proposal` space events
+   * carry each change. `body` keeps the text Harbor wrote when it posted the
+   * card. Deletion redacts it with the body.
+   */
+  chartProposal: ChartProposal.optional(),
   /** The secrets this message hands over: names and who may read them, never values (2026-11-04). Written once; deletion removes them. */
   secrets: MessageSecrets.optional(),
-  /** A thread reply its author sent to people only (NewMessage.peopleOnly, 2026-10-27). Written once. */
+  /** A message its author sent to people only (NewMessage.peopleOnly, 2026-10-27; roots too since 2026-12-02). Written once. */
   peopleOnly: z.literal(true).optional(),
   /**
    * A root whose thread is archived (archiveThread, 2026-11-03, "archive
@@ -849,7 +1344,7 @@ export const Message = z.object({
    */
   session: SessionMark.optional(),
   /**
-   * Who this message addresses — STAMPED by the server at post and edit from the
+   * Who this message addresses — STAMPED by the org at post and edit from the
    * body's mention tokens (mentions.ts), never from names, and only ids that
    * are members of the space. Unread counts, Activity, and push read these;
    * nothing anywhere re-parses text. Defaults keep pre-stamp payloads parsing.

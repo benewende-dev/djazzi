@@ -11,14 +11,17 @@ export const LAST_SPACE_STORAGE_KEY = 'x:last-space'
  * rather than dropping the reader back on the stream.
  */
 /**
- * The server-level surfaces that replace a space in the pane: Activity, Agents
- * (2026-10-21, every agent you own), and Threads (2026-11-05, every thread you
- * are in, sessions among them). Browse spaces went with open spaces (2026-11-09).
+ * The org-level surfaces that replace a space in the pane: Activity, Browse
+ * spaces, Agents (2026-10-21, every agent in the org), Threads
+ * (2026-11-05, every thread you are in, sessions among them), My tasks
+ * (2026-12-01, "pods, org charts and tasks": the tasks that are yours to do
+ * or to review, in every space), and the org chart (2026-12-01: the pods,
+ * and the positions people and agents hold in them).
  */
-export type OrgView = 'activity' | 'agents' | 'threads'
+export type OrgView = 'activity' | 'browse' | 'agents' | 'threads' | 'tasks' | 'chart'
 
 export function isOrgView(value: unknown): value is OrgView {
-    return value === 'activity' || value === 'agents' || value === 'threads'
+    return value === 'activity' || value === 'browse' || value === 'agents' || value === 'threads' || value === 'tasks' || value === 'chart'
 }
 
 export type SpaceLocation = {
@@ -43,7 +46,7 @@ export function serverLandingSpaceId(org: Pick<OrgWithSpaces, 'id' | 'spaces' | 
     return lastVisitedSpaceId(org.id, rooms.map((room) => room.id)) ?? rooms[0]?.id ?? ''
 }
 
-/** Restore the destination; the view resolves membership asynchronously (spec §5, 2026-09-28). */
+/** Restore the destination; the view resolves membership or open-space access asynchronously (spec §5, 2026-09-28). */
 export function resolveSpacesLocation(orgs: OrgWithSpaces[], previous: unknown): SpaceLocation | null {
     const saved = readLocation(previous)
     const previousOrg = saved ? orgs.find((org) => org.id === saved.orgId) : undefined
@@ -51,6 +54,7 @@ export function resolveSpacesLocation(orgs: OrgWithSpaces[], previous: unknown):
     // there is the whole of it.
     if (previousOrg && saved?.view) return { orgId: previousOrg.id, spaceId: '', view: saved.view }
     if (previousOrg && saved && saved.spaceId) {
+        // A missing membership may mean an open preview, so preserve its content target.
         return { orgId: previousOrg.id, spaceId: saved.spaceId, ...(saved.rail ? { rail: saved.rail } : {}) }
     }
     // Landing on a different space than the saved one: its rail selection named
@@ -93,15 +97,14 @@ export function lastSpaceLocation(): SpaceLocation | null {
 }
 
 /**
- * The link landings (Harbor http.ts) hand a browser-opened link into the
- * app as rowboat://open?type=spaces&server=<address>&… (`org=` until
- * 2026-11-09), and into the web app as its /open with the same query
- * (2026-10-13): a space, a file in it, a message in it (root or reply), a
- * person, or an invite. What they name is resolved before navigating
- * (spaces-link-open.ts).
+ * The org link landings (Harbor http.ts) hand a browser-opened link into the
+ * app as rowboat://open?type=spaces&org=<address>&…, and into the web app as
+ * its /open with the same query (2026-10-13): a space, a file in it, a
+ * message in it (root or reply), a person, or an invite. What they name is
+ * resolved before navigating (spaces-link-open.ts).
  */
 export interface SpacesLinkTarget {
-  address: string
+  orgAddress: string
   spaceId?: string
   assetId?: string
   messageId?: string
@@ -116,10 +119,10 @@ export function parseSpacesLink(input: string): SpacesLinkTarget | null {
   const m = /^rowboat:\/\/open\/?\?(.*)$/.exec(input)
   if (!m) return null
   const params = new URLSearchParams(m[1]!)
-  const address = params.get('server')
-  if (params.get('type') !== 'spaces' || !address) return null
+  const orgAddress = params.get('org') ?? params.get('server')
+  if (params.get('type') !== 'spaces' || !orgAddress) return null
   const pick = (k: string) => params.get(k) || undefined
-  const target: SpacesLinkTarget = { address }
+  const target: SpacesLinkTarget = { orgAddress }
   const spaceId = pick('spaceId'), assetId = pick('assetId'), messageId = pick('messageId'), memberId = pick('memberId')
   const inviteToken = pick('invite')
   if (spaceId) target.spaceId = spaceId
@@ -129,4 +132,3 @@ export function parseSpacesLink(input: string): SpacesLinkTarget | null {
   if (inviteToken) target.inviteToken = inviteToken
   return target
 }
-

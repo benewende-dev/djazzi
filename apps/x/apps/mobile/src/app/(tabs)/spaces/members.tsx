@@ -1,17 +1,22 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { CommonActions } from 'expo-router/react-navigation';
 import * as Haptics from 'expo-haptics';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, ScrollView, Text, TextInput } from 'react-native';
 import type { Member, MemberRole, Space } from '@rowboat/spaces-protocol';
+import { SpacesLive } from '@x/spaces-client';
 
 import { Avatar } from '@/components/avatar';
+import { DriPicker } from '@/components/dri-picker';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
 import { StatusBanner } from '@/components/status-banner';
+import { useSpacesAccount } from '@/lib/spaces/account';
+import { autonomyLine } from '@/lib/spaces/autonomy';
 import { peekRoster, peekValue, saveRoster, saveValue } from '@/lib/spaces/cache';
 import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
-import { markSpacesChanged, useOrgClient } from '@/lib/spaces/invites';
+import { markSpacesChanged, canInvite, useOrg, useOrgClient, useOrgSettings } from '@/lib/spaces/invites';
 import { isDeparted, memberLabel } from '@/lib/spaces/profiles';
+import { openMember } from '@/lib/spaces/open-member';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
@@ -19,27 +24,26 @@ import { type } from '@/theme/type';
 type RosterMember = Member & { role?: MemberRole };
 
 // A space's people (2026-11-02, desktop's members popover): who's here, and
-// on top, Invite (the space's link, for anyone) and Add people (your
-// contacts, people or your own agents). A DM's membership is fixed and an
-// archived space takes no one new, so neither shows there. Anyone in a
-// space invites to it (2026-11-09).
+// on top, Invite (a link, for people not in the org yet) and Add people (org
+// members, people or agents). A DM's membership is fixed and an archived
+// space takes no one new, so neither shows there.
 //
-// Managing the space (2026-11-13, desktop member-admin.tsx and
-// space-settings.tsx, #1376), with the server's rules (harbor spec §4 Roles):
-// anyone in it renames it (not while archived) or leaves it; an admin of it
-// makes a person an admin or a member again, removes anyone else, archives,
-// unarchives and deletes it. An agent is never an admin, and the only admin
-// can't step down. Every destructive act asks first; delete asks for the
-// name on iOS, as the desktop does.
+// Who runs it (2026-12-02, autonomous spaces; harbor spec §5): a shared space
+// is regular or autonomous, run by its DRI, a team agent. Any member may name
+// another DRI or make it regular again, as any member renames it; there is no
+// owner. The charter is CHARTER.md in Files, edited as any file.
 export default function MembersScreen() {
   const colors = useColors();
   const navigation = useNavigation();
   const params = useLocalSearchParams<{ org: string; space: string; title: string; me: string }>();
   const client = useOrgClient(params.org);
-  const mayInvite = true;
+  const org = useOrg(params.org);
+  const settings = useOrgSettings(client, params.org);
+  const mayInvite = canInvite(settings, org?.role);
 
   const [members, setMembers] = useState<RosterMember[] | null>(() => peekRoster(params.org, params.space) ?? null);
   // Roles come only from the server's answer: no admin act runs on a cached role.
+  const [orgAdminCount, setOrgAdminCount] = useState<number>();
   const [fresh, setFresh] = useState(false);
   const [space, setSpace] = useState<Space | undefined>(() =>
     peekValue<Space[]>(`spaces:${params.org}`)?.find((s) => s.id === params.space),
@@ -47,6 +51,10 @@ export default function MembersScreen() {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const account = useSpacesAccount();
+  // The org's roster, for the team agents that may be named DRI (any in the org, not only this space's).
+  const [orgMembers, setOrgMembers] = useState<Member[]>([]);
+  const [choosingDri, setChoosingDri] = useState(false);
 
   const reloadMembers = useCallback(
     () =>
@@ -62,6 +70,11 @@ export default function MembersScreen() {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      void client.orgRoster().then(({ members }) => {
+        if (cancelled) return;
+        setOrgAdminCount(members.filter(m => m.role === 'admin' && !isDeparted(m)).length);
+        setOrgMembers(members);
+      }).catch(() => {});
       client
         .listMembers(params.space)
         .then((list) => {
@@ -92,7 +105,6 @@ export default function MembersScreen() {
   const open = shared && !space.archived;
   const name = space?.name ?? params.title;
   const isAdmin = shared && fresh && members?.find((m) => m.id === params.me)?.role === 'admin';
-  const adminCount = (members ?? []).filter((m) => m.role === 'admin').length;
 
   // The space as it now stands, everywhere this phone shows it: this screen,
   // Home's saved list (Home reloads on focus), and the chat underneath, whose
@@ -109,6 +121,26 @@ export default function MembersScreen() {
       }
     }
   };
+
+  // Live (2026-12-02, autonomous spaces): who runs the space can change while this screen is open, from the
+  // desktop, another member, or the DRI leaving. `space_autonomy_changed` carries the whole space, as
+  // `space_renamed` does, so either is applied as it stands. The ref keeps the socket from following applySpace.
+  const applyRef = useRef(applySpace);
+  useEffect(() => {
+    applyRef.current = applySpace;
+  });
+  useEffect(() => {
+    const live = new SpacesLive({ baseUrl: `https://${params.org}`, token: () => account.getAccessToken() });
+    const off = live.subscribe(params.space, (frame) => {
+      if (frame.kind !== 'event') return;
+      const event = frame.event;
+      if (event.type === 'space_autonomy_changed' || event.type === 'space_renamed') applyRef.current(event.space);
+    });
+    return () => {
+      off();
+      live.close();
+    };
+  }, [params.org, params.space, account]);
 
   // Gone from the space (left or deleted): Home drops it and the stack unwinds to it.
   const goneFromSpace = () => {
@@ -134,15 +166,54 @@ export default function MembersScreen() {
   const rename = () => {
     const next = draft?.trim();
     setDraft(null);
-    if (!next || !space || next === space.name) return;
+    if (!next || !space || space.isDefault || next === space.name) return;
     void run(async () => applySpace(await client.renameSpace(params.space, next)), "Couldn't rename the space");
+  };
+
+  // --- who runs the space (2026-12-02, autonomous spaces) -------------------
+
+  const nameOf = (id: string) => {
+    const m = members?.find((x) => x.id === id) ?? orgMembers.find((x) => x.id === id);
+    return m ? memberLabel(m) : 'Unknown member';
+  };
+
+  // Naming a DRI starts no agent's turn (spec §5): the agent joins if it is not here, and that is all.
+  const nameDri = (dri: string) => {
+    setChoosingDri(false);
+    if (!space || (space.autonomous && space.dri === dri)) return;
+    void run(async () => {
+      applySpace(await client.setAutonomy(params.space, dri));
+      await reloadMembers();
+    }, "Couldn't change who runs the space");
+  };
+
+  const confirmRegular = () =>
+    Alert.alert(`Make #${name} regular?`, 'It no longer has a DRI: work asked of no one waits for someone to take it. The charter stays as a file.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Make regular', onPress: () => void run(async () => applySpace(await client.setAutonomy(params.space, null)), "Couldn't change who runs the space") },
+    ]);
+
+  const autonomyMenu = () => {
+    if (!space?.autonomous) {
+      setChoosingDri((v) => !v);
+      return;
+    }
+    const acts = [
+      { label: space.dri ? 'Change DRI' : 'Name a DRI', run: () => setChoosingDri(true) },
+      { label: 'Make regular', run: confirmRegular },
+    ];
+    if (process.env.EXPO_OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions({ options: [...acts.map((a) => a.label), 'Cancel'], cancelButtonIndex: acts.length }, (i) => acts[i]?.run());
+      return;
+    }
+    Alert.alert('Who runs it', undefined, [{ text: 'Cancel', style: 'cancel' }, ...acts.map((a) => ({ text: a.label, onPress: a.run }))], { cancelable: true });
   };
 
   // --- an admin's acts on one member (desktop member-admin.tsx) -------------
 
   const setRole = (m: RosterMember, role: MemberRole) =>
     void run(async () => {
-      await client.setSpaceRole(params.space, m.id, role);
+      await client.setMemberRole(m.id, role);
       await reloadMembers();
     }, "Couldn't change their role");
 
@@ -152,7 +223,7 @@ export default function MembersScreen() {
       `Remove ${m.displayName} from #${name}?`,
       m.kind === 'agent'
         ? 'It stops seeing this space and answering here. What it wrote stays.'
-        : 'They stop seeing this space, and their agents leave with them. What they wrote stays; someone in the space can invite them back.',
+        : 'They leave this space. What they wrote stays; someone in the space can invite them back.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -175,7 +246,7 @@ export default function MembersScreen() {
     const acts: { label: string; destructive?: boolean; run: () => void }[] = [];
     if (m.kind !== 'agent') {
       if (m.role === 'admin') {
-        if (!self || adminCount > 1) acts.push({ label: self ? 'Step down as admin' : 'Remove admin', run: () => setRole(m, 'member') });
+        if (!self || (orgAdminCount ?? 0) > 1) acts.push({ label: self ? 'Step down as admin' : 'Remove admin', run: () => setRole(m, 'member') });
       } else {
         acts.push({ label: 'Make admin', run: () => setRole(m, 'admin') });
       }
@@ -183,6 +254,9 @@ export default function MembersScreen() {
     if (!self) acts.push({ label: `Remove from #${name}`, destructive: true, run: () => confirmRemove(m) });
     return acts;
   };
+
+  // Everyone's row opens their profile (2026-11-30); an admin's menu starts with it.
+  const openProfile = (m: RosterMember) => openMember({ org: params.org, me: params.me, id: m.id, member: m });
 
   const memberMenu = (m: RosterMember, acts: ReturnType<typeof actsOn>) => {
     const title = m.displayName;
@@ -195,11 +269,17 @@ export default function MembersScreen() {
       );
       return;
     }
-    // Android has no action sheet; an alert holds the (at most two) acts and Cancel.
-    Alert.alert(title, undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      ...acts.map((a) => ({ text: a.label, style: a.destructive ? ('destructive' as const) : ('default' as const), onPress: a.run })),
-    ]);
+    // Android has no action sheet, and its alert holds three buttons at most:
+    // Cancel gives way to a third act, and tapping outside closes it.
+    Alert.alert(
+      title,
+      undefined,
+      [
+        ...(acts.length < 3 ? [{ text: 'Cancel', style: 'cancel' as const }] : []),
+        ...acts.map((a) => ({ text: a.label, style: a.destructive ? ('destructive' as const) : ('default' as const), onPress: a.run })),
+      ],
+      { cancelable: true },
+    );
   };
 
   // --- the space itself (desktop space-admin-dialogs.tsx) -------------------
@@ -208,7 +288,7 @@ export default function MembersScreen() {
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     Alert.alert(
       `Leave #${name}?`,
-      "You'll stop seeing it, and your agents leave with you. What you wrote stays; someone in the space can invite you back.",
+      "You leave this space. What you wrote stays; someone in the space can invite you back.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -287,7 +367,7 @@ export default function MembersScreen() {
             onPress={() => router.push({ pathname: '/spaces/add-people', params: { org: params.org, space: params.space, title: name, me: params.me } })}
           >
             <Glyph icon="sf:person.2" />
-            <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>Add people and your agents</Text>
+            <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>Add people from {org?.name ?? 'the org'}</Text>
             <Chevron />
           </Row>
         </Group>
@@ -301,7 +381,7 @@ export default function MembersScreen() {
               value={draft ?? name}
               onChangeText={setDraft}
               onEndEditing={rename}
-              editable={open && !busy}
+              editable={open && !busy && !space.isDefault}
               maxLength={100}
               returnKeyType="done"
               autoCorrect={false}
@@ -313,16 +393,44 @@ export default function MembersScreen() {
         </Group>
       ) : null}
 
+      {shared ? (
+        <Group
+          label="Who runs it"
+          footer={space.autonomous
+            ? space.dri
+              ? 'Its DRI runs it: work asked of no one goes to them. Its charter is CHARTER.md in Files. Any member can change this.'
+              : 'Its DRI left, so no one runs it until a member names another.'
+            : 'The people and agents in it, as in any space. Make it autonomous to have a team agent run it.'}
+        >
+          <Row first disabled={busy} {...(open && fresh && members?.some((m) => m.id === params.me) ? { onPress: autonomyMenu } : {})}>
+            <Glyph icon={space.autonomous ? 'sf:sparkles' : 'sf:person.2'} />
+            <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{autonomyLine(space, nameOf)}</Text>
+            {open ? <Chevron /> : null}
+          </Row>
+        </Group>
+      ) : null}
+      {shared && choosingDri ? (
+        <DriPicker
+          members={orgMembers}
+          space={space}
+          value={space.autonomous ? space.dri : undefined}
+          onChange={nameDri}
+          disabled={busy}
+          label={space.autonomous ? 'Choose a DRI' : 'Make autonomous with'}
+          footer="A team agent. It joins the space if it isn't in it; nothing starts until someone asks."
+        />
+      ) : null}
+
       {members === null && !error ? <ActivityIndicator /> : null}
       {sorted.length > 0 ? (
         <Group
           label={`${sorted.length} ${sorted.length === 1 ? 'member' : 'members'}`}
-          footer={isAdmin ? 'Tap someone to make them an admin or remove them. A space keeps at least one admin.' : undefined}
+          footer={isAdmin ? 'Tap someone to see their profile, make them an admin or remove them. Roles apply across the organization.' : undefined}
         >
           {sorted.map((m, i) => {
             const acts = actsOn(m);
             return (
-              <Row key={m.id} first={i === 0} disabled={busy} onPress={acts.length > 0 ? () => memberMenu(m, acts) : undefined}>
+              <Row key={m.id} first={i === 0} disabled={busy} onPress={acts.length > 0 ? () => memberMenu(m, [{ label: 'View profile', run: () => openProfile(m) }, ...acts]) : () => openProfile(m)}>
                 <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} />
                 <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>
                   {memberLabel(m)}
@@ -333,7 +441,7 @@ export default function MembersScreen() {
                 ) : m.role === 'admin' ? (
                   <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Admin</Text>
                 ) : null}
-                {acts.length > 0 ? <Glyph icon="sf:ellipsis" tint={colors.tertiaryLabel} /> : null}
+                {acts.length > 0 ? <Glyph icon="sf:ellipsis" tint={colors.tertiaryLabel} /> : <Chevron />}
               </Row>
             );
           })}
@@ -341,8 +449,8 @@ export default function MembersScreen() {
       ) : null}
 
       {shared && fresh ? (
-        <Group footer={isAdmin ? undefined : 'Only an admin of this space can archive or delete it.'}>
-          {isAdmin ? (
+        <Group footer={isAdmin ? undefined : 'Only an organization admin can archive or delete it.'}>
+          {isAdmin && !space.isDefault ? (
             <Row first disabled={busy} onPress={space.archived ? unarchive : confirmArchive}>
               <Glyph icon={space.archived ? 'sf:tray.and.arrow.up' : 'sf:archivebox'} />
               <Text style={{ flex: 1, ...type.body, color: colors.label }}>{space.archived ? 'Unarchive space' : 'Archive space'}</Text>
@@ -352,7 +460,7 @@ export default function MembersScreen() {
             <Glyph icon="sf:rectangle.portrait.and.arrow.right" tint={colors.destructive} />
             <Text style={{ flex: 1, ...type.body, color: colors.destructive }}>Leave #{name}</Text>
           </Row>
-          {isAdmin ? (
+          {isAdmin && !space.isDefault ? (
             <Row disabled={busy} onPress={confirmDelete}>
               <Glyph icon="sf:trash" tint={colors.destructive} />
               <Text style={{ flex: 1, ...type.body, color: colors.destructive }}>Delete space</Text>
