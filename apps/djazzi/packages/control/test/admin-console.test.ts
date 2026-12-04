@@ -579,6 +579,16 @@ describe('automatic messages', () => {
   const inboxOf = async (app: ReturnType<typeof setup>['app'], token: string) =>
     (await (await app.request('/v1/notifications', { headers: { authorization: `Bearer ${token}` } })).json()) as { data: Array<{ title: string }>; unread: number };
 
+  it('lets its email opt out, though the console list leaves it out', async () => {
+    const { app, links, store } = setup({ autoMessages: true });
+    await inboxOf(app, 'tok-awa');
+    const [welcome] = await store.inbox(AWA.id, 10);
+    const token = links.token(welcome.notice.id, AWA.id);
+    expect(await (await app.request(`/n/u/${token}`)).text()).toContain('Me désinscrire');
+    await app.request(`/n/u/${token}`, { method: 'POST' });
+    expect((await store.listAccounts(T0)).find((s) => s.account.id === AWA.id)?.account.emailOptOutAt).toBeTypeOf('number');
+  });
+
   it('welcomes a new account once, in the app and by email, out of the console list', async () => {
     const { app, as, mailer } = setup({ autoMessages: true });
     expect((await inboxOf(app, 'tok-awa')).data.map((n) => n.title)).toEqual(['Bienvenue sur Djazzi']);

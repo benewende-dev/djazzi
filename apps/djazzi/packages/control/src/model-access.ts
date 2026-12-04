@@ -400,6 +400,20 @@ function withoutAuto(c: Catalog): Catalog {
   return { ...c, settings, free: c.free.filter((m) => m !== AUTO_MODEL) };
 }
 
+/**
+ * OpenRouter tries `models` in turn when the first fails, unchecked
+ * (04/12/2026, revue du relais): only the ones this plan opens are kept, and
+ * never the router, whose pool routeWithin alone bounds. null: nothing to change.
+ */
+function openFallbacks(c: Catalog, plan: Plan, body: Record<string, unknown>): Record<string, unknown> | null {
+  if (!('models' in body)) return null;
+  const listed: unknown[] = Array.isArray(body.models) ? body.models : [];
+  const kept = listed.filter((m): m is string => typeof m === 'string' && m !== AUTO_MODEL && accessFor(c, plan, m).kind === 'open');
+  if (Array.isArray(body.models) && kept.length === listed.length) return null;
+  const { models: _all, ...rest } = body;
+  return kept.length ? { ...rest, models: kept } : rest;
+}
+
 function fitModel(c: Catalog, plan: Plan, path: string, raw: string, known?: Set<string> | null): PolicyResult | null {
   const policy = policyFor(c, plan);
   if (policy) return applyPolicy(policy, path, raw);
@@ -419,7 +433,13 @@ function fitModel(c: Catalog, plan: Plan, path: string, raw: string, known?: Set
   const open = requested !== null && accessFor(c, plan, requested).kind === 'open' && (image || stillListed(known, requested));
   // « Automatique » goes out as named, then routeWithin bounds it.
   if (open && requested === AUTO_MODEL) return { ok: true, body: raw, requested, served: AUTO_MODEL };
-  if (!requested || open) return null;
+  if (open) {
+    const kept = openFallbacks(c, plan, body);
+    return kept ? { ok: true, body: JSON.stringify(kept), requested, served: requested } : null;
+  }
+  // DJAZZI(04/12/2026, revue du relais): a call naming no model gets the
+  // plan's default too; OpenRouter would otherwise take `models` or the
+  // default of our own account, which no plan chose.
   const served = defaultModel(c, plan, known);
   if (!served) return { ok: false, status: 403, code: 'not_in_plan', message: 'This plan does not include this model' };
   // OpenRouter's own fallbacks could name the closed model again.

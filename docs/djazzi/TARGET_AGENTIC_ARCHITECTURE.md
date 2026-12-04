@@ -271,13 +271,15 @@ Décidé le 30/09/2026, réglable depuis la console d'admin depuis le 03/10/2026
 
 **Ce que voit chaque forfait** (`GET /v1/llm/models`) : un modèle masqué n'apparaît pas ; un modèle d'un forfait au-dessus reste visible, **avec un cadenas et le forfait qui l'ouvre** (« dès Pro max »), choix du propriétaire du 03/10/2026, et ne s'appelle pas. Chaque modèle porte `djazzi` : son éditeur, son point fort, « Conseillé », et `unlock` s'il est verrouillé. Le défaut du forfait vient en premier, puisque le cœur choisit le premier modèle listé pour une installation neuve. Découverte voit sa liste, et en cadenas les seuls modèles réglés : les centaines d'autres noieraient la liste gratuite.
 
-**Un appel vers un modèle que le forfait n'ouvre pas est remplacé, pas refusé** : par le premier modèle « Conseillé » ouvert au forfait, dans l'ordre des éditeurs, sinon par le défaut de Découverte. Même raison que pour Découverte ci-dessous.
+**Un appel vers un modèle que le forfait n'ouvre pas est remplacé, pas refusé** : par le premier modèle « Conseillé » ouvert au forfait, dans l'ordre des éditeurs, sinon par le défaut de Découverte. Même raison que pour Découverte ci-dessous. Un appel qui ne nomme aucun modèle reçoit aussi ce défaut, et la liste de secours `models` qu'OpenRouter essaie si le premier échoue ne garde que les modèles ouverts au forfait, jamais « Automatique » (04/12/2026).
+
+**Le relais ne sert que les routes des apps** (04/12/2026) : `POST /v1/llm/chat/completions`, `POST /v1/llm/systemone` et `GET /v1/llm/models` (avec sa requête, et ses sous-chemins). Toute autre route répond 404 avant le quota, sans rien envoyer à OpenRouter : notre clé ouvre tout son compte (`/key` et `/credits` montreraient notre solde), et les autres appels (`/completions`, `/responses`…) échapperaient au contrôle des modèles.
 
 **Découverte** n'appelle que sa liste, réglée dans la console (l'ordre compte : le premier est le défaut). Tant qu'aucune n'est enregistrée, c'est celle du code (`DISCOVERY_MODELS`, `catalog.ts`), testée en français le 30/09/2026 : **DeepSeek V4.1 Flash** par défaut, au choix du propriétaire, puis **GPT-6 Luna** si le premier échoue. Le plan de contrôle applique la liste :
 
 - un modèle hors liste est **remplacé** par le défaut, pas refusé : le travail de fond du cœur (notes, titres, connaissances) demande ses propres modèles et doit continuer de tourner ;
 - chaque appel part avec la liste entière dans `models`, pour qu'OpenRouter passe au suivant si l'un tombe, et avec la **réflexion coupée** : sans elle, DeepSeek dépense les jetons de la réponse à réfléchir et ne rend rien ;
-- la génération d'images et les autres routes que `/chat/completions` sont **refusées** (403 `not_in_plan`) avant le quota, sans ouvrir de session ;
+- la génération d'images est **refusée** (403 `not_in_plan`) avant le quota, sans ouvrir de session ;
 - le catalogue `GET /v1/llm/models` ne montre que la liste ouverte, pour que le sélecteur ne propose rien qui serait remplacé ;
 - l'enregistrement d'usage garde le modèle demandé à côté du modèle servi.
 

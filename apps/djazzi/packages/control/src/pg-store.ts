@@ -832,6 +832,11 @@ export class PgStore implements ControlStore {
     return rows.map(toNotice);
   }
 
+  async notification(id: string): Promise<Notice | null> {
+    const { rows } = await this.db.query<NoticeRow>(`SELECT ${NOTICE_COLUMNS} FROM djazzi.notifications n WHERE n.id = $1`, [id]);
+    return rows[0] ? toNotice(rows[0]) : null;
+  }
+
   async saveNotification(n: Notice) {
     await this.db.query(
       `INSERT INTO djazzi.notifications (id, title, body, button, target, link, audience, account_id, app, email, send_at, created_at, created_by, cancelled_at, test)
