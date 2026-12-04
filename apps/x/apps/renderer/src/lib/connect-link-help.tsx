@@ -130,7 +130,13 @@ function listenForConnection(): void {
   stopListening = null
   try {
     if (typeof window.ipc?.on === 'function') {
-      stopListening = window.ipc.on('composio:didConnect', () => dismissConnectLinkHelp())
+      stopListening = window.ipc.on('composio:didConnect', (event) => {
+        // DJAZZI(04/12/2026): the person is left on the browser's « C'est
+        // connecté » page; the app comes back to the front by itself. Only on
+        // success, and only while a sign-in from this picker is waiting.
+        if (pending && event?.success) void window.ipc.invoke('app:focusMainWindow', null).catch(() => {})
+        dismissConnectLinkHelp()
+      })
     }
   } catch {
     // the web app has no IPC events: the person closes the picker

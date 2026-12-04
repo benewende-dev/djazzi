@@ -59,17 +59,29 @@ describe('showConnectLinkHelp', () => {
   })
 
   it('closes itself once the account is connected', async () => {
-    let onConnect: (() => void) | undefined
+    let onConnect: ((event: unknown) => void) | undefined
     const off = vi.fn()
     const invoke = vi.fn(async () => ({ browsers }))
-    const ipc = { invoke, on: vi.fn((_channel: string, handler: () => void) => { onConnect = handler; return off }) }
+    const ipc = { invoke, on: vi.fn((_channel: string, handler: (event: unknown) => void) => { onConnect = handler; return off }) }
     vi.stubGlobal('ipc', ipc)
     ;(window as unknown as { ipc: unknown }).ipc = ipc
     showConnectLinkHelp(link)
     expect(ipc.on).toHaveBeenCalledWith('composio:didConnect', expect.any(Function))
-    onConnect!()
+    onConnect!({ toolkitSlug: 'gmail', success: true })
+    expect(invoke).toHaveBeenCalledWith('app:focusMainWindow', null)
     expect(toast.dismiss).toHaveBeenCalledWith('composio-connect-link')
     expect(off).toHaveBeenCalled()
+  })
+
+  it('stays in the browser when the connection failed', async () => {
+    let onConnect: ((event: unknown) => void) | undefined
+    const invoke = vi.fn(async () => ({ browsers }))
+    const ipc = { invoke, on: vi.fn((_channel: string, handler: (event: unknown) => void) => { onConnect = handler; return vi.fn() }) }
+    vi.stubGlobal('ipc', ipc)
+    ;(window as unknown as { ipc: unknown }).ipc = ipc
+    showConnectLinkHelp(link)
+    onConnect!({ toolkitSlug: 'gmail', success: false, error: 'denied' })
+    expect(invoke).not.toHaveBeenCalledWith('app:focusMainWindow', null)
   })
 
   it('never shows up after being dismissed while the browsers are listed', async () => {
