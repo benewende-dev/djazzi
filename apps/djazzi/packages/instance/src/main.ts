@@ -43,6 +43,18 @@ await seedWorkdir({
     // dedicated CAD interpreter must be passed explicitly to this server.
     env: { ROWBOAT_WORKDIR: workDir, API_URL: required('API_URL'), DJAZZI_CAD_PYTHON: process.env.DJAZZI_CAD_PYTHON ?? 'python3' },
   },
+  // Games (30/11/2026): the engines are pinned in the image under DJAZZI_GAME_ROOT.
+  gameServer: {
+    command: process.execPath,
+    args: [fileURLToPath(new URL('./game-mcp-main.js', import.meta.url))],
+    env: {
+      ROWBOAT_WORKDIR: workDir,
+      PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
+      HOME: process.env.HOME ?? workDir,
+      DJAZZI_GAME_ROOT: process.env.DJAZZI_GAME_ROOT ?? '/opt/djazzi-game',
+      DJAZZI_CHROMIUM: process.env.DJAZZI_CHROMIUM ?? '/usr/bin/chromium',
+    },
+  },
 });
 
 const child = spawn(process.execPath, [required('ROWBOAT_SERVER_ENTRY')], {

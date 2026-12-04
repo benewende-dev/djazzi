@@ -1,0 +1,17 @@
+{
+  "title": "{{TITLE}}",
+  "tagline": "{{TAGLINE}}",
+  "version": "0.1.0",
+  "template": "phaser-adventure",
+  "engine": { "phaser": "4.2.1" },
+  "seed": 11,
+  "look": {
+    "sky": ["#1b1530", "#57305a", "#d0685a", "#f2b06b"],
+    "hills": ["#2a2140", "#3d2b4f", "#5a3a5c"],
+    "ground": "#6b4a3a",
+    "grass": "#7d9a4a",
+    "hero": "#F2B544",
+    "enemy": "#c2453a",
+    "gem": "#7fe0d0"
+  }
+}

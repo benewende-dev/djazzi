@@ -5,6 +5,7 @@ import { CAD_SKILL_SECTION } from './cad-skill.js';
 import { REA_SERVER_NAME, type ReaServer } from './rea.js';
 import { REA_SKILL, REA_SKILL_DIR } from './rea-skill.js';
 import { seedLibrary } from './library.js';
+import { GAME_SERVER_NAME, GAME_SKILL, GAME_SKILL_DIR } from './game-skill.js';
 
 // Prepares an instance workdir before rowboat-server boots (roadmap phase 0,
 // 30/09/2026). Only files the upstream already reads are written, in their
@@ -28,6 +29,8 @@ export interface SeedOptions {
   mediaServer?: { command: string; args: string[]; env: Record<string, string> };
   /** How it starts the motion design MCP server (motion-mcp-main.ts, 08/10/2026). */
   motionServer?: { command: string; args: string[]; env: Record<string, string> };
+  /** How it starts the game MCP server (game-mcp-main.ts, 30/11/2026). */
+  gameServer?: { command: string; args: string[]; env: Record<string, string> };
   /** Managed REA runtime; null explicitly disables it on the next boot. */
   reaServer?: ReaServer | null;
   /** The generated skill library to copy into the workdir (library.ts LIBRARY_SOURCE); unset: left as it is. */
@@ -217,6 +220,16 @@ export async function seedWorkdir(opts: SeedOptions): Promise<void> {
     const skillDir = path.join(opts.workDir, 'skills', MOTION_SKILL_DIR);
     await fs.mkdir(skillDir, { recursive: true });
     await fs.writeFile(path.join(skillDir, 'SKILL.md'), MOTION_SKILL + CAD_SKILL_SECTION);
+  }
+
+  if (opts.gameServer) {
+    const mcpFile = path.join(config, 'mcp.json');
+    const mcp = (await readJson(mcpFile)) ?? {};
+    const servers = (mcp.mcpServers && typeof mcp.mcpServers === 'object' ? mcp.mcpServers : {}) as Record<string, unknown>;
+    await writeJson(mcpFile, { ...mcp, mcpServers: { ...servers, [GAME_SERVER_NAME]: { type: 'stdio', ...opts.gameServer } } });
+    const skillDir = path.join(opts.workDir, 'skills', GAME_SKILL_DIR);
+    await fs.mkdir(skillDir, { recursive: true });
+    await fs.writeFile(path.join(skillDir, 'SKILL.md'), GAME_SKILL);
   }
 
   if (opts.reaServer !== undefined) {

@@ -21,6 +21,68 @@ COPY apps/djazzi/engines/rea/providers.json /providers.json
 COPY apps/djazzi/engines/rea/install-providers.py /install-providers.py
 RUN python3 /install-providers.py /providers.json /opt/djazzi-analysis
 
+# DJAZZI(30/11/2026): games (game-mcp.ts). Godot with only the export
+# templates we use (web, Windows, Linux, macOS: not 1.28 GB of them), butler
+# for itch.io, earshot for sound effects, and the web engines from their
+# lockfile; each one pinned by version and checksum.
+FROM node:22-bookworm-slim AS game
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl unzip git python3 python3-venv \
+ && rm -rf /var/lib/apt/lists/*
+ARG GODOT_VERSION=4.7.2
+ARG GODOT_SHA256=cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4
+ARG GODOT_TEMPLATES_SHA256=f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011
+ARG BUTLER_VERSION=15.32.0
+ARG BUTLER_SHA256=5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3
+ARG EARSHOT_COMMIT=7a7f7c5c70d4a763a1eca4b3666af7c77e313f97
+WORKDIR /tmp/game
+# The butler zip keeps its files under linux-amd64/ ; -j puts butler and its 7z libraries side by side.
+RUN set -eu \
+ && G=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable \
+ && curl -fsSLo godot.zip "$G/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
+ && echo "${GODOT_SHA256}  godot.zip" | sha256sum -c - \
+ && unzip -q godot.zip && mkdir -p /opt/djazzi-game/godot \
+ && mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /opt/djazzi-game/godot/godot && rm godot.zip \
+ && curl -fsSLo templates.tpz "$G/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
+ && echo "${GODOT_TEMPLATES_SHA256}  templates.tpz" | sha256sum -c - \
+ && T=/opt/djazzi-game/godot-data/godot/export_templates/${GODOT_VERSION}.stable && mkdir -p "$T" \
+ && unzip -q -j templates.tpz templates/version.txt templates/icudt_godot.dat templates/web_nothreads_release.zip \
+      templates/linux_release.x86_64 templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe \
+      templates/macos.zip -d "$T" \
+ && rm templates.tpz \
+ && curl -fsSLo butler.zip "https://github.com/itchio/butler/releases/download/v${BUTLER_VERSION}/butler-linux-amd64.zip" \
+ && echo "${BUTLER_SHA256}  butler.zip" | sha256sum -c - \
+ && mkdir -p /opt/djazzi-game/butler && unzip -q -j butler.zip -d /opt/djazzi-game/butler && rm butler.zip \
+ && chmod +x /opt/djazzi-game/butler/butler /opt/djazzi-game/godot/godot
+# earshot in its own venv, on the same Debian Python as the final image.
+RUN python3 -m venv /opt/djazzi-game/earshot \
+ && /opt/djazzi-game/earshot/bin/pip install --no-cache-dir "earshot @ git+https://github.com/Leonxlnx/earshot@${EARSHOT_COMMIT}" \
+ && /opt/djazzi-game/earshot/bin/earshot --version
+COPY apps/djazzi/engines/game/ /tmp/game/engines/
+RUN cd /tmp/game/engines && npm ci --ignore-scripts --no-audit --no-fund \
+ && node copy-vendor.mjs node_modules /opt/djazzi-game/vendor
+# The CC0 soldiers and surfaces of the 3D action template (assets.lock): each
+# file checked against its sha256, then the soldier trimmed to the animations
+# the template plays (make-characters.py).
+RUN set -eu; cd /tmp/game/engines; A=/tmp/game/assets; \
+    grep -v '^#' assets.lock | while read -r sum url dest; do \
+      [ -n "$sum" ] || continue; mkdir -p "$(dirname "$A/$dest")"; \
+      curl -fsSLo "$A/$dest" "$url"; echo "$sum  $A/$dest" | sha256sum -c -; \
+    done; \
+    cp -r "$A/textures" /opt/djazzi-game/vendor/textures; \
+    printf 'Poly Haven, CC0 1.0 (domaine public) : https://polyhaven.com/license\n' > /opt/djazzi-game/vendor/textures/LICENSE.txt; \
+    unzip -q -j "$A/ual.zip" '*/Godot/AnimationLibrary_Godot_Standard.glb' -d "$A"; \
+    python3 -I make-characters.py "$A/AnimationLibrary_Godot_Standard.glb" /opt/djazzi-game/vendor/characters; \
+    mkdir -p /opt/djazzi-game/library && cp "$A/AnimationLibrary_Godot_Standard.glb" /opt/djazzi-game/library/; \
+    rm -rf "$A" /tmp/game/engines
+COPY apps/djazzi/packages/instance/game-templates /opt/djazzi-game/templates
+# A Godot template that does not run fails the image, not the person's first game.
+RUN set -eu; for t in /opt/djazzi-game/templates/godot-*; do \
+      out="$( /opt/djazzi-game/godot/godot --headless --path "$t" --import 2>&1; /opt/djazzi-game/godot/godot --headless --path "$t" --quit-after 120 2>&1 )"; \
+      if echo "$out" | grep -E "SCRIPT ERROR|Parse Error|Failed to load script"; then exit 1; fi; \
+      rm -rf "$t/.godot"; \
+    done
+
 FROM node:22-bookworm AS build
 RUN corepack enable && corepack prepare pnpm@10.20.0 --activate \
  && apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
@@ -94,11 +156,13 @@ ENV NODE_ENV=production \
     JAVA_HOME=/opt/djazzi-java \
     REA_JADX_MCP_JAR=/opt/djazzi-analysis/jadx-headless-mcp.jar \
     REA_BROWSER_EXECUTABLE=/usr/bin/chromium \
+    DJAZZI_GAME_ROOT=/opt/djazzi-game \
     PORT=8080
 WORKDIR /app
 COPY --from=rea /opt/djazzi-rea /opt/djazzi-rea
 COPY --from=rea-java /opt/java/openjdk /opt/djazzi-java
 COPY --from=rea-providers /opt/djazzi-analysis /opt/djazzi-analysis
+COPY --from=game /opt/djazzi-game /opt/djazzi-game
 COPY --from=build /src/apps/x/apps/server/dist-headless ./server
 COPY --from=build /src/apps/djazzi/packages/instance/package.json ./instance/package.json
 COPY --from=build /src/apps/djazzi/packages/instance/dist ./instance/dist

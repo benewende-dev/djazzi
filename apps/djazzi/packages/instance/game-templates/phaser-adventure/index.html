@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>{{TITLE}}</title>
+<!-- Le moteur est dans vendor/, jamais chargé d'un autre site : le jeu marche hors ligne et sur itch.io. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0b14; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #game { position: fixed; inset: 0; }
+  canvas { display: block; image-rendering: pixelated; }
+  /* Un jeu de plateforme se joue en largeur : en portrait sur téléphone, on le dit une fois, sans bloquer. */
+  #rotate { display: none; position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 10px 16px; border-radius: 999px; background: rgba(244,241,234,.12); color: #F4F1EA; font: 600 14px system-ui, sans-serif; white-space: nowrap; }
+  @media (orientation: portrait) and (pointer: coarse) { #rotate { display: block; } }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="rotate" onclick="this.remove()">Tournez le téléphone pour jouer en grand</div>
+<script src="./vendor/phaser/phaser.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

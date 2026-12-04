@@ -5,7 +5,7 @@ Le code propre à Djazzi : les packages `@djazzi/*`. C'est un espace de travail 
 | Package | Rôle | Conception |
 |---|---|---|
 | `packages/control` | Le plan de contrôle : remplace le backend Rowboat Labs en servant les mêmes routes `/v1/*` | `TARGET_AGENTIC_ARCHITECTURE.md` §3.5 |
-| `packages/instance` | Le lanceur d'une instance : prépare le dossier de travail, démarre `rowboat-server` sur la boucle locale, ouvre le portier ; le serveur MCP `djazzi-media` (vidéo, voix, musique) | `TARGET_AGENTIC_ARCHITECTURE.md` §3.1 et §3.5 |
+| `packages/instance` | Le lanceur d'une instance : prépare le dossier de travail, démarre `rowboat-server` sur la boucle locale, ouvre le portier ; les serveurs MCP `djazzi-media` (vidéo, voix, musique) et `djazzi-game` (jeux) | `TARGET_AGENTIC_ARCHITECTURE.md` §3.1 et §3.5 |
 | `packages/spaces` | Les espaces d'équipe, hébergés chez nous (décidé le 02/10/2026) : l'image de Harbor (`apps/harbor`, intact), ses pages dans la langue du visiteur (`src/pages.ts`) | « Les espaces » ci-dessous |
 | `packages/desktop` | L'app de bureau Djazzi : la marque appliquée au build (`scripts/brand.mjs`), l'icône, et le lien qui branche l'app sur l'instance du compte après la connexion (`src/cloud-link.ts`) | `TARGET_AGENTIC_ARCHITECTURE.md` §3.5 « Les instances », §3.13 |
 
@@ -156,6 +156,8 @@ Le script refuse d'écrire sans `--yes`. Chaque ancre doit se trouver exactement
 **Le modeleur 3D du Studio** (13/10/2026) partage sa page embarquée et son schéma de scène entre Mac et mobile, dans `desktop/assets/motion/` et `instance/src/cad-scene.ts`. Les calculs passent par le MCP Motion de l’instance ; les limites, variantes et exports sont décrits dans [CADQUERY.md](../../docs/djazzi/CADQUERY.md).
 
 **La rétro-ingénierie dans Work** (15/10/2026) passe par le MCP `djazzi-rea` de l’instance et le skill correspondant, également raccordé aux sessions Code. Le moteur a son installation verrouillée dans `engines/rea/`, hors des workspaces pnpm ; son Node et ses fournisseurs restent séparés des dépendances de Djazzi. Le périmètre, les prérequis, les limites et la procédure de mise à jour sont décrits dans [REA.md](../../docs/djazzi/REA.md).
+
+**Créer un jeu** (30/11/2026) passe par le MCP `djazzi-game` de l'instance et le skill « Create a game » : un jeu part d'un gabarit (`instance/game-templates/` : action 3D three.js, aventure 2D Phaser, aventure 3D Godot), chaque changement demandé devient une version qu'on peut rouvrir, l'essai automatique joue le jeu dans Chromium avant de le montrer, puis l'export et la publication sur itch.io. Les moteurs sont épinglés dans l'image (étape `game` du `Dockerfile`, verrou dans `engines/game/`). Le détail est dans [JEUX.md](../../docs/djazzi/JEUX.md).
 
 **Signature (🧑).** Sans certificat, l'app Mac est signée ad hoc : macOS la dit « non vérifiée », et il faut l'autoriser une fois dans *Réglages › Confidentialité et sécurité*. Pour une app signée et notarisée, il faut un compte Apple Developer (99 $/an) et les secrets `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` et `APPLE_TEAM_ID`. Windows affiche un avertissement SmartScreen tant que l'app n'est pas signée.
 
