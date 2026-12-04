@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // DJAZZI(29/11/2026): the person picks the browser a sign-in page opens in.
+// DJAZZI(04/12/2026): the browser picked last time opens at once.
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn(), custom: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
@@ -17,6 +18,15 @@ function stubIpc(handler: (channel: string, args: unknown) => unknown) {
   return invoke
 }
 
+// The browser remembered on this computer, in a store of its own per test.
+beforeEach(() => {
+  const store = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+  })
+})
+
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
@@ -30,6 +40,22 @@ describe('showConnectLinkHelp', () => {
     await waitFor(() => expect(toast.custom).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ id: 'composio-connect-link', duration: Infinity })))
     expect(invoke).toHaveBeenCalledTimes(1)
     expect(invoke).toHaveBeenCalledWith('shell:listBrowsers', {})
+  })
+
+  it('opens the browser picked last time at once', async () => {
+    localStorage.setItem('djazzi.connectBrowser.v1', 'comet')
+    const invoke = stubIpc((channel) => (channel === 'shell:listBrowsers' ? { browsers } : { ok: true }))
+    showConnectLinkHelp(link)
+    await waitFor(() => expect(toast.custom).toHaveBeenCalled())
+    expect(invoke).toHaveBeenCalledWith('shell:openInBrowser', { id: 'comet', url: link })
+  })
+
+  it('asks again when the remembered browser is gone', async () => {
+    localStorage.setItem('djazzi.connectBrowser.v1', 'arc')
+    const invoke = stubIpc((channel) => (channel === 'shell:listBrowsers' ? { browsers } : { ok: true }))
+    showConnectLinkHelp(link)
+    await waitFor(() => expect(toast.custom).toHaveBeenCalled())
+    expect(invoke).toHaveBeenCalledTimes(1)
   })
 
   it('closes itself once the account is connected', async () => {
@@ -71,6 +97,8 @@ describe('ConnectBrowserPicker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Comet' }))
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('shell:openInBrowser', { id: 'comet', url: link }))
     expect(toast.error).not.toHaveBeenCalled()
+    await waitFor(() => expect(localStorage.getItem('djazzi.connectBrowser.v1')).toBe('comet'))
+    expect(screen.getByText('Sign-in page opened')).toBeTruthy()
   })
 
   it('says when the browser could not be opened', async () => {

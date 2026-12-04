@@ -455,7 +455,7 @@ export function useConnectors(active: boolean) {
     try {
       setGmailConnecting(true)
       const result = await window.ipc.invoke('composio:initiate-connection', { toolkitSlug: 'gmail' })
-      showConnectLinkHelp(result.redirectUrl) // DJAZZI(29/11/2026): the person picks the browser
+      showConnectLinkHelp(result.redirectUrl) // DJAZZI(04/12/2026): opens the last browser picked
       if (!result.success) {
         toast.error(result.error || 'Failed to connect to Gmail')
         setGmailConnecting(false)
@@ -513,7 +513,7 @@ export function useConnectors(active: boolean) {
     try {
       setGoogleCalendarConnecting(true)
       const result = await window.ipc.invoke('composio:initiate-connection', { toolkitSlug: 'googlecalendar' })
-      showConnectLinkHelp(result.redirectUrl) // DJAZZI(29/11/2026): the person picks the browser
+      showConnectLinkHelp(result.redirectUrl) // DJAZZI(04/12/2026): opens the last browser picked
       if (!result.success) {
         toast.error(result.error || 'Failed to connect to Google Calendar')
         setGoogleCalendarConnecting(false)

@@ -2850,6 +2850,8 @@ export const FR: Dictionary = {
     "The sign-in page opens in the browser you pick.": "La page de connexion s’ouvre dans le navigateur choisi.",
     "Open sign-in page": "Ouvrir la page de connexion",
     "Could not open this browser": "Impossible d’ouvrir ce navigateur",
+    "Sign-in page opened": "Page de connexion ouverte",
+    "Not loading? Open it in another browser.": "Elle ne charge pas ? Ouvrez-la dans un autre navigateur.",
     "1 hour": "1 heure",
     "1 week": "1 semaine",
     "2 weeks": "2 semaines",

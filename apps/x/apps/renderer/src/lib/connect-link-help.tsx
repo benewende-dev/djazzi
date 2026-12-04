@@ -3,11 +3,15 @@ import { CheckIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 
-// DJAZZI(29/11/2026): no browser opens on its own for a Composio sign-in. The
+// DJAZZI(29/11/2026): no browser is imposed for a Composio sign-in. The
 // person picks one of the browsers installed on this machine (core
 // auth/browsers.ts, through Electron main); an ad blocker in the default one
 // may cut the consent page. The link can also be copied, and where no browser
 // can be listed (the web app), the page opens in a new tab.
+// DJAZZI(04/12/2026): the founder wants a click on « Connecter » to open the
+// browser. The browser picked last time is remembered on this computer and
+// opens at once; the picker then only offers another one or the link. The
+// first sign-in still asks, so no browser is chosen for the person.
 
 const TOAST_ID = 'composio-connect-link'
 
@@ -25,6 +29,33 @@ async function listBrowsers(): Promise<InstalledBrowser[]> {
   }
 }
 
+const REMEMBERED = 'djazzi.connectBrowser.v1'
+
+function rememberedBrowser(): string | null {
+  try {
+    return localStorage.getItem(REMEMBERED)
+  } catch {
+    return null
+  }
+}
+
+function remember(id: string): void {
+  try {
+    localStorage.setItem(REMEMBERED, id)
+  } catch {
+    // private storage off: the person picks again next time
+  }
+}
+
+async function openIn(id: string, url: string): Promise<boolean> {
+  try {
+    const result = await window.ipc.invoke('shell:openInBrowser', { id, url })
+    return result.ok
+  } catch {
+    return false
+  }
+}
+
 function copyLink(url: string): void {
   void navigator.clipboard.writeText(url).then(
     () => toast.success('Link copied'),
@@ -32,18 +63,14 @@ function copyLink(url: string): void {
   )
 }
 
-export function ConnectBrowserPicker({ url, browsers }: { url: string; browsers: InstalledBrowser[] }) {
-  const [opened, setOpened] = useState<string | null>(null)
+export function ConnectBrowserPicker({ url, browsers, openedIn = null }: { url: string; browsers: InstalledBrowser[]; openedIn?: string | null }) {
+  const [opened, setOpened] = useState<string | null>(openedIn)
 
   const open = async (id: string) => {
-    try {
-      const result = await window.ipc.invoke('shell:openInBrowser', { id, url })
-      if (result.ok) {
-        setOpened(id)
-        return
-      }
-    } catch {
-      // reported below
+    if (await openIn(id, url)) {
+      remember(id)
+      setOpened(id)
+      return
     }
     toast.error('Could not open this browser')
   }
@@ -52,9 +79,9 @@ export function ConnectBrowserPicker({ url, browsers }: { url: string; browsers:
     <div className="w-[356px] rounded-xl border border-border/60 bg-popover/90 p-4 text-popover-foreground shadow-xl shadow-black/10 backdrop-blur-xl">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-medium">Choose a browser to sign in</p>
+          <p className="text-sm font-medium">{opened ? 'Sign-in page opened' : 'Choose a browser to sign in'}</p>
           <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
-            The sign-in page opens in the browser you pick.
+            {opened ? 'Not loading? Open it in another browser.' : 'The sign-in page opens in the browser you pick.'}
           </p>
         </div>
         <button
@@ -111,13 +138,17 @@ export function showConnectLinkHelp(redirectUrl: string | undefined): void {
   if (!redirectUrl) return
   pending = redirectUrl
   listenForConnection()
-  void listBrowsers().then((browsers) => {
+  void (async () => {
+    const browsers = await listBrowsers()
     if (pending !== redirectUrl) return
-    toast.custom(() => <ConnectBrowserPicker url={redirectUrl} browsers={browsers} />, {
+    const last = rememberedBrowser()
+    const openedIn = last && browsers.some((b) => b.id === last) && (await openIn(last, redirectUrl)) ? last : null
+    if (pending !== redirectUrl) return
+    toast.custom(() => <ConnectBrowserPicker url={redirectUrl} browsers={browsers} openedIn={openedIn} />, {
       id: TOAST_ID,
       duration: Infinity,
     })
-  })
+  })()
 }
 
 export function dismissConnectLinkHelp(): void {
