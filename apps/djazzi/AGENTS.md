@@ -189,6 +189,8 @@ Le serveur complète deux choses dans les requêtes de l'app (`asAppRequest`, `s
 
 **Le mot de passe** est facultatif (02/10/2026) : la page de connexion propose code ou mot de passe, et un mot de passe ne se choisit qu'après un code, sur `POST /auth/v1/password/choose` (`passwordChoice`, `src/auth.ts`), avec une session de moins de 10 minutes. `/sign-up/email` reste fermé : pas de compte créé par mot de passe seul.
 
+**La page** (04/12/2026, maquette « Connexion Djazzi » validée, claude.ai/artifact/7m4VG96dnrDZefLQXHnyWR) : le formulaire à gauche, une scène à droite avec le D et les personnages de l'onboarding, en aplats sans dégradé (`src/sign-in-duo.ts`). Le D parle dans une bulle, les yeux suivent le champ, six pastilles se remplissent avec le code. Le code part tout seul au 6e chiffre, sans bouton, y compris celui que Mail ou Messages propose ; le bouton « Se connecter » ne revient que si l'on choisit aussi un mot de passe, qui se tape après le code. Fenêtre étroite ou téléphone : la scène passe en haut.
+
 **Les espaces.** Harbor vérifie un jeton seul, avec nos clés publiques (`apps/harbor/packages/server/src/auth-oidc.ts`) : il lui faut un JWT signé en ES256 ou RS256. Avec `DJAZZI_SPACES_URL`, chaque demande d'autorisation reçoit cette ressource (RFC 8707) : le jeton devient un JWT dont l'audience la nomme, signé par une clé ES256 ajoutée pour lui (Harbor ne lit pas l'EdDSA de la clé principale), et porte l'email seulement s'il est vérifié. `test/spaces-token.test.ts` joue le téléphone, puis lit le jeton comme Harbor.
 
 ## Les tests de contrat
