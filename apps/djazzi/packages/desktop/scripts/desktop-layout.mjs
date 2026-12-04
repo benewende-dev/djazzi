@@ -9,6 +9,16 @@ export function desktopLayoutEdits() {
   const sidebarNavigation = fs.readFileSync(new URL('./anchors/desktop-sidebar.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const codeEmptyState = fs.readFileSync(new URL('./anchors/desktop-code-home.txt', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   return [
+    // DJAZZI(03/12/2026, PR #191): before the first work step, the indicator shows the
+    // real activity of this session's turn; afterwards work-steps.tsx keeps the status line.
+    edit('components/chat-session.tsx', '<TurnActivityIndicator isReasoning={activeIsReasoning} />', `<TurnActivityIndicator isReasoning={activeIsReasoning} sessionId={tab.runId} items={tabState.conversation} assistantText={tabState.currentAssistantMessage} reasoningText={tabState.currentReasoning} waitingForPerson={tabState.pendingAskHumanRequests.size > 0 || Array.from(tabState.allPermissionRequests.keys()).some(id => !tabState.permissionResponses.has(id))} />`),
+    // « Check connection » re-reads the matching session through the store's own resync.
+    edit('hooks/useSessionChat.ts', "import { useEffect, useMemo, useSyncExternalStore } from 'react'", "import { useEffect, useMemo, useSyncExternalStore } from 'react'\nimport { subscribeActivityRefresh } from '@/lib/djazzi-agent-activity'"),
+    edit('hooks/useSessionChat.ts', 'new SessionChatStore(deps)', `new SessionChatStore({ ...deps, subscribeResync: listener => {
+    const offServer = deps.subscribeResync?.(listener)
+    const offActivity = subscribeActivityRefresh(sessionId, listener)
+    return () => { offServer?.(); offActivity() }
+  } })`),
     // DJAZZI(16/10/2026): an empty session snapshot can arrive after a fast
     // first answer. Refetch if live durable/queue events overtook hydration;
     // otherwise the UI falls back to its legacy never-settled loading state.
