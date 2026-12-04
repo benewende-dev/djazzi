@@ -75,8 +75,11 @@ export function ConnectBrowserPicker({ url, browsers, openedIn = null }: { url: 
     toast.error('Could not open this browser')
   }
 
+  // DJAZZI(04/12/2026): pointer-events-auto, because an open Radix dialog
+  // (Settings › Connections) sets pointer-events:none on <body>, and sonner
+  // gives its toasts nothing back: the browsers could not be clicked.
   return (
-    <div className="w-[356px] rounded-xl border border-border/60 bg-popover/90 p-4 text-popover-foreground shadow-xl shadow-black/10 backdrop-blur-xl">
+    <div data-connect-picker className="pointer-events-auto w-[356px] rounded-xl border border-border/60 bg-popover/90 p-4 text-popover-foreground shadow-xl shadow-black/10 backdrop-blur-xl">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium">{opened ? 'Sign-in page opened' : 'Choose a browser to sign in'}</p>
@@ -127,7 +130,13 @@ function listenForConnection(): void {
   stopListening = null
   try {
     if (typeof window.ipc?.on === 'function') {
-      stopListening = window.ipc.on('composio:didConnect', () => dismissConnectLinkHelp())
+      stopListening = window.ipc.on('composio:didConnect', (event) => {
+        // DJAZZI(04/12/2026): the person is left on the browser's « C'est
+        // connecté » page; the app comes back to the front by itself. Only on
+        // success, and only while a sign-in from this picker is waiting.
+        if (pending && event?.success) void window.ipc.invoke('app:focusMainWindow', null).catch(() => {})
+        dismissConnectLinkHelp()
+      })
     }
   } catch {
     // the web app has no IPC events: the person closes the picker
