@@ -2098,12 +2098,14 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {children && <DialogTrigger asChild>{children}</DialogTrigger>}
+      {/* DJAZZI — never wider than the window (03/12/2026): at 900px fixed it
+          spilled off both sides once the window was narrowed (down to 600px). */}
       <DialogContent
-        className="max-w-[900px]! w-[900px] h-[660px] max-h-[85vh] p-0 gap-0 overflow-hidden"
+        className="max-w-[900px]! w-[min(900px,calc(100vw-2rem))] h-[660px] max-h-[85vh] p-0 gap-0 overflow-hidden"
       >
         <div className="flex h-full overflow-hidden">
           {/* Sidebar */}
-          <div className="w-48 border-r bg-muted/30 p-2 flex flex-col min-h-0 overflow-y-auto">
+          <div className="w-40 md:w-48 shrink-0 border-r bg-muted/30 p-2 flex flex-col min-h-0 overflow-y-auto">
             <div className="px-2 pt-3.5 pb-3 mb-2">
               <h2 className="font-semibold text-base tracking-tight">Settings</h2>
             </div>
