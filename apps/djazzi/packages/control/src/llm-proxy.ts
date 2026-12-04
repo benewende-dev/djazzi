@@ -111,13 +111,13 @@ function passHeaders(upstream: Response): Headers {
   return headers;
 }
 
-// DJAZZI(04/12/2026, revue du relais): only the routes the apps and the
-// hosted agents call (core models/gateway.ts, Hermes on the Spaces gateway).
+// DJAZZI(04/12/2026, revue du relais): only the routes core calls (models/
+// gateway.ts; /images is its image tool, image.ts through imageModel).
 // Our OpenRouter key opens its whole API: GET /key or /credits would show our
 // balance to anyone signed in, and POST /completions or /responses would reach
 // models the plan does not open, since fitCall only reads chat calls.
 const READS = /^\/models(\/|$)/;
-const CALLS = new Set(['/chat/completions', '/systemone']);
+const CALLS = new Set(['/chat/completions', '/systemone', '/images']);
 
 export async function proxyLlm(deps: ProxyDeps, account: Account, req: Request): Promise<Response> {
   const url = new URL(req.url);

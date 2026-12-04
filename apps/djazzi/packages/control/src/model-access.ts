@@ -414,9 +414,25 @@ function openFallbacks(c: Catalog, plan: Plan, body: Record<string, unknown>): R
   return kept.length ? { ...rest, models: kept } : rest;
 }
 
+/**
+ * core's image tool (04/12/2026, revue du relais): sent as named when the plan
+ * opens the model, refused otherwise. Never replaced: a text model cannot draw.
+ */
+function fitImage(c: Catalog, plan: Plan, raw: string): PolicyResult | null {
+  let model: unknown;
+  try {
+    model = (JSON.parse(raw) as { model?: unknown } | null)?.model;
+  } catch {
+    return { ok: false, status: 400, code: 'invalid_request', message: 'Expected a JSON body' };
+  }
+  if (typeof model === 'string' && model !== AUTO_MODEL && accessFor(c, plan, model).kind === 'open') return null;
+  return { ok: false, status: 403, code: 'not_in_plan', message: 'This plan does not include this image model' };
+}
+
 function fitModel(c: Catalog, plan: Plan, path: string, raw: string, known?: Set<string> | null): PolicyResult | null {
   const policy = policyFor(c, plan);
   if (policy) return applyPolicy(policy, path, raw);
+  if (path === '/images') return fitImage(c, plan, raw);
   if (path !== '/chat/completions') return null;
   let body: Record<string, unknown>;
   try {
