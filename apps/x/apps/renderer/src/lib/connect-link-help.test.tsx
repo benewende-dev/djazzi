@@ -108,6 +108,12 @@ describe('ConnectBrowserPicker', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not open this browser'))
   })
 
+  it('stays clickable over an open dialog', () => {
+    // Radix sets pointer-events:none on <body> while Settings is open.
+    const { container } = render(<ConnectBrowserPicker url={link} browsers={browsers} />)
+    expect(container.querySelector('[data-connect-picker]')?.className).toContain('pointer-events-auto')
+  })
+
   it('copies the link', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
