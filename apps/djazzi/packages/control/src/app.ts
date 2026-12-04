@@ -418,7 +418,9 @@ export function createApp(deps: ControlDeps) {
     const times = (checks.get(account.id) ?? []).filter((t) => now - t < 60_000);
     if (times.length >= CODE_CHECKS_PER_MINUTE) return c.json({ error: { code: 'rate_limited', message: 'Trop d’essais. Réessayez dans une minute.' } }, 429);
     checks.set(account.id, [...times, now]);
-    if (checks.size > 5000) checks.clear();
+    // DJAZZI(04/12/2026, revue du relais): only those idle for a minute are
+    // forgotten; clearing all let anyone reset the limit for everyone.
+    if (checks.size > 5000) for (const [id, at] of checks) if (now - at[at.length - 1] >= 60_000) checks.delete(id);
     const result = await program.check(account, c.req.query('code'), 'code');
     if (!result.ok) return c.json({ error: { code: result.reason, message: REDEEM_WORDS[result.reason] } }, 400);
     const { partner } = result;
@@ -476,7 +478,10 @@ export function createApp(deps: ControlDeps) {
     const copyOf = async (token: string) => {
       const who = links.read(token);
       if (!who) return null;
-      const notice = (await deps.store.notifications(200)).find((n) => n.id === who.noticeId);
+      // DJAZZI(04/12/2026, revue du relais): read by id. The console's list
+      // leaves out the automatic messages and stops at 200, so their links
+      // (opting out included) led nowhere.
+      const notice = await deps.store.notification(who.noticeId);
       return notice ? { ...who, notice } : null;
     };
     // The button: counted, then on to where it leads.
