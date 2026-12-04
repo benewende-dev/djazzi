@@ -1,4 +1,3 @@
-import './former-env.js';
 import fs from 'node:fs/promises';
 import process from 'node:process';
 import { serve } from '@hono/node-server';
