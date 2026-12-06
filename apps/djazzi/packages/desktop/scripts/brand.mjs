@@ -616,6 +616,8 @@ export function desktopPlan() {
       ['../instance/src/cad-scene.ts', `${renderer}/components/cad-scene.ts`],
       ['assets/motion/djazzi-logo.tsx', `${renderer}/components/djazzi-logo.tsx`],
       ['assets/motion/turn-activity-indicator.tsx', `${renderer}/components/turn-activity-indicator.tsx`],
+      ['assets/desktop/agent-activity.ts', `${renderer}/lib/djazzi-agent-activity.ts`],
+      ['assets/desktop/agent-activity.fixture.tsx', `${renderer}/components/turn-activity-indicator.test.tsx`],
       ...ORB_FILES.map((f) => [`assets/orbs/${f}`, `${renderer}/components/djazzi-orbs/${f}`]),
       ['assets/icon.icns', `${main}/icons/icon.icns`],
       ['assets/icon.ico', `${main}/icons/icon.ico`],

@@ -11,6 +11,32 @@ import type { Dictionary } from "./translate.js";
 
 export const FR: Dictionary = {
   exact: {
+    // 18/10/2026: approved execution activity, based on actual agent events.
+    // 03/12/2026 : la même clé sert aussi aux apps connectées des espaces (main) ; « des agents » vaut pour les deux.
+    "Waiting for the model": "En attente du modèle",
+    "Analyzing your request": "Analyse de votre demande",
+    "Writing the response": "Rédaction de la réponse",
+    "Your response is needed": "Votre réponse est nécessaire",
+    "The model reported an error": "Le modèle a signalé une erreur",
+    "Reading documents": "Lecture des documents",
+    "Updating files": "Mise à jour des fichiers",
+    "Inspecting files": "Examen des fichiers",
+    "Running a command": "Exécution d’une commande",
+    "Browsing the web": "Recherche sur le web",
+    "Working on the project": "Travail sur le projet",
+    "Delegated task in progress": "Tâche déléguée en cours",
+    "Using a tool": "Utilisation d’un outil",
+    "Preparing the response": "Préparation de la réponse",
+    "Network connection interrupted": "Connexion réseau interrompue",
+    "Please answer the request above to continue.": "Veuillez répondre à la demande ci-dessus pour poursuivre.",
+    "Your conversation is preserved. The connection will retry automatically.": "Votre conversation est conservée. La connexion sera rétablie automatiquement dès que possible.",
+    "Waiting for confirmed activity": "En attente d’une activité confirmée",
+    "Elapsed time": "Temps écoulé",
+    "The wait is taking longer. This does not confirm that the agent has stopped.": "L’attente se prolonge. Cela ne confirme pas que l’agent est arrêté.",
+    "Checking connection…": "Vérification de la connexion…",
+    "Check connection": "Vérifier la connexion",
+    "Server reachable. Refreshing the session state.": "Le serveur est joignable. Actualisation de l’état de la session.",
+    "The session state could not be checked. You can try again.": "L’état de la session n’a pas pu être vérifié. Vous pouvez réessayer.",
     // DJAZZI(02/12/2026): the approval card while its answer is on its way (maquette « Accord : état Envoi »).
     "The instance is busy. Sending again in a few seconds, your answer is not lost.": "L’instance est occupée. Nouvel envoi dans quelques secondes, votre réponse n’est pas perdue.",
     "Answer not sent: the instance is not responding. Click again.": "Réponse non envoyée : l’instance ne répond pas. Cliquez à nouveau.",
@@ -6293,6 +6319,8 @@ export const FR: Dictionary = {
     "$1 was removed": "$1 ne fait plus partie de l’espace",
   },
   templates: {
+    "No new activity for $1": "Aucune nouvelle activité depuis $1",
+    "Last activity $1 ago": "Dernière activité il y a $1",
     // DJAZZI(03/12/2026): synchro upstream du 03/12 : tâches, organigramme, points vocaux (huddles),
     // apps connectées aux espaces, agenda, retour des organisations. « Huddle » = point vocal, DRI = responsable.
     "$1 A regular space: agents there work when they are asked.": "$1 Un espace ordinaire : les agents y travaillent quand on le leur demande.",
