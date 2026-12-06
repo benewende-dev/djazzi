@@ -444,6 +444,9 @@ describe.each([
     await store.saveNotification({ ...base, id: 'ntf_auto', createdBy: 'auto:limit' });
     await store.saveNotification({ ...base, id: 'ntf_admin', createdBy: 'a@x' });
     expect((await store.notifications(10)).map((n) => n.id)).toEqual(['ntf_admin']);
+    // Read by id all the same: the links of its email find it.
+    expect(await store.notification('ntf_auto')).toMatchObject({ id: 'ntf_auto', createdBy: 'auto:limit', accountId: ME.id });
+    expect(await store.notification('ntf_none')).toBeNull();
     await store.claimNotification('ntf_auto', T0);
     await store.deliverNotification('ntf_auto', [ME.id], T0);
     expect((await store.inbox(ME.id, 10)).map((x) => x.notice.id)).toEqual(['ntf_auto']);

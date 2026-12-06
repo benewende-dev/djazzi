@@ -60,7 +60,7 @@ export function ComposioConnectCard({
       const result = await window.ipc.invoke("composio:initiate-connection", {
         toolkitSlug,
       });
-      showConnectLinkHelp(result.redirectUrl); // DJAZZI(28/11/2026): opens in Safari or Edge
+      showConnectLinkHelp(result.redirectUrl); // DJAZZI(04/12/2026): opens the last browser picked
       if (!result.success) {
         setConnectionState("error");
         setErrorMessage(result.error || "Failed to initiate connection");

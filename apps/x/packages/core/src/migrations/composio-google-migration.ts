@@ -103,6 +103,15 @@ export async function qualifyAndDisconnectComposioGoogle(): Promise<{ shouldShow
         return { shouldShow: false };
     }
 
+    // DJAZZI(03/12/2026): nothing to move to when the api runs no Google
+    // sign-in (Djazzi's): Composio's Gmail is then the mailbox and stays.
+    try {
+        const { getRemoteConfig } = await import('../config/remote-config.js');
+        if (!(await getRemoteConfig()).googleOAuth) return { shouldShow: false };
+    } catch {
+        return { shouldShow: false };
+    }
+
     // Rule 3 — already on native rowboat-mode Google → silently mark dismissed
     // (so we stop re-checking) and bail before touching Composio state.
     const oauthRepo = container.resolve<IOAuthRepo>('oauthRepo');

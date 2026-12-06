@@ -72,6 +72,18 @@ describe('/v1/composio', () => {
     expect(calls.slice(before).some((c) => c.url.includes('/tools/execute'))).toBe(false);
   });
 
+  // The mailbox (Gmail, Calendar, Outlook) goes through Composio's proxy (03/12/2026).
+  it('lets the proxy through, as the account and with its own connection only', async () => {
+    const { calls, deps } = composio({ [composioUserId('acc-awa')]: ['ca_awa'] });
+    const body = { connected_account_id: 'ca_awa', user_id: 'rowboat-user', endpoint: 'https://graph.microsoft.com/v1.0/me/messages', method: 'GET' };
+    expect((await proxyComposio(deps, awa, req('POST', '/tools/execute/proxy', body))).status).toBe(200);
+    expect(calls.at(-1)!.body).toMatchObject({ connected_account_id: 'ca_awa', user_id: composioUserId('acc-awa'), endpoint: body.endpoint });
+
+    const before = calls.length;
+    expect((await proxyComposio(deps, ben, req('POST', '/tools/execute/proxy', body))).status).toBe(404);
+    expect(calls.slice(before).some((c) => c.url.includes('/tools/execute'))).toBe(false);
+  });
+
   it('reads and removes only its own connections', async () => {
     const { calls, deps } = composio({ [composioUserId('acc-awa')]: ['ca_awa'] });
     expect((await proxyComposio(deps, awa, req('GET', '/connected_accounts/ca_awa'))).status).toBe(200);

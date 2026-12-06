@@ -30,6 +30,10 @@ export const RowboatApiConfig = z.object({
   // the Rowboat Labs backend always has; an api that does not serve it says
   // false, and the app then needs the user's own key (Djazzi, 2026-10-02).
   composio: z.boolean().optional(),
+  // DJAZZI(03/12/2026): whether the api runs Google sign-in (/v1/google-oauth).
+  // Absent = it does, as Rowboat Labs' always has; Djazzi's says false, and
+  // Gmail connected through Composio then stays the mailbox.
+  googleOAuth: z.boolean().optional(),
   // GPT-Live huddle calls through the websocket service's /openai/live (2026-12-02).
   liveVoice: z.boolean().optional(),
   billing: BillingCatalogSchema,

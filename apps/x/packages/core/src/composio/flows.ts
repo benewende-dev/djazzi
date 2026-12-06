@@ -1,4 +1,3 @@
-import { openInSystemBrowser } from '../auth/url-opener.js';
 import { composioConnectBus } from '../auth/connector-events.js';
 import { openLoopback } from '../auth/loopback-server.js';
 import * as composioClient from '../composio/client.js';
@@ -8,6 +7,8 @@ import { CURATED_TOOLKIT_SLUGS } from '@x/shared/dist/composio.js';
 import type { LocalConnectedAccount, Toolkit } from '../composio/types.js';
 import { triggerSync as triggerGmailSync } from '../knowledge/sync_gmail.js';
 import { triggerSync as triggerCalendarSync } from '../knowledge/sync_calendar.js';
+import { triggerSync as triggerOutlookSync } from '../knowledge/sync_outlook.js';
+import { triggerSync as triggerOutlookCalendarSync } from '../knowledge/sync_outlook_calendar.js';
 
 const REDIRECT_URI = 'http://localhost:8081/oauth/callback';
 
@@ -150,6 +151,11 @@ export async function initiateConnection(toolkitSlug: string): Promise<{
                     if (toolkitSlug === 'googlecalendar') {
                         triggerCalendarSync();
                     }
+                    // DJAZZI(03/12/2026): Outlook through Composio is the mailbox and calendar (composio/djazzi-outlook-proxy.ts).
+                    if (toolkitSlug === 'outlook') {
+                        triggerOutlookSync();
+                        triggerOutlookCalendarSync();
+                    }
                 } else {
                     emitComposioEvent({
                         toolkitSlug,
@@ -211,9 +217,10 @@ export async function initiateConnection(toolkitSlug: string): Promise<{
             timeout: cleanupTimeout,
         });
 
-        // DJAZZI(28/11/2026): Safari or Edge, not the default browser: an ad
-        // blocker there cuts Composio's consent page (docs/djazzi/DIVERGENCES.md).
-        void openInSystemBrowser(redirectUrl);
+        // DJAZZI(29/11/2026): no browser is opened from here. The app lists the
+        // browsers installed and the person picks one (renderer
+        // lib/connect-link-help.tsx): an ad blocker in the default one may cut
+        // Composio's consent page (docs/djazzi/DIVERGENCES.md).
 
         return {
             success: true,

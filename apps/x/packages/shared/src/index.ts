@@ -46,3 +46,5 @@ export { PrefixLogger };
 export * as sidebarLayout from './sidebar-layout.js';
 // DJAZZI(07/11/2026): the apps the phone offers to connect (connect.tsx).
 export * as composio from './composio.js';
+// DJAZZI(29/11/2026): connecting an account from the phone.
+export * as composioConnect from './composio-connect.js';
