@@ -1,4 +1,3 @@
-import './former-env.js';
 import { serve } from '@hono/node-server';
 import pg from 'pg';
 import { accountResolver, createApp, listenAccountResolver } from './app.js';

@@ -1,4 +1,3 @@
-import './former-env.js';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

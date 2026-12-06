@@ -292,6 +292,8 @@ export interface ControlStore {
   announcementStats(ids: string[]): Promise<Record<string, AnnouncementStats>>;
   /** Newest first, by creation. */
   notifications(limit: number): Promise<Notice[]>;
+  /** Any one, automatic messages included; null when there is none. */
+  notification(id: string): Promise<Notice | null>;
   /** Creates or replaces it; `sentAt` and `cancelledAt` only move through claim and cancel. */
   saveNotification(notice: Notice): Promise<void>;
   /** Marks it sent; false when it was sent or cancelled already, so it leaves once. */
@@ -742,6 +744,10 @@ export class MemoryStore implements ControlStore {
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, limit)
       .map((n) => ({ ...n }));
+  }
+  async notification(id: string) {
+    const n = this.notices.get(id);
+    return n ? { ...n } : null;
   }
   async saveNotification(notice: Notice) {
     const before = this.notices.get(notice.id);
