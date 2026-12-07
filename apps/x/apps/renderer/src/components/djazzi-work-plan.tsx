@@ -15,14 +15,14 @@ export function PlanCard({ plan, live }: { plan: WorkPlan; live: boolean }) {
   return (
     <div className={cn('rounded-2xl border bg-background/90 px-4 py-3 shadow-sm backdrop-blur', live && 'sticky top-2 z-10')} data-work-plan>
       <div className="flex items-baseline gap-2.5">
-        <span className="text-sm font-semibold">The plan</span>
-        <span className="text-xs tabular-nums text-muted-foreground">{`${plan.done} of ${plan.total}`}</span>
+        <span className="text-base font-semibold">The plan</span>
+        <span className="text-sm tabular-nums text-muted-foreground">{`${plan.done} of ${plan.total}`}</span>
       </div>
       <ol className="mt-1.5 flex flex-col">
         {plan.steps.map((step, i) => {
           const now = live && i === plan.current && step.status !== 'done'
           return (
-            <li key={`${i}-${step.text}`} className="flex min-h-8 items-center gap-2.5 text-sm">
+            <li key={`${i}-${step.text}`} className="flex min-h-8 items-center gap-2.5 text-base">
               <span className="flex size-5 shrink-0 items-center justify-center">
                 {step.status === 'done' ? (
                   <span className="flex size-4 items-center justify-center rounded-full bg-foreground text-background"><Check className="size-2.5" strokeWidth={3} /></span>
@@ -39,7 +39,7 @@ export function PlanCard({ plan, live }: { plan: WorkPlan; live: boolean }) {
                 {step.text}
               </span>
               {step.approval && step.status !== 'done' && (
-                <span className="shrink-0 rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">Your approval</span>
+                <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">Your approval</span>
               )}
             </li>
           )
@@ -75,7 +75,7 @@ export function SectionHeader({ title, actions, time, folded, onToggle }: {
       {folded !== null && <ChevronRight className={cn('size-3 shrink-0 transition-transform', !folded && 'rotate-90')} />}
     </>
   )
-  const cls = 'flex w-full items-center gap-2 py-1 text-left text-xs text-muted-foreground'
+  const cls = 'flex w-full items-center gap-2 py-1 text-left text-sm text-muted-foreground'
   return folded === null
     ? <div className={cls}>{label}</div>
     : <button type="button" aria-expanded={!folded} onClick={onToggle} className={cn(cls, 'hover:text-foreground')}>{label}</button>

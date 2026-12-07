@@ -79,11 +79,11 @@ export function ConnectBrowserPicker({ url, browsers, openedIn = null }: { url: 
   // (Settings › Connections) sets pointer-events:none on <body>, and sonner
   // gives its toasts nothing back: the browsers could not be clicked.
   return (
-    <div data-connect-picker className="pointer-events-auto w-[356px] rounded-xl border border-border/60 bg-popover/90 p-4 text-popover-foreground shadow-xl shadow-black/10 backdrop-blur-xl">
+    <div data-connect-picker className="pointer-events-auto w-[356px] rounded-xl border border-border/60 bg-popover/90 p-4 text-popover-foreground shadow-xl backdrop-blur-xl">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-medium">{opened ? 'Sign-in page opened' : 'Choose a browser to sign in'}</p>
-          <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
+          <p className="text-base font-medium">{opened ? 'Sign-in page opened' : 'Choose a browser to sign in'}</p>
+          <p className="mt-0.5 text-base leading-relaxed text-muted-foreground">
             {opened ? 'Not loading? Open it in another browser.' : 'The sign-in page opens in the browser you pick.'}
           </p>
         </div>

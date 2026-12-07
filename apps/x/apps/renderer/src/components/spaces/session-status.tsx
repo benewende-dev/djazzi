@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 export function ThreadStatusDot({ status, className }: { status: spaces.ThreadStatus; className?: string }) {
     return <span aria-hidden title={threadStatusLabel(status)}
         className={cn('inline-block size-2 shrink-0 rounded-full',
-            status === 'needs_you' ? 'bg-amber-500' : status === 'working' ? 'animate-pulse bg-emerald-500' : 'bg-muted-foreground/40',
+            status === 'needs_you' ? 'bg-warning' : status === 'working' ? 'animate-pulse bg-success' : 'bg-muted-foreground/40',
             className)} />
 }
 
@@ -30,7 +30,7 @@ export function SessionPill({ orgId, message }: { orgId?: string; message: space
     const kind = isHuddleSession(message.session) ? 'Huddle' : 'Session'
     const label = ended ? `${kind}, ended` : listing ? `${kind}, ${threadStatusLabel(status).toLowerCase()}` : kind
     return <span role="img" aria-label={label} title={label}
-        className="inline-flex items-center gap-1 self-center rounded-full border border-border px-1.5 text-[11px] font-medium leading-[18px] text-muted-foreground">
+        className="inline-flex items-center gap-1 self-center rounded-full border border-border px-1.5 text-xs font-medium leading-[18px] text-muted-foreground">
         <ThreadStatusDot status={status} className="size-1.5" />
         {ended ? 'Ended' : kind}
     </span>

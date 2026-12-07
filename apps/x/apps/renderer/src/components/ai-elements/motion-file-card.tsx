@@ -18,7 +18,7 @@ export function MotionFileCard({ filePath }: { filePath: string }) {
       title={name ?? filePath}
       subtitle="Motion video"
       onClick={open}
-      action={<Button size="sm" className="h-8 text-xs" onClick={(event) => { event.stopPropagation(); open() }}>Open the studio</Button>}
+      action={<Button size="sm" className="h-8 text-sm" onClick={(event) => { event.stopPropagation(); open() }}>Open the studio</Button>}
     />
   )
 }

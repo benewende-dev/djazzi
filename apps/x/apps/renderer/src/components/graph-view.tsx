@@ -501,23 +501,23 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
   return (
     <div ref={containerRef} className="graph-view relative h-full w-full">
 {error ? (
-        <div className="absolute inset-0 z-10 flex items-center justify-center text-sm text-destructive">
+        <div className="absolute inset-0 z-10 flex items-center justify-center text-base text-destructive">
           {error}
         </div>
       ) : null}
 
       {!error && nodes.length === 0 ? (
-        <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+        <div className="absolute inset-0 flex items-center justify-center text-base text-muted-foreground">
           No notes found.
         </div>
       ) : null}
 
       {legendItems.length > 0 ? (
         <div
-          className="absolute right-3 top-3 z-20 rounded-md border-none bg-[var(--rowboat-raised)] px-3 py-2 text-xs text-foreground shadow-[var(--rowboat-shadow-soft)]"
+          className="absolute right-3 top-3 z-20 rounded-md border-none bg-raised px-3 py-2 text-sm text-foreground shadow-md"
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <div className="mb-2 text-[13px] text-muted-foreground">
+          <div className="mb-2 text-sm text-muted-foreground">
             Folders
           </div>
           <div className="grid gap-1">
@@ -527,8 +527,8 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
                 <button
                   key={item.group}
                   onClick={() => setSelectedGroup(isSelected ? null : item.group)}
-                  className={`flex items-center gap-2 rounded px-1.5 py-1 text-left transition-colors hover:bg-foreground/10 ${
-                    isSelected ? 'bg-foreground/15' : ''
+                  className={`flex items-center gap-2 rounded-xs px-1.5 py-1 text-left transition-colors hover:bg-accent ${
+                    isSelected ? 'bg-selected' : ''
                   }`}
                 >
                   <span
@@ -557,22 +557,14 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
       >
         <rect width={viewport.width} height={viewport.height} fill="transparent" />
         <defs>
-          {Array.from(new Set(nodes.map((n) => n.color))).map((color) => (
-            <filter
-              key={color}
-              id={`glow-${color.replace('#', '')}`}
-              x="-50%"
-              y="-50%"
-              width="200%"
-              height="200%"
-            >
-              <feGaussianBlur stdDeviation="4" result="coloredBlur" />
-              <feMerge>
-                <feMergeNode in="coloredBlur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          ))}
+          {/* One glow for every node: it blurs the node itself, so it needs no colour of its own. */}
+          <filter id="graph-node-glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="4" result="coloredBlur" />
+            <feMerge>
+              <feMergeNode in="coloredBlur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
         </defs>
         <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
           {edgeList.map((edge, index) => {
@@ -603,7 +595,7 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
               strokeWidth = isActiveEdge ? 2 : 1
             }
             const activeNode = activeNodeId ? nodes.find((n) => n.id === activeNodeId) : null
-            const stroke = isActiveEdge && activeNode ? activeNode.color : '#333'
+            const stroke = isActiveEdge && activeNode ? activeNode.color : 'var(--foreground)'
             return (
               <path
                 key={`${edge.source}-${edge.target}-${index}`}
@@ -641,7 +633,7 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
             } else if (activeNodeId) {
               nodeOpacity = isConnected ? 1 : 0.3
             }
-            const glowFilterId = `glow-${node.color.replace('#', '')}`
+            const glowFilterId = 'graph-node-glow'
             return (
               <g
                 key={node.id}
@@ -666,7 +658,9 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
                 <circle
                   r={node.radius}
                   fill={node.color}
-                  stroke={isDirectMatch ? '#fff' : '#0a0a0a'}
+                  // The ring cuts each node out of the graph's ground; a search hit
+                  // gets an ink ring instead (2026-12-07, consistent-ui theme).
+                  stroke={isDirectMatch ? 'var(--foreground)' : 'var(--ground-soft)'}
                   strokeWidth={isDirectMatch ? 3 : 2}
                   filter={isPrimary ? `url(#${glowFilterId})` : undefined}
                   style={{ transition: 'filter 0.2s, stroke 0.2s, stroke-width 0.2s' }}
@@ -674,9 +668,9 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
                 <text
                   y={node.radius + 16}
                   textAnchor="middle"
-                  className="text-[10px]"
+                  className="text-2xs"
                   style={{
-                    fill: '#9ca3af',
+                    fill: 'var(--muted-foreground)',
                     fontWeight: 500,
                   }}
                 >
@@ -699,11 +693,11 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search nodes..."
-            className="w-64 border-none bg-[var(--rowboat-raised)] pl-9 pr-20 shadow-[var(--rowboat-shadow-soft)]"
+            className="w-64 border-none bg-raised pl-9 pr-20 shadow-md"
           />
           <div className="absolute right-3 flex items-center gap-2">
             {searchMatchingNodes && (
-              <span className="text-xs text-muted-foreground">
+              <span className="text-sm text-muted-foreground">
                 {searchMatchingNodes.directMatches.size}
               </span>
             )}

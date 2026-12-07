@@ -465,7 +465,7 @@ export function ModelSelector({
   // selection. The main picker uses the per-row hover submenu instead.
   const renderEffortFooter = () => effortControl && lockedModel && (
     <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
-      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <Brain className="h-3 w-3 shrink-0" />
         Reasoning
       </span>
@@ -481,7 +481,7 @@ export function ModelSelector({
               ...(option.value ? { effort: option.value as ReasoningEffortLevel } : {}),
             })}
             className={cn(
-              'rounded-full px-2 py-0.5 text-xs transition-colors',
+              'rounded-full px-2 py-0.5 text-sm transition-colors',
               shownEffort === option.value
                 ? 'bg-accent text-accent-foreground'
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -497,7 +497,7 @@ export function ModelSelector({
   // Non-auto effort surfaces on the trigger the same way the list rows show
   // it: model name followed by the grayed short form ("claude-fable-5 Thoro").
   const renderEffortBadge = () => effortControl && shownEffort !== '' && (
-    <span className="shrink-0 text-xs text-muted-foreground">
+    <span className="shrink-0 text-sm text-muted-foreground">
       {effortShort(shownEffort)}
     </span>
   )
@@ -551,7 +551,7 @@ export function ModelSelector({
         {meta ? (
           <span className="flex min-w-0 flex-col">
             <span className="truncate">{label ?? nameOf(providerId, model) ?? model}</span>
-            <span className="truncate text-xs text-muted-foreground">
+            <span className="truncate text-sm text-muted-foreground">
               {meta.strength}{meta.unlock && <> · from {meta.unlock}</>}
             </span>
           </span>
@@ -559,14 +559,14 @@ export function ModelSelector({
           <span className="truncate">{label ?? nameOf(providerId, model) ?? model}</span>
         )}
         {meta?.recommended && !locked && (
-          <span className="ml-auto shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Recommended</span>
+          <span className="ml-auto shrink-0 rounded-full bg-selected px-1.5 py-0.5 text-2xs font-medium text-primary">Recommended</span>
         )}
         {isSelected && canEffort && shownEffort !== '' && (
-          <span className="shrink-0 text-xs text-muted-foreground">
+          <span className="shrink-0 text-sm text-muted-foreground">
             {effortShort(shownEffort)}
           </span>
         )}
-        {secondary && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{secondary}</span>}
+        {secondary && <span className="ml-auto shrink-0 text-sm text-muted-foreground">{secondary}</span>}
       </CommandItem>
     )
   }
@@ -577,7 +577,7 @@ export function ModelSelector({
     const sections = vendorSections(models, (m) => metaByKey[`${providerId}/${m}`], (m) => nameOf(providerId, m) ?? m)
     if (!sections) return models.map((m) => renderModelItem(providerId, m))
     return sections.flatMap((s) => [
-      <div key={`vendor:${s.vendor}`} className="sticky top-0 z-10 bg-popover px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">
+      <div key={`vendor:${s.vendor}`} className="sticky top-0 z-10 bg-popover px-2 pb-1 pt-2 text-sm font-medium text-muted-foreground">
         {s.vendor ? s.name : 'Other models'}
       </div>,
       ...s.items.map((m) => renderModelItem(providerId, m)),
@@ -597,14 +597,14 @@ export function ModelSelector({
       <div
         ref={subPanelRef}
         style={{ position: 'fixed', top: sub.top, left: sub.left, width: SUB_PANEL_WIDTH, pointerEvents: 'auto' }}
-        className="z-50 rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-[var(--rowboat-shadow)]"
+        className="z-50 rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-lg"
         onMouseEnter={() => {
           graceRef.current = null
           cancelSubClose()
         }}
         onMouseLeave={scheduleSubClose}
       >
-        <div className="px-2 py-1.5 text-[13px] font-normal text-muted-foreground">
+        <div className="px-2 py-1.5 text-sm font-normal text-muted-foreground">
           Effort
         </div>
         {effortOptions.map((option) => (
@@ -613,7 +613,7 @@ export function ModelSelector({
             type="button"
             title={option.hint}
             onClick={() => select({ provider: sub.provider, model: sub.model }, option.value)}
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
+            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-base hover:bg-accent hover:text-accent-foreground"
           >
             <span className="min-w-0 flex-1 truncate">{option.label}</span>
             {subEffort === option.value && (
@@ -640,7 +640,7 @@ export function ModelSelector({
       // Retry refreshes in place — the popover stays open and the group
       // re-renders when the store updates.
       onSelect={() => (onRetry ?? refresh)(g.id)}
-      className="text-xs"
+      className="text-sm"
     >
       <span className="truncate text-destructive">{g.error || 'Failed to load models'}</span>
       <span className="ml-auto shrink-0 text-muted-foreground">Retry</span>
@@ -656,7 +656,7 @@ export function ModelSelector({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <span className="min-w-0 truncate text-foreground/80">{nameOf(lockedModel.provider, lockedModel.model) ?? getModelDisplayName(lockedModel.model)}</span>
             {renderEffortBadge()}
@@ -664,7 +664,7 @@ export function ModelSelector({
           </button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-72 p-0 overflow-hidden">
-          <div className="px-3 py-2 text-xs text-muted-foreground">
+          <div className="px-3 py-2 text-sm text-muted-foreground">
             {providerDisplayNames[lockedModel.provider] || lockedModel.provider} — model is fixed for this chat
           </div>
           {renderEffortFooter()}
@@ -673,7 +673,7 @@ export function ModelSelector({
     ) : (
       <Tooltip delayDuration={TOOLTIP_DELAY_MS}>
         <TooltipTrigger asChild>
-          <span className="flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground">
+          <span className="flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-sm text-muted-foreground">
             <span className="min-w-0 truncate">{getModelDisplayName(lockedModel.model)}</span>
           </span>
         </TooltipTrigger>
@@ -699,7 +699,7 @@ export function ModelSelector({
               <button
                 type="button"
                 title={triggerTitle}
-                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50"
+                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-base whitespace-nowrap shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span className={cn('truncate', !value && sentinelMuted && 'text-muted-foreground')}>
@@ -709,7 +709,7 @@ export function ModelSelector({
                   </span>
                   {renderEffortBadge()}
                   {value && !providerFilter && !staticOptions && (
-                    <span className="shrink-0 text-xs text-muted-foreground">
+                    <span className="shrink-0 text-sm text-muted-foreground">
                       {providerDisplayNames[value.provider] || value.provider}
                     </span>
                   )}
@@ -720,7 +720,7 @@ export function ModelSelector({
               <button
                 type="button"
                 title={triggerTitle}
-                className="flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 {/* Name in foreground vs muted effort — same hierarchy as the
                     list rows, else the two read as one undifferentiated label. */}
@@ -757,7 +757,7 @@ export function ModelSelector({
             )}
           >
             {!staticOptions && groups.length === 0 && !standaloneDefault && !sentinel && !allowCustom ? (
-              <div className="px-3 py-2 text-sm text-muted-foreground">Connect a provider in Settings</div>
+              <div className="px-3 py-2 text-base text-muted-foreground">Connect a provider in Settings</div>
             ) : (
               <Command
                 // Filtering is ours (provider-name matching, the custom-id
@@ -803,7 +803,7 @@ export function ModelSelector({
                           tabIndex={-1}
                           onClick={() => switchProvider(g)}
                           className={cn(
-                            'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm',
+                            'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-base',
                             g.id === activeGroup.id ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50',
                           )}
                         >
@@ -811,7 +811,7 @@ export function ModelSelector({
                           {g.status === 'error' ? (
                             <span className="size-2 shrink-0 rounded-full bg-destructive" />
                           ) : (
-                            <span className="shrink-0 text-[10px] text-muted-foreground">{g.models.length}</span>
+                            <span className="shrink-0 text-2xs text-muted-foreground">{g.models.length}</span>
                           )}
                         </button>
                       ))}
@@ -824,7 +824,7 @@ export function ModelSelector({
                         {renderModelRows(activeGroup.id, activeGroup.models)}
                         {activeGroup.status === 'error' && renderErrorItem(activeGroup)}
                         {activeGroup.status === 'ok' && activeGroup.models.length === 0 && (
-                          <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                          <div className="px-2 py-1.5 text-sm text-muted-foreground">
                             No models reported
                           </div>
                         )}
@@ -881,7 +881,7 @@ export function ModelSelector({
                           </CommandItem>
                         </CommandGroup>
                       ) : (
-                        <div className="px-2 py-1.5 text-xs text-muted-foreground">No models match</div>
+                        <div className="px-2 py-1.5 text-sm text-muted-foreground">No models match</div>
                       )
                     )}
                   </CommandList>

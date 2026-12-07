@@ -91,12 +91,12 @@ export function SidebarCreditRewards({
             type="button"
             className="flex w-full items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent/20 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/40"
           >
-            <Gift className="size-4 shrink-0 text-amber-500" />
+            <Gift className="size-4 shrink-0 text-warning" />
             <div className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium text-sidebar-foreground">
+              <span className="block truncate text-sm font-medium text-sidebar-foreground">
                 Earn {formatCreditsAsDollars(remainingTotal)} in credits
               </span>
-              <span className="block text-[10px] text-sidebar-foreground/60">
+              <span className="block text-2xs text-sidebar-foreground/60">
                 {earnedCount} of {totalCount} earned
               </span>
             </div>
@@ -107,12 +107,12 @@ export function SidebarCreditRewards({
           <PopoverArrow className="fill-popover" />
           <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-500/15">
-                <Gift className="size-4 text-amber-500" />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning/15">
+                <Gift className="size-4 text-warning" />
               </span>
               <div>
-                <h4 className="text-sm font-semibold">Earn {formatCreditsAsDollars(remainingTotal)} in credits</h4>
-                <p className="text-xs text-muted-foreground">
+                <h4 className="text-base font-semibold">Earn {formatCreditsAsDollars(remainingTotal)} in credits</h4>
+                <p className="text-sm text-muted-foreground">
                   Try these firsts and we&apos;ll credit your account
                 </p>
               </div>
@@ -147,18 +147,18 @@ export function SidebarCreditRewards({
                   <div
                     className={cn(
                       "flex size-6 shrink-0 items-center justify-center rounded-full",
-                      activity.claimed ? "bg-[var(--rowboat-success)]/15" : "bg-muted",
+                      activity.claimed ? "bg-success/15" : "bg-muted",
                     )}
                   >
                     {activity.claimed ? (
-                      <Check className="size-3.5 text-[var(--rowboat-success)]" />
+                      <Check className="size-3.5 text-success" />
                     ) : (
                       <Icon className="size-3.5 text-muted-foreground" />
                     )}
                   </div>
                   <span
                     className={cn(
-                      "min-w-0 flex-1 truncate text-[13px]",
+                      "min-w-0 flex-1 truncate text-sm",
                       activity.claimed ? "text-muted-foreground line-through" : "font-medium",
                     )}
                   >
@@ -166,8 +166,8 @@ export function SidebarCreditRewards({
                   </span>
                   <span
                     className={cn(
-                      "shrink-0 rounded-full px-1.5 py-px text-[11px] font-medium tabular-nums",
-                      activity.claimed ? "text-muted-foreground" : "bg-primary/10 text-primary",
+                      "shrink-0 rounded-full px-1.5 py-px text-xs font-medium tabular-nums",
+                      activity.claimed ? "text-muted-foreground" : "bg-muted text-foreground",
                     )}
                   >
                     {activity.claimed ? "Earned" : `+${formatCreditsAsDollars(activity.credits)}`}
@@ -182,25 +182,25 @@ export function SidebarCreditRewards({
                 <div
                   className={cn(
                     "flex size-6 shrink-0 items-center justify-center rounded-full",
-                    inviteSlotsLeft === 0 ? "bg-[var(--rowboat-success)]/15" : "bg-muted",
+                    inviteSlotsLeft === 0 ? "bg-success/15" : "bg-muted",
                   )}
                 >
                   {inviteSlotsLeft === 0 ? (
-                    <Check className="size-3.5 text-[var(--rowboat-success)]" />
+                    <Check className="size-3.5 text-success" />
                   ) : (
                     <UserPlus className="size-3.5 text-muted-foreground" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-medium">Invite friends</span>
-                  <span className="block text-[11px] text-muted-foreground">
+                  <span className="block text-sm font-medium">Invite friends</span>
+                  <span className="block text-xs text-muted-foreground">
                     {referral.claimsUsed} of {referral.maxClaims} joined
                   </span>
                 </div>
                 <span
                   className={cn(
-                    "shrink-0 rounded-full px-1.5 py-px text-[11px] font-medium tabular-nums",
-                    inviteSlotsLeft === 0 ? "text-muted-foreground" : "bg-primary/10 text-primary",
+                    "shrink-0 rounded-full px-1.5 py-px text-xs font-medium tabular-nums",
+                    inviteSlotsLeft === 0 ? "text-muted-foreground" : "bg-muted text-foreground",
                   )}
                 >
                   {inviteSlotsLeft === 0
@@ -210,21 +210,21 @@ export function SidebarCreditRewards({
               </div>
               {inviteSlotsLeft > 0 && (
                 <div className="mx-2 mb-1 flex items-center gap-2">
-                  <code className="flex-1 truncate rounded-md bg-muted px-2 py-1 text-center font-mono text-xs tracking-wider">
+                  <code className="flex-1 truncate rounded-md bg-muted px-2 py-1 text-center font-mono text-sm tracking-wider">
                     {referral.code}
                   </code>
                   <button
                     type="button"
                     onClick={copyInviteCode}
-                    className="flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                   >
-                    {copied ? <Check className="size-3 text-[var(--rowboat-success)]" /> : <Copy className="size-3" />}
+                    {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
                     {copied ? "Copied" : "Copy"}
                   </button>
                 </div>
               )}
               {inviteSlotsLeft > 0 && (
-                <p className="mx-2 mb-1 text-[11px] leading-snug text-muted-foreground">
+                <p className="mx-2 mb-1 text-xs leading-snug text-muted-foreground">
                   Share your code — you each get {formatCreditsAsDollars(referral.referrerCredits)} when a
                   friend signs up and enters it.
                 </p>

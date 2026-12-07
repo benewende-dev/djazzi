@@ -1,18 +1,20 @@
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, ListTodo, LogIn, MessageSquarePlus, MessagesSquare, MoreHorizontal, Network, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
+import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, ListTodo, LogIn, MessagesSquare, MoreHorizontal, Network, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import {
     ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { type SpaceSelection } from '@/components/spaces-view'
-import { openSelfDirect, useSpaceFeed, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
-import { prefetchStream, spaceLastActivityAt, useSpacesUnreadCounts } from '@/hooks/use-space-chat'
-import { NO_BADGE, streamBadge, threadBadge, useReadStateVersion, type SpaceBadge } from '@/lib/spaces-read-state'
+import { openSelfDirect, useSpaceFeed, useSpaceNames, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { threadRows } from '@/components/spaces/space-threads-view'
+import { threadLabelOf } from '@/lib/spaces-conventions'
+import { resolveMentions } from '@/lib/spaces-presentation'
+import { prefetchStream, spaceLastActivityAt, useSpacesUnreadCounts, useStream } from '@/hooks/use-space-chat'
+import { NO_BADGE, streamBadge, threadBadge, useReadStateVersion, useUnfollowedThreads, type SpaceBadge } from '@/lib/spaces-read-state'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { MemberStatus, MemberAvatar } from '@/components/spaces/atoms'
 import { NewDirectDialog } from '@/components/spaces/new-direct-dialog'
@@ -39,7 +41,7 @@ const AGENTS_SHOWN = 5
  * Your personal link is pinned to the foot; the host adds your account row
  * under it (SpaceRail's `account`).
  */
-function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenChart, chartActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onChanged, renderDiscussions, showArchived = false, activeDiscussionCount }: {
+function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenChart, chartActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onChanged, renderDiscussions, showArchived = false, activeDiscussionCount }: {
     org: OrgWithSpaces
     /** Your threads across the org's spaces, sessions among them (2026-11-05); absent = no row. */
     onOpenThreads?: (orgId: string) => void
@@ -57,6 +59,14 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     renderDiscussions?: (spaceId: string) => ReactNode
     onOpenSpace: (orgId: string, spaceId: string) => void
     onOpenSettings?: (orgId: string, spaceId: string) => void
+    /** Browse spaces (2026-12-07): the Spaces heading's one action, since the rail's own row went. */
+    onOpenBrowse?: (orgId: string) => void
+    /** A thread from the open space's tree (2026-12-07); absent = no tree. */
+    onOpenThread?: (spaceId: string, rootMessageId: string) => void
+    /** The open space's Threads page, the tree's "All threads". */
+    onOpenSpaceThreads?: (spaceId: string) => void
+    /** The thread open in the main pane, lit in the tree instead of its space. */
+    selectedThreadId?: string
     /** Your agents (2026-10-21); absent = no Agents header row or "Add an agent". */
     onOpenAgents?: (orgId: string) => void
     agentsActive?: boolean
@@ -180,7 +190,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         if (renamingId === space.id) {
             return <SidebarMenuItem key={space.id}>
                 <div className="flex items-center gap-1 px-1 py-0.5">
-                    <Input autoFocus value={renameValue} className="h-7 text-xs"
+                    <Input autoFocus value={renameValue} className="h-7 text-sm"
                         onChange={(event) => setRenameValue(event.target.value)}
                         onKeyDown={(event) => {
                             if (event.key === 'Enter') void renameSpace(space.id)
@@ -192,12 +202,16 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         return (
                 <CollapsibleSpace key={space.id} orgId={org.id} spaceId={space.id} name={space.name}
                 showArchived={showArchived} countOverride={active ? activeDiscussionCount : undefined} enabled={!!renderDiscussions}
-                discussions={() => renderDiscussions?.(space.id)}>
+                discussions={() => renderDiscussions?.(space.id)}
+                below={active && onOpenThread && !space.archived ? <SpaceThreadTree orgId={org.id} spaceId={space.id} selfMemberId={org.memberId}
+                    roster={profileRoster} selectedThreadId={selectedThreadId} onOpen={(id) => onOpenThread(space.id, id)}
+                    onOpenAll={onOpenSpaceThreads ? () => onOpenSpaceThreads(space.id) : undefined} /> : undefined}>
                     {(expanded) => { const badge = expanded ? streamBadge(org.id, space.id, false) : summed; return (<>
                     <ContextMenu>
                         <ContextMenuTrigger asChild>
                             <SidebarMenuButton
-                                isActive={active}
+                                // A thread open from the tree is the lit row; its space steps back (2026-12-07).
+                                isActive={active && !selectedThreadId}
                                 onClick={() => onOpenSpace(org.id, space.id)}
                                 // Hover = intent: warm the cached tail + roster and
                                 // start the refresh, so the click paints instantly.
@@ -272,11 +286,11 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     }
 
     // A section: a plain label, and on the right, shown on hover, one quiet action.
-    const sectionHead = (label: string, action?: { label: string; text: string; onClick: () => void }) => (
+    const sectionHead = (label: string, action?: { label: string; text: string; onClick: () => void; always?: boolean }) => (
         <div className="flex items-center gap-0.5">
-            <span className="flex h-6.5 min-w-0 flex-1 items-center pl-1.5 pr-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
-            {action && <button type="button" onClick={action.onClick} aria-label={action.label} title={action.label}
-                className="spaces-sec-add flex h-6 shrink-0 items-center rounded-md px-1.5 text-[11px] text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
+            <span className="flex h-6.5 min-w-0 flex-1 items-center pl-1.5 pr-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+            {action && <button type="button" onClick={action.onClick} aria-label={action.label} title={action.label} data-always={action.always || undefined}
+                className="spaces-sec-add flex h-6 shrink-0 items-center rounded-md px-1.5 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
                 {action.text}
             </button>}
         </div>
@@ -293,23 +307,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const navRows = !!(onOpenActivity || onOpenThreads || onOpenMyTasks || onOpenChart || needsSignIn || org.error)
     return (
         <>
-            {/* The one primary action (2026-11-09): a space is where people and agents meet. */}
-            <div className="mb-1.5 flex items-center gap-1 px-0.5">
-                <Button size="sm" className="h-8 flex-1 justify-center gap-1.5 font-semibold" onClick={() => setCreating(true)}>
-                    <Plus className="size-3.5" /> New space
-                </Button>
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <button type="button" aria-label="Spaces options" title="Options"
-                            className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
-                            <MoreHorizontal className="size-4" />
-                        </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => setNewDirectOpen(true)}><MessageSquarePlus className="size-3.5" /> New chat…</DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
+            {/* The rail starts with its navigation (2026-12-07, "clean up the sidebar" in
+                rowboat): the black New space button and its "…" (New chat) went, as both
+                repeat the New space and New message rows that end their sections. */}
             {/* Spaces redesign (2026-10-21): Activity is a nav row, all on one left edge. */}
             {navRows && <SidebarMenu className="gap-0.5">
                 {/* A dead session or an unreachable server leads the rail, so it is seen. */}
@@ -352,7 +352,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenu>}
 
             <section aria-label="Spaces" className="spaces-sec mt-3.5">
-                {sectionHead('Spaces')}
+                {sectionHead('Spaces', onOpenBrowse ? { label: 'Browse spaces', text: 'Browse', onClick: () => onOpenBrowse(org.id), always: true } : undefined)}
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {groups.map((space) => spaceRow(space))}
                     {actionRow('New space', 'A space for a project or a team: name it, add people and agents, share its link', () => setCreating(true))}
@@ -379,14 +379,14 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     {shownAgents.map(directRow)}
                     {onOpenAgents
                         ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into spaces', () => onOpenAgents(org.id))
-                        : agentChats.length === 0 && <li className="px-2 py-2 text-xs text-muted-foreground">No agents yet.</li>}
+                        : agentChats.length === 0 && <li className="px-2 py-2 text-sm text-muted-foreground">No agents yet.</li>}
                     {onOpenAgents && (
                         <SidebarMenuItem>
                             <SidebarMenuButton isActive={agentsActive} onClick={() => onOpenAgents(org.id)} aria-label="View all agents" title="View all agents"
                                 className="spaces-rail-row text-muted-foreground">
                                 <ChevronRight className="size-3.5 shrink-0" />
                                 <span className="flex-1 truncate">View all</span>
-                                {agentChats.length > shownAgents.length && <span className="text-xs tabular-nums">{agentChats.length}</span>}
+                                {agentChats.length > shownAgents.length && <span className="text-sm tabular-nums">{agentChats.length}</span>}
                             </SidebarMenuButton>
                         </SidebarMenuItem>
                     )}
@@ -420,7 +420,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </section>
             {/* Your personal link (spec §4 Invites, 2026-11-09): how someone outside your groups reaches you. A full row pinned to the rail's foot. */}
             {mayInvite && !needsSignIn && !org.error && (
-                <div className="sticky bottom-0 mt-auto bg-[var(--rowboat-panel-soft)] pb-1 pt-3" title={`You are ${org.memberId}`}>
+                <div className="sticky bottom-0 mt-auto bg-[var(--rowboat-floating-bg,var(--ground-soft))] pb-1 pt-3" title={`You are ${org.memberId}`}>
                     <SidebarMenu>
                         <SidebarMenuItem>
                             <SidebarMenuButton onClick={() => setInviteOpen(true)} title={`Invite people to ${org.name}`} className="spaces-rail-row text-muted-foreground">
@@ -471,7 +471,7 @@ function MyTasksRow({ orgId, active, onOpen }: { orgId: string; active: boolean;
         <SidebarMenuButton isActive={active} onClick={onOpen} className="spaces-rail-row">
             <ListTodo className="size-4 shrink-0 text-muted-foreground" />
             <span className="flex-1 truncate">My tasks</span>
-            {tasks.length > 0 && <span className="shrink-0 text-[11.5px] font-medium leading-4 tabular-nums text-muted-foreground" aria-label={`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`}>{tasks.length > 99 ? '99+' : tasks.length}</span>}
+            {tasks.length > 0 && <span className="shrink-0 text-sm font-medium leading-4 tabular-nums text-muted-foreground" aria-label={`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`}>{tasks.length > 99 ? '99+' : tasks.length}</span>}
         </SidebarMenuButton>
     </SidebarMenuItem>
 }
@@ -483,7 +483,7 @@ function RailCollapse({ id, open, children }: { id?: string, open: boolean, chil
 }
 
 /** The Spaces rail's navigation: the server-level rows, then the chat list; nested discussions are optional for legacy consumers. */
-export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSettings, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenChart, chartActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onOpenDiscussion, renderActiveDiscussions, activeDiscussionCount = 0, showArchived = false, showDiscussions = true }: {
+export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenChart, chartActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onOpenDiscussion, renderActiveDiscussions, activeDiscussionCount = 0, showArchived = false, showDiscussions = true }: {
     org: OrgWithSpaces
     spaceId: string
     onOpenSpace: (orgId: string, spaceId: string) => void
@@ -496,6 +496,10 @@ export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSetting
     chartActive?: boolean
     onOpenBrowse?: (orgId: string) => void
     browseActive?: boolean
+    /** The open space's threads, in the rail under it (2026-12-07). */
+    onOpenThread?: (spaceId: string, rootMessageId: string) => void
+    onOpenSpaceThreads?: (spaceId: string) => void
+    selectedThreadId?: string
     /** Every agent in the org (2026-10-21); absent = no row. */
     onOpenAgents?: (orgId: string) => void
     agentsActive?: boolean
@@ -513,7 +517,7 @@ export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSetting
     // A column that fills its scroller, so the Invite row can sit at the foot.
     return <div className="spaces-rail-nav flex min-h-full flex-1 flex-col">
         <ChatList org={org} activeSpace={{ orgId: org.id, spaceId }} unread={unread} showArchived={showArchived} activeDiscussionCount={activeDiscussionCount}
-            onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenThreads={onOpenThreads} threadsActive={threadsActive} onOpenMyTasks={onOpenMyTasks} myTasksActive={myTasksActive} onOpenChart={onOpenChart} chartActive={chartActive} onOpenActivity={onOpenActivity} onOpenAgents={onOpenAgents} agentsActive={agentsActive} activityActive={activityActive} onChanged={() => void refresh()}
+            onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenBrowse={onOpenBrowse} onOpenThread={onOpenThread} onOpenSpaceThreads={onOpenSpaceThreads} selectedThreadId={selectedThreadId} onOpenThreads={onOpenThreads} threadsActive={threadsActive} onOpenMyTasks={onOpenMyTasks} myTasksActive={myTasksActive} onOpenChart={onOpenChart} chartActive={chartActive} onOpenActivity={onOpenActivity} onOpenAgents={onOpenAgents} agentsActive={agentsActive} activityActive={activityActive} onChanged={() => void refresh()}
             renderDiscussions={showDiscussions && renderActiveDiscussions ? (id) => <SpaceDiscussions orgId={org.id} spaceId={id}
                 active={id === spaceId} activeCount={activeDiscussionCount} showArchived={showArchived} renderActive={renderActiveDiscussions}
                 onSelect={(selection) => onOpenDiscussion?.(id, selection)} /> : undefined} />
@@ -540,20 +544,77 @@ function SpaceDiscussions({ orgId, spaceId, active, activeCount, renderActive, o
             // Followed discussions only: one you are not in never bolds or counts.
             const badge = threadBadge(orgId, spaceId, topic.rootMessageId, false)
             return <button key={topic.id} type="button" onClick={() => onSelect({ kind: 'thread', rootMessageId: topic.rootMessageId })}
-                title={topic.title} className={cn('flex h-8 w-full items-center gap-2 rounded px-2 text-left text-[13px] hover:bg-accent/50', topic.archived && 'opacity-60')}>
+                title={topic.title} className={cn('flex h-8 w-full items-center gap-2 rounded-xs px-2 text-left text-sm hover:bg-accent/50', topic.archived && 'opacity-60')}>
                 <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && 'font-semibold')}>{topic.title}</span>
                 <UnreadBadge badge={badge} />
             </button>
         })}
-        {count > 3 && <button type="button" className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => setShowAll((value) => { sessionStorage.setItem(foldKey, String(!value)); return !value })}>
+        {count > 3 && <button type="button" className="h-7 px-2 text-sm text-muted-foreground hover:text-foreground" onClick={() => setShowAll((value) => { sessionStorage.setItem(foldKey, String(!value)); return !value })}>
             {showAll ? 'Show less' : 'View all'}
         </button>}
     </div>
 }
 
-function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, discussions, children, enabled = true }: {
+/** Threads listed under the open space before "All threads" (2026-12-07). */
+const TREE_THREADS = 5
+
+/**
+ * The open space's threads in the rail (2026-12-07, "threads in the primary
+ * navigation" in rowboat): its five most active, Zulip's topic list under a
+ * channel. They are the Threads page's own rows (named discussions and
+ * loaded roots with replies), each with the rail's badge, which counts only
+ * threads you follow. The one open in the main pane stays listed even when
+ * older. "All threads" is that space's Threads page.
+ */
+function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadId, onOpen, onOpenAll }: {
+    orgId: string
+    spaceId: string
+    selfMemberId: string
+    roster: readonly { id: string; displayName: string }[]
+    selectedThreadId?: string
+    onOpen: (rootMessageId: string) => void
+    onOpenAll?: () => void
+}) {
+    const feed = useSpaceFeed(orgId, spaceId)
+    const stream = useStream(orgId, spaceId)
+    const spaceNames = useSpaceNames(orgId)
+    useReadStateVersion() // each row reads its own badge
+    const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
+    // Inline, a reply's root may sit before the loaded window: the page's folded roots count too.
+    const roots = useMemo(() => [...stream.messages, ...stream.threadRoots.values()], [stream.messages, stream.threadRoots])
+    // Unfollowed threads are out of my world (2026-12-07): not listed, unless it is the one open.
+    const unfollowed = useUnfollowedThreads(orgId, spaceId)
+    const allRows = useMemo(() => threadRows(feed.topics, roots, [], 'all', false, selfMemberId), [feed.topics, roots, selfMemberId])
+    const rows = useMemo(() => allRows.filter((row) => !unfollowed.has(row.rootMessageId)), [allRows, unfollowed])
+    if (rows.length === 0) return null
+    const shown = rows.slice(0, TREE_THREADS)
+    const selected = selectedThreadId && !shown.some((row) => row.rootMessageId === selectedThreadId) ? allRows.find((row) => row.rootMessageId === selectedThreadId) : undefined
+    if (selected) shown.push(selected)
+    return <div className="spaces-thread-tree">
+        {shown.map((row) => {
+            const label = resolveMentions(row.topic ? row.topic.title : row.root ? threadLabelOf(row.root.body) : 'Thread', names, spaceNames)
+            const badge = threadBadge(orgId, spaceId, row.rootMessageId, false)
+            const on = row.rootMessageId === selectedThreadId
+            return <button key={row.rootMessageId} type="button" title={label} data-active={on || undefined} aria-current={on ? 'page' : undefined}
+                data-unfollowed={unfollowed.has(row.rootMessageId) || undefined}
+                onClick={() => onOpen(row.rootMessageId)}
+                // Full ink, not muted (2026-12-07, "the thread titles are also faint" in rowboat): unread bolds.
+                // The space's own size (2026-12-07, "same size as space name" in rowboat).
+                className={cn('spaces-rail-row flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-base text-foreground/85 hover:bg-sidebar-accent hover:text-foreground',
+                    on && 'bg-sidebar-accent text-foreground')}>
+                <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !on && 'font-semibold text-foreground')}>{label}</span>
+                {!on && <UnreadBadge badge={badge} />}
+            </button>
+        })}
+        {onOpenAll && <button type="button" onClick={onOpenAll} className="h-6.5 px-2 text-left text-sm text-muted-foreground hover:text-foreground hover:underline">All threads</button>}
+    </div>
+}
+
+function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, discussions, children, below, enabled = true }: {
     enabled?: boolean
+    /** Drawn under the row, whatever the expansion: the open space's thread tree (2026-12-07). */
+    below?: ReactNode
     orgId: string
     spaceId: string
     name: string
@@ -574,13 +635,14 @@ function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, d
     return <SidebarMenuItem>
         <div className="spaces-row spaces-rail-row flex items-center rounded-md hover:bg-sidebar-accent has-[[data-active=true]]:bg-sidebar-accent">
             {count > 0 ? <button type="button" aria-label={`${expanded ? 'Collapse' : 'Expand'} #${name}`} aria-expanded={expanded}
-                className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent"
+                className="shrink-0 rounded-xs p-1 text-muted-foreground hover:bg-accent"
                 onClick={() => setSpaceExpanded(orgId, spaceId, !expanded)}>
                 <ChevronRight className={cn('size-3.5', expanded && 'rotate-90')} />
             </button> : enabled ? <span className="w-5.5 shrink-0" /> : null}
             {children(expanded)}
         </div>
         {count > 0 && expanded && discussions()}
+        {below}
     </SidebarMenuItem>
 }
 

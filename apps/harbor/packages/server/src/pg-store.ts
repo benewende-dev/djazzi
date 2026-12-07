@@ -57,6 +57,7 @@ import {
   type StoredOrgImage,
   type ThreadReadMark,
   type UnreadThreadRow,
+  type UnreadSpaceRow,
   type StoredGraphThread,
   type StoredConnection,
   type StoredConnectionCall,
@@ -1944,12 +1945,12 @@ export class PgStore implements Store {
   }
 
   async getThreadReadMark(spaceId: string, rootMessageId: string, memberId: string): Promise<ThreadReadMark | undefined> {
-    const rows = await this.sql.query<{ following: boolean; read_offset: number }>(
-      'select following, read_offset from thread_read_marks where space_id = $1 and root_message_id = $2 and member_id = $3',
+    const rows = await this.sql.query<{ following: boolean; unfollowed: boolean; read_offset: number }>(
+      'select following, unfollowed, read_offset from thread_read_marks where space_id = $1 and root_message_id = $2 and member_id = $3',
       [spaceId, rootMessageId, memberId],
     );
     const r = rows[0];
-    return r ? { following: r.following, readOffset: r.read_offset } : undefined;
+    return r ? { following: r.following, unfollowed: r.unfollowed, readOffset: r.read_offset } : undefined;
   }
 
   async setThreadFollowing(
@@ -1959,15 +1960,48 @@ export class PgStore implements Store {
     following: boolean,
     at: string,
   ): Promise<ThreadReadMark> {
-    const rows = await this.sql.query<{ following: boolean; read_offset: number }>(
-      `insert into thread_read_marks (space_id, root_message_id, member_id, following, read_offset, updated_at)
-       values ($1, $2, $3, $4, 0, $5)
+    // The bell on clears an unfollow (a thread you are belled on is in your world).
+    const rows = await this.sql.query<{ following: boolean; unfollowed: boolean; read_offset: number }>(
+      `insert into thread_read_marks (space_id, root_message_id, member_id, following, unfollowed, read_offset, updated_at)
+       values ($1, $2, $3, $4, false, 0, $5)
        on conflict (space_id, root_message_id, member_id) do update set
-         following = excluded.following, updated_at = excluded.updated_at
-       returning following, read_offset`,
+         following = excluded.following,
+         unfollowed = thread_read_marks.unfollowed and not excluded.following,
+         updated_at = excluded.updated_at
+       returning following, unfollowed, read_offset`,
       [spaceId, rootMessageId, memberId, following, at],
     );
-    return { following: rows[0]!.following, readOffset: rows[0]!.read_offset };
+    return { following: rows[0]!.following, unfollowed: rows[0]!.unfollowed, readOffset: rows[0]!.read_offset };
+  }
+
+  async setThreadFollowState(
+    spaceId: string,
+    rootMessageId: string,
+    memberId: string,
+    state: { following: boolean; unfollowed: boolean },
+    at: string,
+  ): Promise<ThreadReadMark> {
+    const following = state.following && !state.unfollowed;
+    const rows = await this.sql.query<{ following: boolean; unfollowed: boolean; read_offset: number }>(
+      `insert into thread_read_marks (space_id, root_message_id, member_id, following, unfollowed, read_offset, updated_at)
+       values ($1, $2, $3, $4, $5, 0, $6)
+       on conflict (space_id, root_message_id, member_id) do update set
+         following = excluded.following, unfollowed = excluded.unfollowed, updated_at = excluded.updated_at
+       returning following, unfollowed, read_offset`,
+      [spaceId, rootMessageId, memberId, following, state.unfollowed, at],
+    );
+    return { following: rows[0]!.following, unfollowed: rows[0]!.unfollowed, readOffset: rows[0]!.read_offset };
+  }
+
+  async listUnfollowedThreads(memberId: string, spaceIds: string[]): Promise<Array<{ spaceId: string; rootMessageId: string }>> {
+    if (spaceIds.length === 0) return [];
+    const rows = await this.sql.query<{ space_id: string; root_message_id: string }>(
+      `select space_id, root_message_id from thread_read_marks
+        where member_id = $1 and space_id = any($2::text[]) and unfollowed
+        order by space_id, updated_at desc`,
+      [memberId, spaceIds],
+    );
+    return rows.map((r) => ({ spaceId: r.space_id, rootMessageId: r.root_message_id }));
   }
 
   async advanceThreadReadMark(
@@ -1992,25 +2026,42 @@ export class PgStore implements Store {
     return rows[0]!.read_offset;
   }
 
-  async countUnreadRoots(spaceId: string, memberId: string, afterOffset: number): Promise<number> {
-    const rows = await this.sql.query<{ n: number }>(
-      `select count(*)::int as n from messages
-       where space_id = $1 and thread_root is null and deleted_at is null
-         and stream_offset > $2 and author_member_id <> $3`,
-      [spaceId, afterOffset, memberId],
+  async listUnreadSpaceCounts(memberId: string, spaceIds: string[]): Promise<UnreadSpaceRow[]> {
+    if (spaceIds.length === 0) return [];
+    // One statement for every space (2026-12-07): the per-space loop cost five
+    // round trips a space, ~150ms for a member in 100 spaces on a local
+    // database. Each lateral is the same indexed lookup the loop made.
+    const rows = await this.sql.query<{
+      space_id: string;
+      head: number;
+      read_offset: number;
+      unread_roots: number;
+      unread_root_mentions: number;
+    }>(
+      `select s.space_id, h.head, coalesce(rm.read_offset, 0) as read_offset,
+              c.unread_roots, c.unread_root_mentions
+         from unnest($1::text[]) with ordinality as s(space_id, ord)
+         left join space_read_marks rm on rm.space_id = s.space_id and rm.member_id = $2
+         cross join lateral (
+           select coalesce(max(e.stream_offset), 0) as head from events e where e.space_id = s.space_id
+         ) h
+         cross join lateral (
+           select count(*)::int as unread_roots,
+                  count(*) filter (where m.mentions_here or m.mentions @> $3::jsonb)::int as unread_root_mentions
+             from messages m
+            where m.space_id = s.space_id and m.thread_root is null and m.deleted_at is null
+              and m.stream_offset > coalesce(rm.read_offset, 0) and m.author_member_id <> $2
+         ) c
+        order by s.ord`,
+      [spaceIds, memberId, JSON.stringify([memberId])],
     );
-    return rows[0]?.n ?? 0;
-  }
-
-  async countUnreadRootMentions(spaceId: string, memberId: string, afterOffset: number): Promise<number> {
-    const rows = await this.sql.query<{ n: number }>(
-      `select count(*)::int as n from messages
-       where space_id = $1 and thread_root is null and deleted_at is null
-         and stream_offset > $2 and author_member_id <> $3
-         and (mentions_here or mentions @> $4::jsonb)`,
-      [spaceId, afterOffset, memberId, JSON.stringify([memberId])],
-    );
-    return rows[0]?.n ?? 0;
+    return rows.map((r) => ({
+      spaceId: r.space_id,
+      head: r.head,
+      readOffset: r.read_offset,
+      unreadRoots: r.unread_roots,
+      unreadRootMentions: r.unread_root_mentions,
+    }));
   }
 
   // --- activity (2026-09-10) -------------------------------------------------
@@ -2134,34 +2185,35 @@ export class PgStore implements Store {
     return rows.map((r) => r.member_id);
   }
 
-  async listUnreadFollowedThreads(spaceId: string, memberId: string): Promise<UnreadThreadRow[]> {
+  async listUnreadFollowedThreads(memberId: string, spaceIds: string[]): Promise<UnreadThreadRow[]> {
+    if (spaceIds.length === 0) return [];
     const rows = await this.sql.query<{
+      space_id: string;
       root_message_id: string;
       read_offset: number;
       last_reply_offset: number;
       unread_replies: number;
       unread_mentions: number;
     }>(
-      `select * from (
-         select t.root_message_id, t.read_offset, r.last_reply_offset,
-                (select count(*)::int from messages m
-                  where m.space_id = t.space_id and m.thread_root = t.root_message_id
-                    and m.deleted_at is null and m.stream_offset > t.read_offset
-                    and m.author_member_id <> t.member_id) as unread_replies,
-                (select count(*)::int from messages m
-                  where m.space_id = t.space_id and m.thread_root = t.root_message_id
-                    and m.deleted_at is null and m.stream_offset > t.read_offset
-                    and m.author_member_id <> t.member_id
-                    and (m.mentions_here or m.mentions @> jsonb_build_array(t.member_id))) as unread_mentions
-           from thread_read_marks t
-           join messages r on r.space_id = t.space_id and r.id = t.root_message_id
-          where t.space_id = $1 and t.member_id = $2 and t.following
-            and r.last_reply_offset is not null and r.last_reply_offset > t.read_offset
-       ) u where u.unread_replies > 0
-       order by u.last_reply_offset desc`,
-      [spaceId, memberId],
+      `select t.space_id, t.root_message_id, t.read_offset, r.last_reply_offset, c.unread_replies, c.unread_mentions
+         from thread_read_marks t
+         join messages r on r.space_id = t.space_id and r.id = t.root_message_id
+         cross join lateral (
+           select count(*)::int as unread_replies,
+                  count(*) filter (where m.mentions_here or m.mentions @> jsonb_build_array(t.member_id))::int as unread_mentions
+             from messages m
+            where m.space_id = t.space_id and m.thread_root = t.root_message_id
+              and m.deleted_at is null and m.stream_offset > t.read_offset
+              and m.author_member_id <> t.member_id
+         ) c
+        where t.space_id = any($1::text[]) and t.member_id = $2 and t.following
+          and r.last_reply_offset is not null and r.last_reply_offset > t.read_offset
+          and c.unread_replies > 0
+        order by t.space_id, r.last_reply_offset desc`,
+      [spaceIds, memberId],
     );
     return rows.map((r) => ({
+      spaceId: r.space_id,
       rootMessageId: r.root_message_id,
       readOffset: r.read_offset,
       lastReplyOffset: r.last_reply_offset,

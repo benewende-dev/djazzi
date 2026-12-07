@@ -46,7 +46,7 @@ export function DesktopCodeHome({ projects, sessions, statusOf, onOpen, onAdd, o
         placeholder="Describe a task, an app or a project."
         onSelectionChange={value => { selection.current = value }}
         onSubmit={(...input) => start({ input, selection: selection.current })} />
-      {startError && <p role="alert" className="text-sm text-destructive pt-2">Could not start this task. Please try again.</p>}
+      {startError && <p role="alert" className="text-base text-destructive pt-2">Could not start this task. Please try again.</p>}
     </div>}
     {recent.length > 0 && <>
       <div className="djazzi-section-heading"><h2>Resume a session</h2></div>

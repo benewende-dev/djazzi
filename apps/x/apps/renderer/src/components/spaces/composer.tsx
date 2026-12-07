@@ -1,7 +1,7 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { SearchMenu } from '@/components/search-menu'
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { uploadInputFor } from '@/lib/spaces-upload'
@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { ModelSelector } from '@/components/model-selector'
 import type { ModelSelection } from '@/hooks/use-models'
+import type { spaces } from '@x/shared'
 import { VoiceWaveform } from '@/components/chat-input-with-mentions'
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
@@ -26,7 +27,8 @@ import { isDirectImageUrl, useSpaceRefs } from '@/components/spaces/space-markdo
 import '@/styles/space-composer.css'
 import { noteEmojiUsed, replaceShortcodes, searchEmoji, type EmojiEntry } from '@/lib/emoji-data'
 import { containsRowboatAddress, mentionedMemberIds } from '@/lib/spaces-mentions'
-import { AgentOptionsStrip, type AgentOptionValues } from '@/components/spaces/agent-options-strip'
+import { AgentPicksContext, type AgentOptionValues, type AgentPicks } from '@/components/spaces/agent-picks'
+import { InvocationsContext } from '@/hooks/use-message-invocations'
 import { AddSecretDialog, DraftSecretChips, type DraftSecret } from '@/components/spaces/message-secrets'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { mentionsAnyone } from '@x/shared/dist/spaces.js'
@@ -141,8 +143,10 @@ async function formatTranscript(raw: string): Promise<string> {
     }
 }
 
-export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, autoFocus, onType, seed, draftKey, commands = [], autoRoute, submit, onDraftChange, onEscape, followUpAgentId }: {
+export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, autoFocus, onType, seed, draftKey, commands = [], autoRoute, submit, onDraftChange, onEscape, followUpAgentId, focusNonce, threadRootId, above }: {
     placeholder: string
+    /** A new value puts the caret at the end of the box (the inline view's Reply, 2026-12-05). */
+    focusNonce?: number
     /**
      * Post the message. Resolve 'keep' to leave the draft in the box (the
      * pane is holding it for a confirmation); throw to keep it after a
@@ -187,10 +191,15 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
      * it (2026-10-29). Absent when the reply goes to people only.
      */
     followUpAgentId?: string
+    /** The thread a reply goes into: its agents' last settings are the usual ones their carets show (2026-12-05). */
+    threadRootId?: string
+    /** Drawn above the box inside the composer's picks: the follow-up line, whose caret opens its agent's options. */
+    above?: ReactNode
 }) {
     const [draft, setDraft] = useState(() => (draftKey ? window.localStorage.getItem(draftStorageKey(draftKey)) ?? '' : ''))
-    // Picked options for mentioned agent members; kept per draft key (2026-11-07), sent only for agents the text mentions.
-    const [memberOptions, setMemberOptions] = useState<AgentOptionValues>(() => (draftKey ? readComposerPicks(draftKey).members ?? {} : {}))
+    // Options picked for agent members on their chips (agent-chip.tsx), sent only for agents the text mentions. Kept
+    // with the draft (2026-11-07); since 2026-12-05 they belong to the message and sending clears them.
+    const [memberOptions, setMemberOptions] = useState<AgentOptionValues>(() => (draftKey ? readComposerPicks(draftKey).agents ?? {} : {}))
     useEffect(() => {
         if (!draftKey) return
         try {
@@ -344,7 +353,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     // Agent options — only meaningful (and only shown) when @rowboat is addressed.
     const [model, setModel] = useState<ModelSelection | null>(() => (draftKey ? readComposerPicks(draftKey).model ?? null : null))
     useEffect(() => {
-        if (draftKey) writeComposerPicks(draftKey, { ...(model ? { model } : {}), members: memberOptions })
+        if (draftKey) writeComposerPicks(draftKey, { ...(model ? { model } : {}), agents: memberOptions })
     }, [draftKey, model, memberOptions])
     const [permissionMode, setPermissionMode] = useState<'auto' | 'manual'>('auto')
     const [searchEnabled, setSearchEnabled] = useState(false)
@@ -513,6 +522,22 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     const hasDoneAttachment = attachments.some((a) => a.status === 'done')
     const canSend = !busy && !uploading && (!!draft.trim() || hasDoneAttachment)
 
+    // What an agent's latest turn in this thread ran with, as Harbor finds it (lastUsed, spec §8): the usual
+    // settings its chip shows. A message outside a thread starts a conversation, which has none.
+    const { byMessage } = useContext(InvocationsContext)
+    const lastUsed = useCallback((agentId: string) => {
+        if (!threadRootId) return {}
+        let last: spaces.Invocation | undefined
+        for (const list of byMessage.values()) {
+            for (const i of list) {
+                if (i.agentId !== agentId || i.conversation.threadRootId !== threadRootId || i.state === 'refused' || !i.options) continue
+                if (!last || i.createdAt > last.createdAt || (i.createdAt === last.createdAt && i.id > last.id)) last = i
+            }
+        }
+        return last?.options ?? {}
+    }, [byMessage, threadRootId])
+    const picks = useMemo<AgentPicks>(() => ({ values: memberOptions, onChange: setMemberOptions, lastUsed }), [memberOptions, lastUsed])
+
     /**
      * Per-turn agent options — @rowboat's whenever the outgoing text addresses
      * it, plus the options picked for any agent member the text mentions.
@@ -624,6 +649,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         setDraft('')
         setAttachments([])
         setSecrets([])
+        setMemberOptions({})
         mention.close()
     }
 
@@ -740,7 +766,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         if (!body) return
         try {
             const result = await onSend(body, agentOptionsFor(text))
-            if (result !== 'keep') return
+            if (result !== 'keep') {
+                setMemberOptions({})
+                return
+            }
         } catch {
             // The pane reported it; fall through, the words land in the box.
         }
@@ -887,8 +916,18 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         sendRecordingRef.current = sendRecording
         cancelRecordingRef.current = cancelRecording
     })
+    // The placeholder is a decoration, drawn on the next transaction: a new
+    // one (the inline view's reply target, 2026-12-05) redraws it now.
+    useEffect(() => {
+        if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr)
+    }, [editor, placeholder])
+    useEffect(() => {
+        if (focusNonce && editor && !editor.isDestroyed) editor.commands.focus('end')
+    }, [editor, focusNonce])
 
     return (
+        <AgentPicksContext.Provider value={picks}>
+        {above}
         <div className="spaces-composer-dock shrink-0">
             <div
                 ref={setBox}
@@ -899,7 +938,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                 onDrop={onDrop}
             >
                 {dragOver && (
-                    <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-foreground/40 bg-background/90 text-sm text-muted-foreground">
+                    <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-foreground/40 bg-background/90 text-base text-muted-foreground">
                         Drop to attach
                     </div>
                 )}
@@ -918,7 +957,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             <VoiceWaveform audioLevelsRef={voice.audioLevelsRef} />
                             <div
                                 className={cn(
-                                    'min-h-5 truncate text-sm leading-5',
+                                    'min-h-5 truncate text-base leading-5',
                                     voice.interimText.trim() ? 'text-foreground' : 'text-muted-foreground',
                                 )}
                             >
@@ -966,7 +1005,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                     keeps the typed draft — it just hides behind the bar above. */}
                 <div className={cn(recording && 'hidden')}>
                     {showCommands && (
-                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 overflow-hidden rounded-2xl border-none bg-popover p-1.5 shadow-[var(--rowboat-shadow)]">
+                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 overflow-hidden rounded-2xl border-none bg-popover p-1.5 shadow-lg">
                             {cmdCandidates.map((c, i) => (
                                 <button
                                     key={c.name}
@@ -975,20 +1014,20 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     onClick={() => pickCommand(c)}
                                     className={cn('flex w-full items-baseline gap-2.5 rounded-lg px-3 py-2 text-left', i === cmdIndex ? 'bg-accent' : 'hover:bg-accent/60')}
                                 >
-                                    <span className="shrink-0 font-mono text-sm font-medium">/{c.name}</span>
-                                    {c.args && <span className="shrink-0 font-mono text-xs text-muted-foreground">{c.args}</span>}
-                                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{c.hint}</span>
+                                    <span className="shrink-0 font-mono text-base font-medium">/{c.name}</span>
+                                    {c.args && <span className="shrink-0 font-mono text-sm text-muted-foreground">{c.args}</span>}
+                                    <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{c.hint}</span>
                                 </button>
                             ))}
-                            <div className="px-3 pb-1 pt-1.5 text-[11px] text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
                         </div>
                     )}
                     {showChoices && (
-                        <div role="listbox" aria-label={`/${activeCommand!.name}`} className="absolute bottom-full left-0 right-0 z-20 mb-1.5 max-h-80 overflow-y-auto rounded-2xl border-none bg-popover p-1.5 shadow-[var(--rowboat-shadow)]">
+                        <div role="listbox" aria-label={`/${activeCommand!.name}`} className="absolute bottom-full left-0 right-0 z-20 mb-1.5 max-h-80 overflow-y-auto rounded-2xl border-none bg-popover p-1.5 shadow-lg">
                             {choices.map((c, i) => (
                                 <div key={c.key}>
                                     {c.section && c.section !== choices[i - 1]?.section && (
-                                        <div className="px-3 pb-1 pt-2 text-[11px] font-medium text-muted-foreground">{c.section}</div>
+                                        <div className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">{c.section}</div>
                                     )}
                                     <button
                                         type="button"
@@ -1001,18 +1040,18 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         className={cn('flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left', i === choiceIndex ? 'bg-accent' : 'hover:bg-accent/60', c.disabled && 'text-muted-foreground')}
                                     >
                                         {c.icon && <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">{c.icon}</span>}
-                                        <span className="min-w-0 flex-1 truncate text-sm">{c.label}</span>
-                                        {c.detail && <span className="shrink-0 text-xs text-muted-foreground">{c.detail}</span>}
+                                        <span className="min-w-0 flex-1 truncate text-base">{c.label}</span>
+                                        {c.detail && <span className="shrink-0 text-sm text-muted-foreground">{c.detail}</span>}
                                     </button>
                                 </div>
                             ))}
-                            <div className="px-3 pb-1 pt-1.5 text-[11px] text-muted-foreground/80">↑↓ · ↵ to pick · esc</div>
+                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ to pick · esc</div>
                         </div>
                     )}
                     {!showCommands && !showChoices && activeCommand && !showMentions && (
-                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 rounded-2xl border-none bg-popover px-3 py-2 text-xs text-muted-foreground shadow-[var(--rowboat-shadow)]">
-                            <span className="font-mono text-sm font-medium text-foreground">/{activeCommand.name}</span>
-                            {activeCommand.args && <span className="font-mono text-sm"> {activeCommand.args}</span>} — {activeCommand.hint} · ↵ to run
+                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 rounded-2xl border-none bg-popover px-3 py-2 text-sm text-muted-foreground shadow-lg">
+                            <span className="font-mono text-base font-medium text-foreground">/{activeCommand.name}</span>
+                            {activeCommand.args && <span className="font-mono text-base"> {activeCommand.args}</span>} — {activeCommand.hint} · ↵ to run
                         </div>
                     )}
                     {showEmoji && (
@@ -1025,11 +1064,11 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     onClick={() => pickEmoji(c)}
                                     className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1 text-left', i === emojiIndex ? 'bg-accent' : 'hover:bg-accent/60')}
                                 >
-                                    <span className="text-base leading-none">{c.e}</span>
-                                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">:{c.n}:</span>
+                                    <span className="text-lg leading-none">{c.e}</span>
+                                    <span className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground">:{c.n}:</span>
                                 </button>
                             ))}
-                            <div className="px-2 pb-0.5 pt-1 text-[10.5px] text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+                            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
                         </div>
                     )}
                     {/* Portalled, so the recording guard is explicit — the
@@ -1063,24 +1102,24 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     key={a.id}
                                     title={a.status === 'error' ? a.error : `${a.name} · ${formatBytes(a.size)}`}
                                     className={cn(
-                                        'inline-flex max-w-56 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs',
-                                        a.status === 'error' ? 'border-red-300 text-red-600 dark:border-red-800 dark:text-red-400' : 'border-border text-foreground/90',
+                                        'inline-flex max-w-56 items-center gap-1.5 rounded-lg border px-2 py-1 text-sm',
+                                        a.status === 'error' ? 'border-destructive/40 text-destructive' : 'border-border text-foreground/90',
                                     )}
                                 >
                                     {a.status === 'uploading' ? (
                                         <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
                                     ) : refs && a.hash && isImageMime(a.mime) ? (
-                                        <img src={blobAppUrl({ orgId: refs.orgId, spaceId: refs.spaceId }, a.hash, { thumb: 64 })} alt="" className="size-5 shrink-0 rounded object-cover" />
+                                        <img src={blobAppUrl({ orgId: refs.orgId, spaceId: refs.spaceId }, a.hash, { thumb: 64 })} alt="" className="size-5 shrink-0 rounded-xs object-cover" />
                                     ) : (
                                         <FileText className="size-3 shrink-0 text-muted-foreground" />
                                     )}
                                     <span className="truncate">{a.name}</span>
-                                    <span className="shrink-0 text-[10px] text-muted-foreground">{a.status === 'uploading' ? 'uploading…' : a.status === 'error' ? 'failed' : formatBytes(a.size)}</span>
+                                    <span className="shrink-0 text-2xs text-muted-foreground">{a.status === 'uploading' ? 'uploading…' : a.status === 'error' ? 'failed' : formatBytes(a.size)}</span>
                                     <button
                                         type="button"
                                         onClick={() => removeAttachment(a.id)}
                                         aria-label={`Remove ${a.name}`}
-                                        className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                                        className="shrink-0 rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                                     >
                                         <XIcon className="size-3" />
                                     </button>
@@ -1124,7 +1163,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                             <Paperclip className="mt-0.5" />
                                             <span className="flex flex-col">
                                                 <span>Attach files</span>
-                                                <span className="text-xs text-muted-foreground">or drop them anywhere</span>
+                                                <span className="text-sm text-muted-foreground">or drop them anywhere</span>
                                             </span>
                                         </DropdownMenuItem>
                                     )}
@@ -1133,7 +1172,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                             <KeyRound className="mt-0.5" />
                                             <span className="flex flex-col">
                                                 <span>Add a secret</span>
-                                                <span className="text-xs text-muted-foreground">only the people and agents you mention see it</span>
+                                                <span className="text-sm text-muted-foreground">only the people and agents you mention see it</span>
                                             </span>
                                         </DropdownMenuItem>
                                     )}
@@ -1196,7 +1235,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         ? 'Auto on: Jev decides at send time whether this is a new message or a reply to an open thread. Click to turn off'
                                         : 'Auto: let Jev decide whether this is a new message or a reply to an open thread'}
                                     className={cn(
-                                        'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors',
+                                        'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium transition-colors',
                                         autoRoute.mode !== 'off' ? 'bg-secondary text-foreground hover:bg-secondary/70' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                                     )}
                                 >
@@ -1211,7 +1250,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         title={autoRoute.mode === 'preview'
                                             ? 'Preview: a reply opens its thread with the text staged for you to send. Click to post replies straight away'
                                             : 'Post: a reply is sent to its thread straight away. Click to preview replies in the thread first'}
-                                        className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         {autoRoute.mode === 'preview' ? <Eye className="size-3.5 shrink-0" /> : <Send className="size-3.5 shrink-0" />}
                                         <span>{autoRoute.mode === 'preview' ? 'Preview' : 'Post'}</span>
@@ -1219,20 +1258,19 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 )}
                             </>
                         )}
-                        <AgentOptionsStrip draft={draft} values={memberOptions} onChange={setMemberOptions} {...(followUpAgentId && !mentionsAnyone(draft) ? { followUpAgentId } : {})} />
                         <AddSecretDialog open={secretOpen} onOpenChange={setSecretOpen} readers={secretReaders(draft)} names={memberNames}
                             onAdd={(added) => setSecrets((all) => [...all.filter((x) => x.name !== added.name), added])} />
                         {mentioned && (
                             <>
                                 <span className="mx-0.5 h-4 w-px bg-border" />
-                                <span className="text-[11px] text-muted-foreground">runs as your Rowboat</span>
+                                <span className="text-xs text-muted-foreground">runs as your Rowboat</span>
                                 <ModelSelector value={model} onChange={setModel} defaultOption={{ label: 'Assistant model' }} effortSelectable />
                                 <button
                                     type="button"
                                     onClick={() => setPermissionMode((m) => (m === 'auto' ? 'manual' : 'auto'))}
                                     title={permissionMode === 'auto' ? 'Auto-permission on — click for manual approval prompts' : 'Manual approval prompts — click for auto-permission'}
                                     className={cn(
-                                        'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors',
+                                        'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium transition-colors',
                                         permissionMode === 'auto' ? 'bg-secondary text-foreground hover:bg-secondary/70' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                                     )}
                                 >
@@ -1256,7 +1294,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         )}
                                     >
                                         <Terminal className="size-4 shrink-0" />
-                                        {codeMode && <span className="ml-1.5 text-xs font-medium">Terminal</span>}
+                                        {codeMode && <span className="ml-1.5 text-sm font-medium">Terminal</span>}
                                     </button>
                                 )}
                             </>
@@ -1269,7 +1307,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         type="button"
                                         title="Send later"
                                         disabled={busy || uploading}
-                                        className="inline-flex size-8 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
+                                        className="inline-flex size-8 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
                                     >
                                         <Clock className="size-4" />
                                     </button>
@@ -1289,7 +1327,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 onClick={startRecording}
                                 aria-label="Voice input"
                                 title="Voice input"
-                                className="inline-flex size-8 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                                className="inline-flex size-8 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                             >
                                 <Mic className="size-4" />
                             </button>
@@ -1312,5 +1350,6 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                 </div>
             </div>
         </div>
+        </AgentPicksContext.Provider>
     )
 }

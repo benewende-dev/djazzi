@@ -74,13 +74,13 @@ export function ComposioAccountRow({ toolkitSlug, name, icon, description, conne
       <div className="flex items-center gap-2.5 min-w-0">
         <span className="flex size-5 shrink-0 items-center justify-center">{icon}</span>
         <div className="flex flex-col min-w-0">
-          <span className="text-sm font-medium truncate">{name}</span>
+          <span className="text-base font-medium truncate">{name}</span>
           {loading ? (
-            <span className="text-xs text-muted-foreground">Checking...</span>
+            <span className="text-sm text-muted-foreground">Checking...</span>
           ) : connected ? (
-            <span className="text-xs text-[var(--rowboat-success)]">Connected</span>
+            <span className="text-sm text-success">Connected</span>
           ) : (
-            <span className="text-xs text-muted-foreground truncate">{description}</span>
+            <span className="text-sm text-muted-foreground truncate">{description}</span>
           )}
         </div>
       </div>
@@ -88,11 +88,11 @@ export function ComposioAccountRow({ toolkitSlug, name, icon, description, conne
         {loading ? (
           <Loader2 className="size-4 animate-spin text-muted-foreground" />
         ) : connected ? (
-          <Button variant="outline" size="sm" onClick={() => void disconnect()} className="h-7 px-3 text-xs">
+          <Button variant="outline" size="sm" onClick={() => void disconnect()} className="h-7 px-3 text-sm">
             Disconnect
           </Button>
         ) : (
-          <Button variant="default" size="sm" onClick={() => void connect()} disabled={connecting} className="h-7 px-3 text-xs">
+          <Button variant="default" size="sm" onClick={() => void connect()} disabled={connecting} className="h-7 px-3 text-sm">
             {connecting ? <Loader2 className="size-3 animate-spin" /> : "Connect"}
           </Button>
         )}

@@ -72,9 +72,9 @@ const CSS = `
 `
 
 const ring = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0A0A]'
-const primary = cn('flex h-12 items-center justify-center gap-2 rounded-full bg-white px-7 text-[15px] font-semibold text-[#0A0A0A] transition-[opacity,background-color] hover:opacity-90 disabled:opacity-50', ring)
-const secondary = cn('flex h-12 items-center justify-center gap-1.5 rounded-full border border-[#3A3A3C] px-5 text-[15px] font-medium text-white transition-colors hover:bg-white/5 disabled:opacity-50', ring)
-const label = 'text-[13px] text-[#A1A1A6]'
+const primary = cn('flex h-12 items-center justify-center gap-2 rounded-full bg-white px-7 text-base font-semibold text-[#0A0A0A] transition-[opacity,background-color] hover:opacity-90 disabled:opacity-50', ring)
+const secondary = cn('flex h-12 items-center justify-center gap-1.5 rounded-full border border-[#3A3A3C] px-5 text-base font-medium text-white transition-colors hover:bg-white/5 disabled:opacity-50', ring)
+const label = 'text-sm text-[#A1A1A6]'
 /** A step's heading: focus moves to it when the step changes. */
 const heading = 'm-0 font-serif font-normal outline-none'
 
@@ -91,9 +91,9 @@ function Tick() {
 function WelcomeStep() {
   return (
     <>
-      <h1 data-dj-heading tabIndex={-1} className={cn(heading, 'text-[52px] leading-[56px] tracking-[-0.5px]')}>Colleagues who work for you</h1>
-      <p className="m-0 max-w-[400px] text-[17px] leading-[27px] text-[#B5B5B5]">Tell them what to do, in plain words. Djazzi prepares the work, and nothing goes out without your approval.</p>
-      <p className="m-0 text-[13px] text-[#8E8E93]">On your computer, your phone and the web: the same conversation.</p>
+      <h1 data-dj-heading tabIndex={-1} className={cn(heading, 'text-6xl leading-[56px] tracking-[-0.5px]')}>Colleagues who work for you</h1>
+      <p className="m-0 max-w-[400px] text-lg leading-[27px] text-[#B5B5B5]">Tell them what to do, in plain words. Djazzi prepares the work, and nothing goes out without your approval.</p>
+      <p className="m-0 text-sm text-[#8E8E93]">On your computer, your phone and the web: the same conversation.</p>
     </>
   )
 }
@@ -124,31 +124,31 @@ function AccountStep({ signedIn, connecting, returning, since, onSignIn, onOpenA
   if (signedIn && returning) {
     return (
       <>
-        <h2 data-dj-heading tabIndex={-1} className={cn(heading, 'text-[46px] leading-[50px]')}>Welcome back</h2>
+        <h2 data-dj-heading tabIndex={-1} className={cn(heading, 'text-6xl leading-[50px]')}>Welcome back</h2>
         {late ? (
           <>
-            <p role="status" className="m-0 max-w-[430px] text-[16px] leading-[25px] text-[#B5B5B5]">Your space is taking longer than usual to open. Try again, or open Djazzi now: it connects as soon as your space answers.</p>
+            <p role="status" className="m-0 max-w-[430px] text-lg leading-[25px] text-[#B5B5B5]">Your space is taking longer than usual to open. Try again, or open Djazzi now: it connects as soon as your space answers.</p>
             <div className="flex flex-wrap gap-2.5">
               <button type="button" className={secondary} onClick={onOpenAnyway}>Open Djazzi now</button>
               <button type="button" autoFocus className={primary} onClick={() => onSignIn(true)}>Try again</button>
             </div>
           </>
         ) : (
-          <p role="status" className="m-0 flex items-center gap-3 text-[16px] leading-[25px] text-[#B5B5B5]"><Spinner />Djazzi is opening your space and everything you left in it.</p>
+          <p role="status" className="m-0 flex items-center gap-3 text-lg leading-[25px] text-[#B5B5B5]"><Spinner />Djazzi is opening your space and everything you left in it.</p>
         )}
       </>
     )
   }
   return (
     <>
-      <h2 data-dj-heading tabIndex={-1} className={cn(heading, 'text-[46px] leading-[50px]')}>Your account</h2>
-      <p className="m-0 max-w-[420px] text-[16px] leading-[25px] text-[#B5B5B5]">Sign in with your email: Djazzi sends you a code. No password to remember.</p>
+      <h2 data-dj-heading tabIndex={-1} className={cn(heading, 'text-6xl leading-[50px]')}>Your account</h2>
+      <p className="m-0 max-w-[420px] text-lg leading-[25px] text-[#B5B5B5]">Sign in with your email: Djazzi sends you a code. No password to remember.</p>
       {/* Enabled while signing in: a sign-in window closed by mistake opens again. */}
       <div className="mt-1.5 flex max-w-[380px] flex-col gap-2.5">
         <button type="button" autoFocus className={primary} onClick={() => onSignIn(false)}>Create my account</button>
         <button type="button" className={secondary} onClick={() => onSignIn(true)}>I already have an account</button>
       </div>
-      <p role="status" className="m-0 flex min-h-5 items-center gap-2.5 text-[13px] text-[#8E8E93]">
+      <p role="status" className="m-0 flex min-h-5 items-center gap-2.5 text-sm text-[#8E8E93]">
         {connecting && <Spinner className="size-4" />}
         {connecting ? 'Enter your email in the window that opened, then the code you receive. Closed it? Click again.' : 'Your private space gets ready while you carry on.'}
       </p>
@@ -162,12 +162,12 @@ function YouStep({ profile, look, onProfile, onLook, onNext }: {
   profile: Profile; look: Look; onProfile: (p: Profile) => void; onLook: (l: Look) => void; onNext: () => void
 }) {
   const chip = (on: boolean) => cn(
-    'h-[38px] rounded-full border px-3.5 text-sm transition-colors', ring,
+    'h-[38px] rounded-full border px-3.5 text-base transition-colors', ring,
     on ? 'border-white bg-white text-[#0A0A0A]' : 'border-[#3A3A3C] text-[#D6D6D6] hover:text-white',
   )
   return (
     <>
-      <h2 data-dj-heading tabIndex={-1} className={cn(heading, 'text-[46px] leading-[50px]')}>Let’s get to know each other</h2>
+      <h2 data-dj-heading tabIndex={-1} className={cn(heading, 'text-6xl leading-[50px]')}>Let’s get to know each other</h2>
       <div className="flex flex-col gap-2">
         <label htmlFor="djazzi-onboarding-name" className={label}>Your first name</label>
         <input
@@ -178,7 +178,7 @@ function YouStep({ profile, look, onProfile, onLook, onNext }: {
           onKeyDown={(e) => { if (e.key === 'Enter') onNext() }}
           autoComplete="given-name"
           placeholder="Your first name"
-          className="h-12 rounded-2xl border border-[#2C2C2E] bg-[#1C1C1E] px-4 text-base text-white outline-none placeholder:text-[#6E6E73] focus:border-[#8E8E93]"
+          className="h-12 rounded-2xl border border-[#2C2C2E] bg-[#1C1C1E] px-4 text-lg text-white outline-none placeholder:text-[#6E6E73] focus:border-[#8E8E93]"
         />
       </div>
       <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
@@ -264,15 +264,15 @@ function ToolRow({ icon, name, text, state, onConnect }: { icon: ReactNode; name
     <li className="flex items-center gap-3.5 rounded-2xl bg-[#1C1C1E] px-3.5 py-3">
       <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#2C2C2E]">{icon}</div>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[15px] font-semibold">{name}</span>
-        <span className="text-[13px] text-[#A1A1A6]">{text}</span>
+        <span className="text-base font-semibold">{name}</span>
+        <span className="text-sm text-[#A1A1A6]">{text}</span>
       </div>
       {state === 'connected' ? (
-        <span role="status" className="flex items-center gap-1.5 text-[13px] font-semibold text-[#30D158]"><Check className="size-4" aria-hidden="true" />Connected</span>
+        <span role="status" className="flex items-center gap-1.5 text-sm font-semibold text-[#30D158]"><Check className="size-4" aria-hidden="true" />Connected</span>
       ) : (
         <button
           type="button" disabled={state !== 'idle'} onClick={onConnect} aria-label={`Connect ${name}`}
-          className={cn('h-9 rounded-full border border-[#3A3A3C] px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-white/5 disabled:opacity-40', ring)}
+          className={cn('h-9 rounded-full border border-[#3A3A3C] px-3.5 text-sm font-semibold text-white transition-colors hover:bg-white/5 disabled:opacity-40', ring)}
         >
           {state === 'connecting' ? <Loader2 className="size-4 animate-spin" /> : 'Connect'}
         </button>
@@ -287,8 +287,8 @@ function ToolsStep({ tools }: { tools: ReturnType<typeof useTools> }) {
     connected[provider] ? 'connected' : connecting === provider ? 'connecting' : connected[other] || connecting ? 'blocked' : 'idle'
   return (
     <>
-      <h2 data-dj-heading tabIndex={-1} className={cn(heading, 'text-[46px] leading-[50px]')}>Connect your tools</h2>
-      <p className="m-0 text-[15px] leading-[23px] text-[#B5B5B5]">Your bots prepare, you approve. You can change everything later in Settings › Connections.</p>
+      <h2 data-dj-heading tabIndex={-1} className={cn(heading, 'text-6xl leading-[50px]')}>Connect your tools</h2>
+      <p className="m-0 text-base leading-[23px] text-[#B5B5B5]">Your bots prepare, you approve. You can change everything later in Settings › Connections.</p>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {providers.includes('google') && (
           <ToolRow
@@ -324,8 +324,8 @@ function ReadyStep({ profile, picked, onPick, finishing }: {
   const name = profile.name.trim()
   return (
     <>
-      <h2 data-dj-heading tabIndex={-1} className={cn(heading, 'text-[50px] leading-[54px]')}>{name ? `All set, ${name}` : 'All set'}</h2>
-      <p className="m-0 text-[16px] leading-[25px] text-[#B5B5B5]">To start, hand it one of these tasks. Or write your own.</p>
+      <h2 data-dj-heading tabIndex={-1} className={cn(heading, 'text-6xl leading-[54px]')}>{name ? `All set, ${name}` : 'All set'}</h2>
+      <p className="m-0 text-lg leading-[25px] text-[#B5B5B5]">To start, hand it one of these tasks. Or write your own.</p>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {ideasFor(profile.sector).map((idea, i) => (
           <li key={idea.title}>
@@ -337,8 +337,8 @@ function ReadyStep({ profile, picked, onPick, finishing }: {
               )}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-[15px] font-semibold">{idea.title}</span>
-                <span className="text-[13px] text-[#A1A1A6]">{idea.detail}</span>
+                <span className="text-base font-semibold">{idea.title}</span>
+                <span className="text-sm text-[#A1A1A6]">{idea.detail}</span>
               </span>
               {picked === i ? <Check className="size-4 text-white" aria-hidden="true" /> : <ArrowRight className="size-4 text-[#A1A1A6]" aria-hidden="true" />}
             </button>
@@ -360,7 +360,7 @@ function SpacePill({ joined, since }: { joined: boolean; since: number | null })
   }, [joined])
   const slow = !joined && since !== null && now - since > SLOW_SPACE_MS
   return (
-    <div role="status" className="flex items-center gap-2.5 self-start rounded-full bg-[#1C1C1E] py-2 pl-2.5 pr-3.5 text-[13px] text-[#D6D6D6]">
+    <div role="status" className="flex items-center gap-2.5 self-start rounded-full bg-[#1C1C1E] py-2 pl-2.5 pr-3.5 text-sm text-[#D6D6D6]">
       {joined ? <Tick /> : <Spinner className="size-[18px]" />}
       {joined
         ? 'Your space is ready'
@@ -378,7 +378,7 @@ function StepMenu({ step, reachable, onPick }: { step: number; reachable: (i: nu
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn('flex h-8 items-center gap-1.5 rounded-full border border-[#2C2C2E] px-3 text-[13px] font-medium text-[#B5B5B5] hover:text-white', ring)}>
+        <button type="button" className={cn('flex h-8 items-center gap-1.5 rounded-full border border-[#2C2C2E] px-3 text-sm font-medium text-[#B5B5B5] hover:text-white', ring)}>
           {`Step ${step + 1} of ${STEP_COUNT}`}
           <ChevronDown className="size-3.5" aria-hidden="true" />
         </button>
@@ -393,9 +393,9 @@ function StepMenu({ step, reachable, onPick }: { step: number; reachable: (i: nu
                 <button
                   type="button" disabled={!can} aria-current={i === step ? 'step' : undefined}
                   onClick={() => { setOpen(false); onPick(i) }}
-                  className={cn('flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm', ring, i === step ? 'bg-[#2C2C2E] font-semibold' : can ? 'hover:bg-white/5' : 'text-[#6E6E73]')}
+                  className={cn('flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-base', ring, i === step ? 'bg-[#2C2C2E] font-semibold' : can ? 'hover:bg-white/5' : 'text-[#6E6E73]')}
                 >
-                  <span className="flex size-5 items-center justify-center">{i < step ? <Check className="size-3.5 text-[#30D158]" strokeWidth={2.6} aria-hidden="true" /> : <span className="text-xs text-[#8E8E93]">{i + 1}</span>}</span>
+                  <span className="flex size-5 items-center justify-center">{i < step ? <Check className="size-3.5 text-[#30D158]" strokeWidth={2.6} aria-hidden="true" /> : <span className="text-sm text-[#8E8E93]">{i + 1}</span>}</span>
                   {name}
                 </button>
               </li>
@@ -426,8 +426,8 @@ function BotLine({ role, text, color = 'orange' }: { role: string; text: string;
     <div className="flex items-start gap-3">
       <Shape shape="pebble" color={color} size={36} />
       <div className="flex flex-col gap-1 pt-1">
-        <span className="text-[13px] text-[#8E8E93]">{role}</span>
-        <span className="text-[15px] leading-[22px]">{text}</span>
+        <span className="text-sm text-[#8E8E93]">{role}</span>
+        <span className="text-base leading-[22px]">{text}</span>
       </div>
     </div>
   )
@@ -435,8 +435,8 @@ function BotLine({ role, text, color = 'orange' }: { role: string; text: string;
 
 function Composer({ text, typing, hint }: { text: string; typing: boolean; hint?: string }) {
   return (
-    <div className="flex w-full items-center gap-2.5 rounded-[26px] border border-[#2C2C2E] bg-[#1C1C1E] py-2.5 pl-[18px] pr-2.5">
-      <span className="min-h-[22px] flex-1 text-[15px] leading-[22px] text-white">
+    <div className="flex w-full items-center gap-2.5 rounded-4xl border border-[#2C2C2E] bg-[#1C1C1E] py-2.5 pl-[18px] pr-2.5">
+      <span className="min-h-[22px] flex-1 text-base leading-[22px] text-white">
         {text || <span className="text-[#6E6E73]">{hint}</span>}
         {typing && <span className="dj-caret ml-0.5 inline-block h-[18px] w-0.5 translate-y-[3px] bg-white" />}
       </span>
@@ -447,13 +447,13 @@ function Composer({ text, typing, hint }: { text: string; typing: boolean; hint?
 
 function ApprovalCard() {
   return (
-    <div className="flex w-full flex-col gap-3.5 rounded-[22px] bg-[#1C1C1E] p-[18px]">
-      <span className="flex items-center gap-2 text-[13px] text-[#FFA31A]"><span className="size-2 rounded-full bg-[#FFA31A]" />Waiting for your approval</span>
-      <span className="text-base leading-6">Send the 3 follow-ups to clients?</span>
-      <span className="rounded-xl bg-[#141416] px-3.5 py-3 text-[13.5px] leading-[20px] text-[#B5B5B5]">« Hello Paul, did you have a chance to look at Tuesday’s quote? I’m happy to talk it through. »</span>
+    <div className="flex w-full flex-col gap-3.5 rounded-3xl bg-[#1C1C1E] p-[18px]">
+      <span className="flex items-center gap-2 text-sm text-[#FFA31A]"><span className="size-2 rounded-full bg-[#FFA31A]" />Waiting for your approval</span>
+      <span className="text-lg leading-6">Send the 3 follow-ups to clients?</span>
+      <span className="rounded-xl bg-[#141416] px-3.5 py-3 text-sm leading-[20px] text-[#B5B5B5]">« Hello Paul, did you have a chance to look at Tuesday’s quote? I’m happy to talk it through. »</span>
       <div className="flex gap-2.5">
-        <span className="flex h-10 flex-1 items-center justify-center rounded-full border border-[#3A3A3C] text-sm">Refuse</span>
-        <span className="flex h-10 flex-1 items-center justify-center rounded-full bg-white text-sm font-semibold text-[#0A0A0A]">Accept</span>
+        <span className="flex h-10 flex-1 items-center justify-center rounded-full border border-[#3A3A3C] text-base">Refuse</span>
+        <span className="flex h-10 flex-1 items-center justify-center rounded-full bg-white text-base font-semibold text-[#0A0A0A]">Accept</span>
       </div>
     </div>
   )
@@ -482,21 +482,21 @@ function WelcomeReel({ look }: { look: Look }) {
       <div key={scene} className="dj-fade flex min-h-[330px] w-full flex-col justify-center gap-4">
         {SCENES[scene] === 'ask' && (
           <>
-            <div className="max-w-[380px] self-end rounded-[20px] rounded-br-md bg-[#2C2C2E] px-4 py-3 text-[15px] leading-[22px]">Follow up with the customers who haven’t answered for a week.</div>
+            <div className="max-w-[380px] self-end rounded-3xl rounded-br-md bg-[#2C2C2E] px-4 py-3 text-base leading-[22px]">Follow up with the customers who haven’t answered for a week.</div>
             <BotLine role="Sales" text="I’m reading your exchanges and preparing the messages…" />
             <div className="mt-3"><Composer text={typed} typing={!still} /></div>
           </>
         )}
         {SCENES[scene] === 'approve' && (
           <>
-            <div className="flex w-full flex-col gap-3 rounded-[22px] bg-[#1C1C1E] p-[18px]">
+            <div className="flex w-full flex-col gap-3 rounded-3xl bg-[#1C1C1E] p-[18px]">
               <div className="flex items-center gap-3">
                 <Shape shape="pebble" color="orange" size={40} />
                 <div className="flex flex-1 flex-col gap-0.5">
-                  <span className="text-[15px] font-semibold">Sales</span>
-                  <span className="text-[13px] text-[#B5B5B5]">Preparing this week's quotes</span>
+                  <span className="text-base font-semibold">Sales</span>
+                  <span className="text-sm text-[#B5B5B5]">Preparing this week's quotes</span>
                 </div>
-                <span className="text-xs text-[#8E8E93]">At work</span>
+                <span className="text-sm text-[#8E8E93]">At work</span>
               </div>
               <div className="h-1 rounded-sm bg-[#2C2C2E]"><div className="dj-work h-1 w-[62%] rounded-sm bg-white" /></div>
             </div>
@@ -507,12 +507,12 @@ function WelcomeReel({ look }: { look: Look }) {
           <div className="flex flex-col items-center gap-6">
             <div className="dj-bob"><Shape shape={look.shape} color={look.color} size={150} /></div>
             <div className="flex gap-2">
-              {['Mac', 'Windows', 'iPhone', 'Android', 'Web'].map((d) => <span key={d} className="rounded-full bg-[#1C1C1E] px-3.5 py-2 text-[13px] text-[#D6D6D6]">{d}</span>)}
+              {['Mac', 'Windows', 'iPhone', 'Android', 'Web'].map((d) => <span key={d} className="rounded-full bg-[#1C1C1E] px-3.5 py-2 text-sm text-[#D6D6D6]">{d}</span>)}
             </div>
           </div>
         )}
       </div>
-      <p key={`c${scene}`} className="dj-fade m-0 text-center text-sm text-[#8E8E93]">{captions[SCENES[scene]]}</p>
+      <p key={`c${scene}`} className="dj-fade m-0 text-center text-base text-[#8E8E93]">{captions[SCENES[scene]]}</p>
       <div className="flex gap-1.5">
         {SCENES.map((s, i) => <span key={s} className={cn('h-1 rounded-sm transition-all duration-500', i === scene ? 'w-[22px] bg-white' : 'w-2 bg-[#3A3A3C]')} />)}
       </div>
@@ -537,28 +537,28 @@ function Stage({ step, look, profile, connected, preview }: {
 
       {step === 1 && (
         <div className="relative flex w-[400px] flex-col gap-3.5">
-          <div className="dj-rise flex flex-col gap-3 rounded-[22px] bg-[#1C1C1E] p-[18px]">
-            <span className="text-[13px] text-[#A1A1A6]">Your Djazzi code</span>
+          <div className="dj-rise flex flex-col gap-3 rounded-3xl bg-[#1C1C1E] p-[18px]">
+            <span className="text-sm text-[#A1A1A6]">Your Djazzi code</span>
             <div className="flex gap-2">
               {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="dj-dim h-[52px] flex-1 rounded-xl bg-[#2C2C2E]" style={{ animationDelay: `${i * 0.12}s` }} />)}
             </div>
-            <span className="text-xs text-[#8E8E93]">Sent by no-reply@djazzi.com</span>
+            <span className="text-sm text-[#8E8E93]">Sent by no-reply@djazzi.com</span>
           </div>
-          <div className="dj-rise dj-d3 ml-10 flex flex-col gap-3 rounded-[22px] bg-[#1C1C1E] p-[18px]">
-            <span className="text-[15px] font-semibold">Your private space</span>
-            <span className="flex items-center gap-2.5 text-sm text-[#D6D6D6]"><Tick />Encrypted, yours alone</span>
-            <span className="flex items-center gap-2.5 text-sm text-[#D6D6D6]"><Spinner />Ready on all your devices</span>
+          <div className="dj-rise dj-d3 ml-10 flex flex-col gap-3 rounded-3xl bg-[#1C1C1E] p-[18px]">
+            <span className="text-base font-semibold">Your private space</span>
+            <span className="flex items-center gap-2.5 text-base text-[#D6D6D6]"><Tick />Encrypted, yours alone</span>
+            <span className="flex items-center gap-2.5 text-base text-[#D6D6D6]"><Spinner />Ready on all your devices</span>
           </div>
         </div>
       )}
 
       {step === 2 && (
         <div className="flex flex-col items-center gap-[26px]">
-          <div className="dj-rise dj-d2 max-w-[340px] rounded-[20px] rounded-bl-md bg-[#1C1C1E] px-[18px] py-3.5 text-base leading-6">
+          <div className="dj-rise dj-d2 max-w-[340px] rounded-3xl rounded-bl-md bg-[#1C1C1E] px-[18px] py-3.5 text-lg leading-6">
             {name ? `Nice to meet you, ${name}! I’ll remember your name in all our conversations.` : 'Hi, I’m your Djazzi. What should I call you?'}
           </div>
           <div key={`${look.shape}-${look.color}`} className="dj-pop"><div className="dj-bob"><Shape shape={look.shape} color={look.color} size={210} /></div></div>
-          <span className="dj-rise dj-d3 text-[13px] text-[#8E8E93]">{profile.sector ?? 'You can change all of this later'}</span>
+          <span className="dj-rise dj-d3 text-sm text-[#8E8E93]">{profile.sector ?? 'You can change all of this later'}</span>
         </div>
       )}
 
@@ -568,7 +568,7 @@ function Stage({ step, look, profile, connected, preview }: {
           {ORBIT.map((o, i) => {
             const on = !!connected[o.id]
             return (
-              <div key={o.id} className={cn('dj-pop absolute flex items-center gap-2 rounded-full bg-[#1C1C1E] px-3.5 py-2.5 text-sm', on ? 'text-white' : 'text-[#8E8E93]')} style={{ left: o.left, top: o.top, animationDelay: `${0.15 * i}s` }}>
+              <div key={o.id} className={cn('dj-pop absolute flex items-center gap-2 rounded-full bg-[#1C1C1E] px-3.5 py-2.5 text-base', on ? 'text-white' : 'text-[#8E8E93]')} style={{ left: o.left, top: o.top, animationDelay: `${0.15 * i}s` }}>
                 <span className={cn('size-2 rounded-full', on ? 'bg-[#30D158]' : 'bg-[#3A3A3C]')} />{o.name}
               </div>
             )
@@ -582,7 +582,7 @@ function Stage({ step, look, profile, connected, preview }: {
           <div className="dj-rise dj-d2 w-full" data-no-translate>
             <Composer text={preview} typing={false} hint={say('Your first request, in your own words.')} />
           </div>
-          <span className="dj-rise dj-d3 text-xs text-[#8E8E93]">You read it before sending</span>
+          <span className="dj-rise dj-d3 text-sm text-[#8E8E93]">You read it before sending</span>
         </div>
       )}
     </>
@@ -755,7 +755,7 @@ export function DjazziOnboarding({ open, onComplete }: DjazziOnboardingProps) {
       <div ref={left} className="flex h-full min-h-0 min-w-0 flex-col gap-6 px-12 pb-8 pt-10">
         <header className="flex items-center gap-2.5">
           <Shape shape="b" color="white" size={26} />
-          <span className="text-[17px] font-semibold">Djazzi</span>
+          <span className="text-lg font-semibold">Djazzi</span>
           <span className="flex-1" />
           <StepMenu step={step} reachable={reachable} onPick={go} />
           <div role="group" aria-label="Language of the app and of Djazzi" className="flex gap-0.5 rounded-full bg-[#1C1C1E] p-[3px]">
@@ -763,7 +763,7 @@ export function DjazziOnboarding({ open, onComplete }: DjazziOnboardingProps) {
               <button
                 key={l} type="button" aria-pressed={lang === l} onClick={() => chooseLang(l)}
                 aria-label={l === 'fr' ? 'Français' : 'English'}
-                className={cn('h-[26px] rounded-full px-2.5 text-xs font-semibold transition-colors', ring, lang === l ? 'bg-[#3A3A3C] text-white' : 'text-[#8E8E93] hover:text-white')}
+                className={cn('h-[26px] rounded-full px-2.5 text-sm font-semibold transition-colors', ring, lang === l ? 'bg-[#3A3A3C] text-white' : 'text-[#8E8E93] hover:text-white')}
               >
                 <span data-no-translate>{l.toUpperCase()}</span>
               </button>
@@ -787,7 +787,7 @@ export function DjazziOnboarding({ open, onComplete }: DjazziOnboardingProps) {
         <footer className="flex min-h-12 items-center justify-end gap-3">
           {/* 28/11/2026 (founder): an account already, the sign-in at once, as in Claude or Grok. */}
           {step === 0 && !signedIn && (
-            <button type="button" className={cn('h-12 rounded-full px-4 text-[15px] font-medium text-[#B5B5B5] transition-colors hover:text-white', ring)}
+            <button type="button" className={cn('h-12 rounded-full px-4 text-base font-medium text-[#B5B5B5] transition-colors hover:text-white', ring)}
               onClick={() => { go(1); void signIn(true) }}>
               I already have an account
             </button>
@@ -809,7 +809,7 @@ export function DjazziOnboarding({ open, onComplete }: DjazziOnboardingProps) {
         </footer>
       </div>
       <div className="hidden min-h-0 min-w-0 py-6 pr-6 min-[960px]:block" aria-hidden="true">
-        <div className="flex h-full items-center justify-center overflow-hidden rounded-[28px] border border-[#1F1F22] bg-[#141416] p-12">
+        <div className="flex h-full items-center justify-center overflow-hidden rounded-4xl border border-[#1F1F22] bg-[#141416] p-12">
           <div key={step} className={cn(enter, 'flex w-full justify-center')}>
             <Stage step={step} look={look} profile={saved.profile} connected={tools.connected} preview={preview} />
           </div>

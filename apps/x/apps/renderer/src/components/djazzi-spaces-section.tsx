@@ -69,9 +69,9 @@ export function DjazziSpacesSection({ active, activeSpace, onOpenSpace, onOpenSp
                     className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
                     onClick={toggleFolded}>
                     <ChevronRight className={cn('size-3 shrink-0 text-muted-foreground transition-transform', !folded && 'rotate-90')} />
-                    <h2 className="min-w-0 flex-1 truncate text-xs font-semibold text-muted-foreground">{label ? <span data-no-translate>{label}</span> : 'Groups'}</h2>
+                    <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-muted-foreground">{label ? <span data-no-translate>{label}</span> : 'Groups'}</h2>
                 </button>
-                {folded && total > 0 && <span className="text-xs tabular-nums text-muted-foreground" data-no-translate>{total > 99 ? '99+' : total}</span>}
+                {folded && total > 0 && <span className="text-sm tabular-nums text-muted-foreground" data-no-translate>{total > 99 ? '99+' : total}</span>}
                 {org && <button type="button" aria-label="New group" title="New group"
                     className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
                     onClick={() => setCreating(true)}>

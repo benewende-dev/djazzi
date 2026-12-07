@@ -7,8 +7,8 @@ import { TASK_IDEAS } from '@/lib/task-ideas'
 export function TaskIdeasGallery({ onPick }: { onPick: (prompt: string) => void }) {
   return (
     <section className="mt-6">
-      <h3 className="text-[15px] font-semibold">Ready-made ideas</h3>
-      <p className="mt-0.5 text-[13px] text-muted-foreground">
+      <h3 className="text-base font-semibold">Ready-made ideas</h3>
+      <p className="mt-0.5 text-sm text-muted-foreground">
         Pick one: Djazzi fills in the task, you adjust it, then create it.
       </p>
       <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -17,13 +17,13 @@ export function TaskIdeasGallery({ onPick }: { onPick: (prompt: string) => void 
             key={idea.title}
             type="button"
             onClick={() => onPick(idea.prompt)}
-            className="flex flex-col gap-2 rounded-xl border bg-background p-3.5 text-left transition-colors hover:border-primary hover:bg-primary/5"
+            className="flex flex-col gap-2 rounded-xl border bg-background p-3.5 text-left transition-colors hover:border-primary hover:bg-selected"
           >
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-selected text-primary">
               <idea.icon className="size-4" />
             </span>
-            <span className="text-[13.5px] font-medium leading-snug">{idea.title}</span>
-            <span className="text-[11.5px] text-muted-foreground">{idea.when}</span>
+            <span className="text-sm font-medium leading-snug">{idea.title}</span>
+            <span className="text-xs text-muted-foreground">{idea.when}</span>
           </button>
         ))}
       </div>

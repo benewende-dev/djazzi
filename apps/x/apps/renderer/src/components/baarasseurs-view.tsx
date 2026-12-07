@@ -34,7 +34,7 @@ export interface BaarasseurRun { id: string; title?: string; modifiedAt: string;
 // feet ('original') is the B now. The other drawn avatars stay as they were.
 export function Avatar({ b, size = 'md', working }: { b: Pick<Baarasseur, 'name' | 'color' | 'avatar' | 'shape'>; size?: 'sm' | 'md' | 'lg'; working?: boolean }) {
   const px = size === 'sm' ? 28 : size === 'md' ? 44 : 80
-  const dot = working && <span className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 border-background bg-emerald-500" />
+  const dot = working && <span className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 border-background bg-success" />
   if (b.shape || !b.avatar || b.avatar === 'original') {
     return (
       <span aria-hidden className="relative flex shrink-0 items-center justify-center" style={{ width: px, height: px }} data-no-translate>
@@ -48,7 +48,7 @@ export function Avatar({ b, size = 'md', working }: { b: Pick<Baarasseur, 'name'
       aria-hidden
       className={cn(
         'relative flex shrink-0 items-center justify-center rounded-full font-bold',
-        size === 'sm' && 'size-7 text-xs', size === 'md' && 'size-11 text-base', size === 'lg' && 'size-20 text-3xl',
+        size === 'sm' && 'size-7 text-sm', size === 'md' && 'size-11 text-lg', size === 'lg' && 'size-20 text-4xl',
         tint(b.color),
       )}
       data-no-translate
@@ -62,7 +62,7 @@ export function Avatar({ b, size = 'md', working }: { b: Pick<Baarasseur, 'name'
 function UnreadBadge({ count }: { count: number }) {
   if (count <= 0) return null
   return (
-    <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground" data-no-translate>
+    <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground" data-no-translate>
       {count > 99 ? '99+' : count}
     </span>
   )
@@ -205,7 +205,7 @@ function Contacts({ team, latest, unread, workingAgents, openAgent, onOpen, onBa
   return (
     <aside aria-label="Djazzi Bots" className="flex w-[280px] shrink-0 flex-col border-r border-border bg-muted/30">
       <button type="button" onClick={onBack}
-        className="mx-2 mt-3 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[15px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+        className="mx-2 mt-3 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-base font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
         <ChevronLeft className="size-4" /><span>Djazzi Bots</span>
       </button>
       {team.length > 6 && (
@@ -220,14 +220,14 @@ function Contacts({ team, latest, unread, workingAgents, openAgent, onOpen, onBa
           const active = agentId === openAgent
           return (
             <button key={b.id} type="button" aria-current={active ? 'page' : undefined} onClick={() => onOpen(b)}
-              className={cn('flex items-center gap-3 rounded-xl px-2.5 py-2 text-left', active ? 'bg-primary/10' : 'hover:bg-muted')}>
+              className={cn('flex items-center gap-3 rounded-xl px-2.5 py-2 text-left', active ? 'bg-selected' : 'hover:bg-muted')}>
               <Avatar b={b} working={workingAgents.has(agentId)} />
               <span className="min-w-0 flex-1">
-                <b className="block truncate text-sm font-semibold" data-no-translate>{b.name}</b>
-                <span className="block truncate text-[13px] text-muted-foreground" data-no-translate>{run?.title || b.role}</span>
+                <b className="block truncate text-base font-semibold" data-no-translate>{b.name}</b>
+                <span className="block truncate text-sm text-muted-foreground" data-no-translate>{run?.title || b.role}</span>
               </span>
               <span className="flex shrink-0 flex-col items-end gap-1">
-                {run && <span className="text-[11px] tabular-nums text-muted-foreground" data-no-translate>{when(run.modifiedAt)}</span>}
+                {run && <span className="text-xs tabular-nums text-muted-foreground" data-no-translate>{when(run.modifiedAt)}</span>}
                 {!active && <UnreadBadge count={unread.get(agentId) ?? 0} />}
               </span>
             </button>
@@ -273,8 +273,8 @@ function Conversation({ b, chatHost, hasChat, runs, working, onEdit, onNew, onOp
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-2.5">
         <Avatar b={b} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-semibold" data-no-translate>{b.name}</h2>
-          <div className="truncate text-[13px] text-muted-foreground">
+          <h2 className="truncate text-base font-semibold" data-no-translate>{b.name}</h2>
+          <div className="truncate text-sm text-muted-foreground">
             {b.role && <span data-no-translate>{b.role} · </span>}
             {modelName ? <span data-no-translate>{modelName}</span> : <span>Automatic</span>}
           </div>
@@ -308,47 +308,47 @@ function Conversation({ b, chatHost, hasChat, runs, working, onEdit, onNew, onOp
         </div>
         <aside aria-label="Its card" className="hidden w-[280px] shrink-0 flex-col gap-6 overflow-y-auto border-l border-border px-6 py-5 xl:flex">
           <section>
-            <h3 className="mb-1.5 text-[13px] font-semibold text-muted-foreground">Mission</h3>
-            <p className="whitespace-pre-wrap text-sm leading-relaxed" data-no-translate>{b.mission}</p>
+            <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">Mission</h3>
+            <p className="whitespace-pre-wrap text-base leading-relaxed" data-no-translate>{b.mission}</p>
           </section>
           <section>
-            <h3 className="mb-1.5 text-[13px] font-semibold text-muted-foreground">Works on its own</h3>
-            <p className="text-sm">{b.schedule ? scheduleLabel(b.schedule) : 'Only when I write'}</p>
-            {b.paused && <p className="text-sm text-muted-foreground">Paused: it does not run on its own until you resume it.</p>}
+            <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">Works on its own</h3>
+            <p className="text-base">{b.schedule ? scheduleLabel(b.schedule) : 'Only when I write'}</p>
+            {b.paused && <p className="text-base text-muted-foreground">Paused: it does not run on its own until you resume it.</p>}
             {next && (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-base text-muted-foreground">
                 {`Next run: ${next.toLocaleDateString(appLang() === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`}
               </p>
             )}
           </section>
           {b.tools.length > 0 && (
             <section>
-              <h3 className="mb-2 text-[13px] font-semibold text-muted-foreground">Tools</h3>
-              <div className="flex flex-wrap gap-1.5">{b.tools.map((t) => <span key={t} className="rounded-md bg-muted px-2 py-1 text-[13px]">{t}</span>)}</div>
+              <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Tools</h3>
+              <div className="flex flex-wrap gap-1.5">{b.tools.map((t) => <span key={t} className="rounded-md bg-muted px-2 py-1 text-sm">{t}</span>)}</div>
             </section>
           )}
           {documents.length > 0 && (
             <section>
-              <h3 className="mb-2 text-[13px] font-semibold text-muted-foreground">Its documents</h3>
+              <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Its documents</h3>
               <ul className="space-y-1.5">
                 {documents.map((d) => (
-                  <li key={d} className="flex items-center gap-2 text-sm"><FileText className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate" data-no-translate>{fileName(d)}</span></li>
+                  <li key={d} className="flex items-center gap-2 text-base"><FileText className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate" data-no-translate>{fileName(d)}</span></li>
                 ))}
               </ul>
             </section>
           )}
           <section>
-            <h3 className="mb-1.5 text-[13px] font-semibold text-muted-foreground">This month</h3>
-            <p className="text-sm">{used ? `${tokensWords(used.inputTokens + used.outputTokens)} tokens` : 'Nothing yet'}</p>
-            <p className="text-xs text-muted-foreground">{thisMonth === 1 ? 'One conversation' : `${thisMonth} conversations`}</p>
+            <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">This month</h3>
+            <p className="text-base">{used ? `${tokensWords(used.inputTokens + used.outputTokens)} tokens` : 'Nothing yet'}</p>
+            <p className="text-sm text-muted-foreground">{thisMonth === 1 ? 'One conversation' : `${thisMonth} conversations`}</p>
           </section>
           {journal.length > 0 && (
             <section>
-              <h3 className="mb-1.5 text-[13px] font-semibold text-muted-foreground">Its journal</h3>
+              <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">Its journal</h3>
               <ul className="flex flex-col">
                 {journal.map((r) => (
                   <li key={r.id}>
-                    <button type="button" onClick={() => onOpenRun(r.id)} className="flex w-full items-baseline gap-2 py-1 text-left text-[13px] hover:underline">
+                    <button type="button" onClick={() => onOpenRun(r.id)} className="flex w-full items-baseline gap-2 py-1 text-left text-sm hover:underline">
                       <span className="min-w-0 flex-1 truncate" data-no-translate>{r.title || '…'}</span>
                       <span className="shrink-0 tabular-nums text-muted-foreground" data-no-translate>{when(r.modifiedAt)}</span>
                     </button>
@@ -358,10 +358,10 @@ function Conversation({ b, chatHost, hasChat, runs, working, onEdit, onNew, onOp
             </section>
           )}
           <section>
-            <h3 className="mb-1.5 text-[13px] font-semibold text-muted-foreground">What it remembers</h3>
+            <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">What it remembers</h3>
             {b.memory.length > 0
-              ? <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed">{b.memory.map((m) => <li key={m} data-no-translate>{m}</li>)}</ul>
-              : <p className="text-sm text-muted-foreground">Nothing yet: give it a rule and it keeps it.</p>}
+              ? <ul className="list-disc space-y-1 pl-5 text-base leading-relaxed">{b.memory.map((m) => <li key={m} data-no-translate>{m}</li>)}</ul>
+              : <p className="text-base text-muted-foreground">Nothing yet: give it a rule and it keeps it.</p>}
           </section>
         </aside>
       </div>
@@ -379,7 +379,7 @@ function botStatus(b: Baarasseur, working: boolean): { text: string; tone: 'on' 
 
 function StatusPill({ status }: { status: ReturnType<typeof botStatus> }) {
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs',
+    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-sm',
       status.tone === 'on' ? 'bg-muted text-foreground' : 'border border-border text-muted-foreground')}>
       {status.tone === 'on' && <span aria-hidden className="size-1.5 rounded-full bg-foreground" />}
       <span>{status.text}</span>
@@ -453,31 +453,31 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
       <div className="mx-auto flex max-w-6xl flex-col gap-9 px-8 py-9">
         <header className="flex flex-wrap items-end gap-4">
           <div className="min-w-0 flex-[1_1_420px]">
-            <h1 className="font-serif text-[36px] font-medium leading-tight tracking-tight">Djazzi Bots</h1>
-            <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">Bots that work for you, even when the app is closed. Each one has a name, a mission, its tools and its pace.</p>
+            <h1 className="font-serif text-5xl font-medium leading-tight tracking-tight">Djazzi Bots</h1>
+            <p className="mt-1.5 max-w-2xl text-base leading-relaxed text-muted-foreground">Bots that work for you, even when the app is closed. Each one has a name, a mission, its tools and its pace.</p>
           </div>
           <label className="flex h-11 w-72 items-center gap-2 rounded-xl border border-input bg-background px-3.5">
             <Search className="size-4 shrink-0 text-muted-foreground" />
             <span className="sr-only">Search for a bot</span>
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for a bot" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for a bot" className="min-w-0 flex-1 bg-transparent text-base outline-none" />
           </label>
           <Button size="lg" onClick={() => onRecruit(blank(taken))}><Plus className="size-4" /><span>Create a bot</span></Button>
         </header>
 
         <section aria-labelledby="bots-create" className="flex flex-col gap-3 rounded-2xl border border-border bg-background p-5">
-          <h2 id="bots-create" className="text-[15px] font-semibold">Create a bot in one sentence</h2>
+          <h2 id="bots-create" className="text-base font-semibold">Create a bot in one sentence</h2>
           <div className="flex items-end gap-2.5">
             <Textarea rows={2} value={sentence} onChange={(e) => setSentence(e.target.value)} aria-label="Its mission"
               placeholder="E.g. Every Friday, sum up the week's sales and send it to my partner on WhatsApp."
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) startDescribe() }}
-              className="min-h-0 flex-1 resize-none bg-muted/40 text-sm" />
+              className="min-h-0 flex-1 resize-none bg-muted/40 text-base" />
             <Button size="lg" onClick={startDescribe} disabled={!sentence.trim()}>Create</Button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">Or start from:</span>
+            <span className="text-sm text-muted-foreground">Or start from:</span>
             {BOT_IDEAS.map((idea) => (
               <button key={idea.en} type="button" onClick={() => onDescribe(idea[lang])} data-no-translate
-                className="h-8 rounded-full border border-border px-3 text-xs hover:bg-muted">{idea[lang]}</button>
+                className="h-8 rounded-full border border-border px-3 text-sm hover:bg-muted">{idea[lang]}</button>
             ))}
           </div>
         </section>
@@ -485,8 +485,8 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
         {pending.length > 0 && (
           <section aria-labelledby="bots-approve" className="flex flex-col gap-3">
             <div className="flex items-center gap-2.5">
-              <h2 id="bots-approve" className="text-[17px] font-semibold">To approve</h2>
-              <span className="rounded-full bg-foreground px-2 py-0.5 text-xs font-semibold tabular-nums text-background" data-no-translate>{pending.length}</span>
+              <h2 id="bots-approve" className="text-lg font-semibold">To approve</h2>
+              <span className="rounded-full bg-foreground px-2 py-0.5 text-sm font-semibold tabular-nums text-background" data-no-translate>{pending.length}</span>
             </div>
             <ul className="overflow-hidden rounded-2xl border border-foreground/80 bg-background">
               {pending.map((a) => {
@@ -497,8 +497,8 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
                     <div className="flex flex-wrap items-center gap-3.5">
                       <Avatar b={b} size="sm" />
                       <div className="min-w-0 flex-[1_1_320px]">
-                        <p className="text-sm"><b className="font-semibold" data-no-translate>{b.name}</b> <span data-no-translate>{a.summary}</span></p>
-                        <p className="mt-0.5 text-xs text-muted-foreground" data-no-translate>{when(a.createdAt)}</p>
+                        <p className="text-base"><b className="font-semibold" data-no-translate>{b.name}</b> <span data-no-translate>{a.summary}</span></p>
+                        <p className="mt-0.5 text-sm text-muted-foreground" data-no-translate>{when(a.createdAt)}</p>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {a.detail && <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setShown(open ? null : a.id)}>{open ? 'Hide' : 'See the details'}</Button>}
@@ -509,7 +509,7 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
                         </Button>
                       </div>
                     </div>
-                    {open && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-xl bg-muted/60 px-4 py-3 font-sans text-[13px] leading-relaxed" data-no-translate>{a.detail}</pre>}
+                    {open && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-xl bg-muted/60 px-4 py-3 font-sans text-sm leading-relaxed" data-no-translate>{a.detail}</pre>}
                   </li>
                 )
               })}
@@ -518,7 +518,7 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
         )}
 
         <section aria-labelledby="bots-mine" className="flex flex-col gap-4">
-          <h2 id="bots-mine" className="text-[17px] font-semibold">Your bots</h2>
+          <h2 id="bots-mine" className="text-lg font-semibold">Your bots</h2>
           {team.length > 0 ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {mine.map((b) => {
@@ -536,20 +536,20 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
                       <span className="flex items-center gap-3">
                         <span className={cn(b.paused && 'opacity-55')}><Avatar b={b} working={working} /></span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-base font-semibold" data-no-translate>{b.name}</span>
-                          <span className="block truncate text-sm text-muted-foreground" data-no-translate>{b.role}</span>
+                          <span className="block truncate text-lg font-semibold" data-no-translate>{b.name}</span>
+                          <span className="block truncate text-base text-muted-foreground" data-no-translate>{b.role}</span>
                         </span>
                         <UnreadBadge count={count} />
                         <StatusPill status={botStatus(b, working)} />
                       </span>
-                      <span className="line-clamp-2 text-[15px] leading-relaxed" data-no-translate>{b.mission}</span>
+                      <span className="line-clamp-2 text-base leading-relaxed" data-no-translate>{b.mission}</span>
                       {b.tools.length > 0 && (
                         <span className="flex flex-wrap gap-1.5">
-                          {b.tools.map((t) => <span key={t} className="rounded-full border border-border px-2.5 py-0.5 text-xs">{t}</span>)}
+                          {b.tools.map((t) => <span key={t} className="rounded-full border border-border px-2.5 py-0.5 text-sm">{t}</span>)}
                         </span>
                       )}
                     </button>
-                    <div className="mt-auto flex flex-col gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
+                    <div className="mt-auto flex flex-col gap-1 border-t border-border pt-3 text-sm text-muted-foreground">
                       <span>
                         {modelName ? <span data-no-translate>{modelName}</span> : <span>Automatic</span>}
                         <span aria-hidden> · </span>
@@ -588,12 +588,12 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
               })}
               {activity.length > 0 && !q && (
                 <section aria-labelledby="bots-activity" className="flex flex-col rounded-2xl border border-border bg-background p-5">
-                  <h3 id="bots-activity" className="mb-2 text-[15px] font-semibold">Recent activity</h3>
+                  <h3 id="bots-activity" className="mb-2 text-base font-semibold">Recent activity</h3>
                   <ul className="flex flex-col">
                     {activity.map((item) => (
                       <li key={item.key}>
                         <button type="button" onClick={() => onOpenRun(item.agentId, item.runId)}
-                          className="flex w-full items-start gap-2.5 border-b border-border/60 py-2 text-left text-[13px] last:border-b-0 hover:text-foreground">
+                          className="flex w-full items-start gap-2.5 border-b border-border/60 py-2 text-left text-sm last:border-b-0 hover:text-foreground">
                           <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full" style={{ background: item.b.color === 'white' ? 'var(--foreground)' : SHAPE_FILL[item.b.color] ?? 'var(--foreground)' }} />
                           <span className="min-w-0 flex-1 truncate"><b className="font-medium" data-no-translate>{item.b.name}</b> <span data-no-translate>{item.text}</span></span>
                           <span className="shrink-0 tabular-nums text-muted-foreground" data-no-translate>{when(item.at)}</span>
@@ -606,28 +606,28 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-border px-6 py-10 text-center">
-              <p className="text-base font-semibold">No bot yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">Create your first one in a sentence above, or add one from the catalogue below.</p>
+              <p className="text-lg font-semibold">No bot yet</p>
+              <p className="mt-1 text-base text-muted-foreground">Create your first one in a sentence above, or add one from the catalogue below.</p>
             </div>
           )}
         </section>
 
         {featured.length > 0 && !q && (
           <section aria-labelledby="bots-featured" className="flex flex-col gap-4">
-            <h2 id="bots-featured" className="text-[17px] font-semibold">Picked by Djazzi</h2>
+            <h2 id="bots-featured" className="text-lg font-semibold">Picked by Djazzi</h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {featured.map((t, i) => {
                 const draft = templateToBaarasseur(t, taken)
                 return (
                   <button key={t.id} type="button" onClick={() => onRecruit(draft)}
-                    className={cn('relative flex min-h-[220px] flex-col gap-4 overflow-hidden rounded-[20px] p-7 text-left',
+                    className={cn('relative flex min-h-[220px] flex-col gap-4 overflow-hidden rounded-3xl p-7 text-left',
                       i === 0 ? 'bg-foreground text-background' : 'border border-border bg-background')}>
                     <span aria-hidden className="absolute right-7 top-7 djazzi-bot-float"><Avatar b={draft} size="lg" /></span>
-                    <span className={cn('text-xs uppercase tracking-wide', i === 0 ? 'text-background/70' : 'text-muted-foreground')}>{BOT_CATEGORIES.find((c) => c.id === templateCategory(t))?.label[lang]}</span>
-                    <span className="max-w-[70%] font-serif text-[28px] font-medium leading-tight" data-no-translate>{t.role[lang]}</span>
-                    <span className={cn('max-w-[70%] text-sm leading-relaxed', i === 0 ? 'text-background/80' : 'text-muted-foreground')} data-no-translate>{t.mission[lang]}</span>
+                    <span className={cn('text-sm uppercase tracking-wide', i === 0 ? 'text-background/70' : 'text-muted-foreground')}>{BOT_CATEGORIES.find((c) => c.id === templateCategory(t))?.label[lang]}</span>
+                    <span className="max-w-[70%] font-serif text-4xl font-medium leading-tight" data-no-translate>{t.role[lang]}</span>
+                    <span className={cn('max-w-[70%] text-base leading-relaxed', i === 0 ? 'text-background/80' : 'text-muted-foreground')} data-no-translate>{t.mission[lang]}</span>
                     <span className="mt-auto flex flex-wrap gap-1.5">
-                      {t.tools.map((tool) => <span key={tool} className={cn('rounded-full border px-2.5 py-0.5 text-xs', i === 0 ? 'border-background/30' : 'border-border')}>{tool}</span>)}
+                      {t.tools.map((tool) => <span key={tool} className={cn('rounded-full border px-2.5 py-0.5 text-sm', i === 0 ? 'border-background/30' : 'border-border')}>{tool}</span>)}
                     </span>
                   </button>
                 )
@@ -639,11 +639,11 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
         {available.length > 0 && (
           <section aria-labelledby="bots-catalogue" className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="bots-catalogue" className="text-[17px] font-semibold">All bots</h2>
+              <h2 id="bots-catalogue" className="text-lg font-semibold">All bots</h2>
               <div role="group" aria-label="Categories" className="flex flex-wrap gap-1.5">
                 {[{ id: 'all' as const, label: { fr: 'Tous', en: 'All' } }, ...BOT_CATEGORIES].map((c) => (
                   <button key={c.id} type="button" aria-pressed={category === c.id} onClick={() => setCategory(c.id)} data-no-translate
-                    className={cn('h-8 rounded-full border px-3.5 text-[13px]', category === c.id ? 'border-foreground bg-foreground font-medium text-background' : 'border-border hover:bg-muted')}>
+                    className={cn('h-8 rounded-full border px-3.5 text-sm', category === c.id ? 'border-foreground bg-foreground font-medium text-background' : 'border-border hover:bg-muted')}>
                     {c.label[lang]}
                   </button>
                 ))}
@@ -658,13 +658,13 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
                       <div className="flex items-center gap-3">
                         <Avatar b={draft} />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[15px] font-semibold" data-no-translate>{t.role[lang]}</p>
-                          <p className="truncate text-xs text-muted-foreground" data-no-translate>{`${BOT_CATEGORIES.find((c) => c.id === templateCategory(t))?.label[lang]} · ${t.summary[lang]}`}</p>
+                          <p className="truncate text-base font-semibold" data-no-translate>{t.role[lang]}</p>
+                          <p className="truncate text-sm text-muted-foreground" data-no-translate>{`${BOT_CATEGORIES.find((c) => c.id === templateCategory(t))?.label[lang]} · ${t.summary[lang]}`}</p>
                         </div>
                       </div>
-                      <p className="line-clamp-3 text-sm leading-relaxed" data-no-translate>{t.mission[lang]}</p>
+                      <p className="line-clamp-3 text-base leading-relaxed" data-no-translate>{t.mission[lang]}</p>
                       <div className="flex flex-wrap gap-1.5">
-                        {t.tools.map((tool) => <span key={tool} className="rounded-full border border-border px-2.5 py-0.5 text-xs">{tool}</span>)}
+                        {t.tools.map((tool) => <span key={tool} className="rounded-full border border-border px-2.5 py-0.5 text-sm">{tool}</span>)}
                       </div>
                       <div className="mt-auto pt-1">
                         <Button variant="outline" size="sm" onClick={() => onRecruit(draft)}>Add</Button>
@@ -674,7 +674,7 @@ function Overview({ team, runs, latest, unread, workingAgents, taken, approvals,
                 })}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">No bot in this category yet.</p>
+              <p className="text-base text-muted-foreground">No bot in this category yet.</p>
             )}
           </section>
         )}
@@ -826,7 +826,7 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
   const setEvery = (every: BaarasseurSchedule['every']) => set({
     schedule: { every, hour: schedule?.hour ?? 8, ...(every === 'week' || every === 'month' ? { day: 1 } : {}) },
   })
-  const select = 'h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm'
+  const select = 'h-10 min-w-0 rounded-md border border-input bg-background px-3 text-base'
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -834,19 +834,19 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
         <button type="button" aria-label="Back" onClick={cancel} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
           <ChevronLeft className="size-4" />
         </button>
-        <h1 className="flex-1 text-base font-semibold">
+        <h1 className="flex-1 text-lg font-semibold">
           {isNew ? <span>Create a bot</span> : <><span>Edit</span> <span data-no-translate>{initial.name}</span></>}
         </h1>
         <div role="tablist" aria-label="How to set it up" className="flex gap-0.5 rounded-lg bg-muted p-1">
           {(['describe', 'setup'] as const).map((t) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-              className={cn('rounded-md px-3.5 py-1.5 text-[13px] font-medium', tab === t ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground')}>
+              className={cn('rounded-md px-3.5 py-1.5 text-sm font-medium', tab === t ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground')}>
               {t === 'describe' ? 'Describe' : 'Set up'}
             </button>
           ))}
         </div>
         {onRemove && (confirming ? (
-          <span className="flex items-center gap-2 rounded-lg bg-destructive/10 px-2.5 py-1 text-[13px]">
+          <span className="flex items-center gap-2 rounded-lg bg-destructive/10 px-2.5 py-1 text-sm">
             <span>Remove this bot?</span>
             <Button size="sm" variant="destructive" onClick={() => void onRemove()}>Remove</Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
@@ -862,14 +862,14 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
 
       <div className="flex min-h-0 flex-1 flex-wrap">
         <div className="min-w-0 flex-[1_1_560px] overflow-y-auto border-r border-border px-8 py-7">
-          {error && <p role="alert" className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-[13px] text-destructive">{error}</p>}
+          {error && <p role="alert" className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
           {tab === 'describe' ? (
             <div className="flex max-w-3xl flex-col gap-3">
-              <label htmlFor="baarasseur-sentence" className="text-sm font-medium">Describe it in a sentence</label>
+              <label htmlFor="baarasseur-sentence" className="text-base font-medium">Describe it in a sentence</label>
               <Textarea id="baarasseur-sentence" rows={4} value={sentence} onChange={(e) => setSentence(e.target.value)}
                 placeholder="E.g. Someone who follows up with my customers every Monday and prepares my quotes"
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void describe() }} />
-              <p className="text-xs text-muted-foreground">Djazzi fills in the form; you check it before creating it.</p>
+              <p className="text-sm text-muted-foreground">Djazzi fills in the form; you check it before creating it.</p>
               <div><Button onClick={() => void describe()} disabled={!sentence.trim() || busy === 'describe'}>
                 {busy === 'describe' && <Loader2 className="size-4 animate-spin" />}<span>Prepare</span>
               </Button></div>
@@ -881,15 +881,15 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
                   <Avatar b={{ name: b.name || '?', color: b.color, avatar: b.avatar, shape: b.shape }} size="lg" />
                 </div>
                 <div className="grid flex-1 grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1.5 text-sm font-medium"><span>Name</span>
+                  <label className="flex flex-col gap-1.5 text-base font-medium"><span>Name</span>
                     <Input value={b.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} className="h-10" data-no-translate /></label>
-                  <label className="flex flex-col gap-1.5 text-sm font-medium"><span>Role</span>
+                  <label className="flex flex-col gap-1.5 text-base font-medium"><span>Role</span>
                     <Input value={b.role} maxLength={60} onChange={(e) => set({ role: e.target.value })} className="h-10" data-no-translate /></label>
                 </div>
               </div>
 
               <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-sm font-medium">Its shape</legend>
+                <legend className="mb-2 text-base font-medium">Its shape</legend>
                 <div role="radiogroup" aria-label="Choose a shape" className="flex flex-wrap gap-2">
                   {SHAPE_IDS.map((id) => (
                     <button key={id} type="button" role="radio" aria-checked={b.shape === id} aria-label={id}
@@ -901,7 +901,7 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
                 </div>
               </fieldset>
               <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-sm font-medium">Its colour</legend>
+                <legend className="mb-2 text-base font-medium">Its colour</legend>
                 <div role="radiogroup" aria-label="Choose a colour" className="flex flex-wrap gap-2.5">
                   {SHAPE_COLORS.map((c) => (
                     <button key={c} type="button" role="radio" aria-checked={b.color === c} aria-label={c}
@@ -913,20 +913,20 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
                 </div>
               </fieldset>
 
-              <label className="flex flex-col gap-1.5 text-sm font-medium"><span>Mission</span>
-                <Textarea rows={5} value={b.mission} maxLength={4000} onChange={(e) => set({ mission: e.target.value })} className="text-[15px] leading-relaxed" data-no-translate />
-                <span className="text-xs font-normal text-muted-foreground">Write as you would to a new hire: what to do, how, and what never to do.</span>
+              <label className="flex flex-col gap-1.5 text-base font-medium"><span>Mission</span>
+                <Textarea rows={5} value={b.mission} maxLength={4000} onChange={(e) => set({ mission: e.target.value })} className="text-base leading-relaxed" data-no-translate />
+                <span className="text-sm font-normal text-muted-foreground">Write as you would to a new hire: what to do, how, and what never to do.</span>
               </label>
 
               <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-sm font-medium">Tools</legend>
+                <legend className="mb-2 text-base font-medium">Tools</legend>
                 <div className="flex flex-wrap gap-2">
                   {TOOLS.map((t) => {
                     const on = b.tools.includes(t)
                     return (
                       <label key={t}
-                        className={cn('flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm',
-                          on ? 'border-primary bg-primary/10 font-medium text-primary' : 'border-border hover:bg-muted')}>
+                        className={cn('flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-base',
+                          on ? 'border-primary bg-selected font-medium text-primary' : 'border-border hover:bg-muted')}>
                         <input type="checkbox" checked={on} className="size-4 accent-primary"
                           onChange={() => set({ tools: on ? b.tools.filter((x) => x !== t) : [...b.tools, t] })} />
                         <span>{t}</span>
@@ -934,16 +934,16 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
                     )
                   })}
                 </div>
-                <span className="text-xs text-muted-foreground">Sending, posting or paying always waits for your approval.</span>
+                <span className="text-sm text-muted-foreground">Sending, posting or paying always waits for your approval.</span>
               </fieldset>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5 text-sm font-medium"><span>Model</span>
+                <div className="flex flex-col gap-1.5 text-base font-medium"><span>Model</span>
                   <ModelSelector variant="field" inheritDefault={{ label: 'Automatic' }}
                     value={modelOverrideToRef(b.model, b.provider)}
                     onChange={(sel) => { const o = refToModelOverride(sel); set({ model: o.model, provider: o.provider }) }} />
                 </div>
-                <div className="flex flex-col gap-1.5 text-sm font-medium"><span>Works on its own</span>
+                <div className="flex flex-col gap-1.5 text-base font-medium"><span>Works on its own</span>
                   <select aria-label="Works on its own" className={select}
                     value={custom ? 'custom' : presetKey(schedule)} onChange={(e) => pickPreset(e.target.value)}>
                     {options.map((p) => <option key={presetKey(p)} value={presetKey(p)}>{p ? scheduleLabel(p) : 'Only when I write'}</option>)}
@@ -976,20 +976,20 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
               )}
 
               <div className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium">Its documents</span>
+                <span className="text-base font-medium">Its documents</span>
                 <div role="button" tabIndex={0} aria-label="Add documents"
                   onClick={() => fileInput.current?.click()}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.current?.click() } }}
                   onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
                   onDragLeave={() => setDragging(false)}
                   onDrop={(e) => { e.preventDefault(); setDragging(false); void addFiles(Array.from(e.dataTransfer.files)) }}
-                  className={cn('flex min-h-12 cursor-pointer flex-wrap items-center gap-2 rounded-lg border border-dashed px-4 py-2.5 text-sm',
-                    dragging ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/40')}>
+                  className={cn('flex min-h-12 cursor-pointer flex-wrap items-center gap-2 rounded-lg border border-dashed px-4 py-2.5 text-base',
+                    dragging ? 'border-primary bg-selected' : 'border-border hover:bg-muted/40')}>
                   <FileText className="size-4 shrink-0 text-muted-foreground" />
                   {documents.map((d) => (
-                    <span key={d} className="flex items-center gap-1 rounded-md bg-muted py-0.5 pl-2 pr-1 text-[13px]" onClick={(e) => e.stopPropagation()}>
+                    <span key={d} className="flex items-center gap-1 rounded-md bg-muted py-0.5 pl-2 pr-1 text-sm" onClick={(e) => e.stopPropagation()}>
                       <span className="max-w-[220px] truncate" data-no-translate>{fileName(d)}</span>
-                      <button type="button" aria-label="Remove" className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                      <button type="button" aria-label="Remove" className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
                         onClick={() => set({ documents: documents.filter((x) => x !== d) })}>
                         <X className="size-3" />
                       </button>
@@ -1005,10 +1005,10 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
 
               {!isNew && b.memory.length > 0 && (
                 <section className="flex flex-col gap-2">
-                  <h2 className="text-sm font-medium">What it remembers</h2>
+                  <h2 className="text-base font-medium">What it remembers</h2>
                   <ul className="flex flex-col gap-1.5">
                     {b.memory.map((m, i) => (
-                      <li key={`${i}-${m}`} className="flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-[13px]">
+                      <li key={`${i}-${m}`} className="flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-sm">
                         <span className="flex-1" data-no-translate>{m}</span>
                         <button type="button" aria-label="Forget" className="text-muted-foreground hover:text-foreground"
                           onClick={() => set({ memory: b.memory.filter((_, j) => j !== i) })}>
@@ -1024,17 +1024,17 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
         </div>
 
         <section aria-label="Try-out" className="flex min-h-[320px] min-w-0 flex-[1_1_480px] flex-col bg-muted/40">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-4 text-sm">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-4 text-base">
             <span className="flex-1 whitespace-nowrap font-medium text-muted-foreground">Try it before creating it</span>
-            <span className="text-[13px] text-muted-foreground">Nothing is sent during the try-out</span>
+            <span className="text-sm text-muted-foreground">Nothing is sent during the try-out</span>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 pb-3">
             {trial.map((t, i) => t.role === 'user' ? (
-              <div key={i} className="max-w-[80%] self-end whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm text-primary-foreground" data-no-translate>{t.text}</div>
+              <div key={i} className="max-w-[80%] self-end whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-base text-primary-foreground" data-no-translate>{t.text}</div>
             ) : (
               <div key={i} className="flex max-w-[88%] gap-2.5">
                 <Avatar b={{ name: b.name || '?', color: b.color }} size="sm" />
-                <div className="whitespace-pre-wrap rounded-2xl rounded-tl-md border border-border bg-background px-4 py-2.5 text-sm leading-relaxed" data-no-translate>{t.text}</div>
+                <div className="whitespace-pre-wrap rounded-2xl rounded-tl-md border border-border bg-background px-4 py-2.5 text-base leading-relaxed" data-no-translate>{t.text}</div>
               </div>
             ))}
             {busy === 'try' && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
@@ -1042,7 +1042,7 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
           <form className="m-5 mt-0 flex items-center gap-2 rounded-xl border border-input bg-background px-4 py-3"
             onSubmit={(e) => { e.preventDefault(); void tryOut() }}>
             <input value={ask} onChange={(e) => setAsk(e.target.value)} aria-label="Message for the try-out"
-              placeholder={named ? `Write to ${b.name}…` : 'Write a message…'} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+              placeholder={named ? `Write to ${b.name}…` : 'Write a message…'} className="min-w-0 flex-1 bg-transparent text-base outline-none" />
             <button type="submit" aria-label="Send" disabled={!ask.trim() || busy === 'try'}
               className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40">
               <ArrowUp className="size-4" />

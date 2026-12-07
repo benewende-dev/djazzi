@@ -89,27 +89,27 @@ export function FastBrowseCard({ data, status }: { data: FastBrowseData; status:
   return (
     <div className="not-prose my-1 w-full overflow-hidden rounded-xl border border-border">
       <div className="flex items-center gap-2.5 border-b border-border bg-muted/40 px-3 py-2.5">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-selected text-primary">
           <ZapIcon className="size-3.5" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-semibold">Fast browsing</div>
-          <div className="truncate text-xs text-muted-foreground" data-no-translate>
+          <div className="text-sm font-semibold">Fast browsing</div>
+          <div className="truncate text-sm text-muted-foreground" data-no-translate>
             {[host(data.url), data.goal].filter(Boolean).join(" · ")}
           </div>
         </div>
         {running ? (
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <LoaderIcon className="size-3 animate-spin" />
             <span>Running</span>
           </span>
         ) : state ? (
           <span
             className={cn(
-              "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
-              state.tone === "ok" && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-              state.tone === "wait" && "bg-primary/10 text-primary",
-              state.tone === "warn" && "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+              "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+              state.tone === "ok" && "bg-success/10 text-success",
+              state.tone === "wait" && "bg-selected text-primary",
+              state.tone === "warn" && "bg-warning/10 text-warning",
             )}
           >
             {state.label}
@@ -118,18 +118,18 @@ export function FastBrowseCard({ data, status }: { data: FastBrowseData; status:
       </div>
 
       {data.steps.length > 0 && (
-        <ol className="max-h-60 list-none overflow-y-auto py-1.5 text-[12.5px]">
+        <ol className="max-h-60 list-none overflow-y-auto py-1.5 text-sm">
           {data.steps.map((step, i) => {
             elapsed += step.ms;
             const what = step.text ? `${step.label ?? ""} — ${step.text}` : step.label;
             return (
               <li key={i} className="grid grid-cols-[48px_76px_1fr] items-baseline gap-2 px-3 py-1">
-                <span className="font-mono text-[11px] tabular-nums text-muted-foreground" data-no-translate>{seconds(elapsed)} s</span>
+                <span className="font-mono text-xs tabular-nums text-muted-foreground" data-no-translate>{seconds(elapsed)} s</span>
                 <span
                   className={cn(
-                    "font-mono text-[10.5px] font-medium uppercase text-primary",
-                    step.operation === "TYPE_TEXT" && "text-emerald-700 dark:text-emerald-400",
-                    step.operation === "BLOCKED" && "text-amber-700 dark:text-amber-400",
+                    "font-mono text-xs font-medium uppercase text-primary",
+                    step.operation === "TYPE_TEXT" && "text-success",
+                    step.operation === "BLOCKED" && "text-warning",
                   )}
                 >
                   {OPERATIONS[step.operation] ?? step.operation}
@@ -143,7 +143,7 @@ export function FastBrowseCard({ data, status }: { data: FastBrowseData; status:
       )}
 
       {!running && (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-3 py-2 text-xs tabular-nums text-muted-foreground">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-3 py-2 text-sm tabular-nums text-muted-foreground">
           <span><b className="text-foreground" data-no-translate>{data.steps.length}</b> <span>steps</span></span>
           <span><b className="text-foreground" data-no-translate>{seconds(data.durationMs)} s</b></span>
           <span><span>Cost</span> <b className="text-foreground" data-no-translate>≈ {decimal(Math.max(cost, 0.1))} F CFA</b></span>

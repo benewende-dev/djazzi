@@ -64,29 +64,29 @@ function Library({ store, onUse, onImprove, onToggleFavorite }: {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search for a prompt…"
-          className="w-full rounded-lg border bg-background py-2 pl-9 pr-3 text-sm outline-none focus:border-primary"
+          className="w-full rounded-lg border bg-background py-2 pl-9 pr-3 text-base outline-none focus:border-primary"
         />
       </div>
       <div className="flex flex-wrap gap-1.5">
         <button type="button" onClick={() => { setCategory(null); setFavoritesOnly(false) }}
-          className={cn('rounded-full border px-3 py-1 text-[12.5px]', !category && !favoritesOnly ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')}>
+          className={cn('rounded-full border px-3 py-1 text-sm', !category && !favoritesOnly ? 'border-primary bg-selected text-primary' : 'hover:bg-accent')}>
           All
         </button>
         {PROMPT_CATEGORIES.map((c) => (
           <button key={c.id} type="button" onClick={() => { setCategory(c.id); setFavoritesOnly(false) }} data-no-translate
-            className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px]', category === c.id ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')}>
+            className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm', category === c.id ? 'border-primary bg-selected text-primary' : 'hover:bg-accent')}>
             <c.icon className="size-3.5" />
             {c.name[lang]}
           </button>
         ))}
         <button type="button" onClick={() => { setFavoritesOnly(true); setCategory(null) }}
-          className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px]', favoritesOnly ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')}>
+          className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm', favoritesOnly ? 'border-primary bg-selected text-primary' : 'hover:bg-accent')}>
           <Star className="size-3.5" />
           Favorites
         </button>
       </div>
       {shown.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">No prompt here yet.</p>
+        <p className="py-8 text-center text-base text-muted-foreground">No prompt here yet.</p>
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {shown.map((p) => {
@@ -94,16 +94,16 @@ function Library({ store, onUse, onImprove, onToggleFavorite }: {
             const favorite = store.favorites.includes(p.id)
             return (
               <div key={p.id} className="flex flex-col gap-2 rounded-xl border bg-background p-4">
-                <span className="text-[11.5px] font-medium text-primary" data-no-translate>{cat?.name[lang]}</span>
-                <h4 className="text-[14.5px] font-semibold" data-no-translate>{p.name[lang]}</h4>
-                <p className="line-clamp-4 text-[13px] text-muted-foreground" data-no-translate>{p.text[lang]}</p>
+                <span className="text-xs font-medium text-primary" data-no-translate>{cat?.name[lang]}</span>
+                <h4 className="text-base font-semibold" data-no-translate>{p.name[lang]}</h4>
+                <p className="line-clamp-4 text-sm text-muted-foreground" data-no-translate>{p.text[lang]}</p>
                 <div className="mt-auto flex items-center gap-1.5 pt-1">
                   <Button size="sm" onClick={() => onUse(p.text[lang])}>Use</Button>
                   <Button size="sm" variant="ghost" onClick={() => onImprove(p.text[lang])}>Improve</Button>
                   <button type="button" onClick={() => onToggleFavorite(p.id)} aria-pressed={favorite}
                     aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
                     className="ml-auto inline-flex size-8 items-center justify-center rounded-md hover:bg-accent">
-                    <Star className={cn('size-4', favorite ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground')} />
+                    <Star className={cn('size-4', favorite ? 'fill-warning text-warning' : 'text-muted-foreground')} />
                   </button>
                 </div>
               </div>
@@ -111,7 +111,7 @@ function Library({ store, onUse, onImprove, onToggleFavorite }: {
           })}
         </div>
       )}
-      <p className="text-[12px] text-muted-foreground">What is in [brackets] is yours to fill in before sending.</p>
+      <p className="text-sm text-muted-foreground">What is in [brackets] is yours to fill in before sending.</p>
     </div>
   )
 }
@@ -161,29 +161,29 @@ function Workshop({ seed, planId, onUse, onSave }: {
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[280px_1fr]">
       <div className="space-y-5">
         <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">What you want to create</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What you want to create</p>
           <div className="grid grid-cols-2 gap-1.5">
             {GENRES.map((g) => (
               <button key={g.id} type="button" onClick={() => setGenre(g.id)} aria-pressed={genre === g.id} data-no-translate
-                className={cn('rounded-lg border p-2 text-left text-[12.5px] font-medium', genre === g.id ? 'border-primary bg-primary/10' : 'hover:bg-accent')}>
+                className={cn('rounded-lg border p-2 text-left text-sm font-medium', genre === g.id ? 'border-primary bg-selected' : 'hover:bg-accent')}>
                 {g.name[lang]}
-                <span className="block text-[11px] font-normal text-muted-foreground">{g.hint[lang]}</span>
+                <span className="block text-xs font-normal text-muted-foreground">{g.hint[lang]}</span>
               </button>
             ))}
           </div>
         </div>
         <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Level</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Level</p>
           <div className="grid grid-cols-2 gap-1.5">
             {LEVELS.map((l) => {
               const locked = rank < l.minRank
               return (
                 <button key={l.id} type="button" disabled={locked} onClick={() => setLevel(l.id)} aria-pressed={level === l.id}
-                  className={cn('rounded-lg border p-2 text-left text-[12.5px] font-medium disabled:cursor-not-allowed disabled:opacity-50', level === l.id ? 'border-primary bg-primary/10' : 'hover:bg-accent')}>
+                  className={cn('rounded-lg border p-2 text-left text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50', level === l.id ? 'border-primary bg-selected' : 'hover:bg-accent')}>
                   <span data-no-translate>{l.name[lang]}</span>
-                  <span className="block text-[11px] font-normal text-muted-foreground" data-no-translate>{l.hint[lang]}</span>
+                  <span className="block text-xs font-normal text-muted-foreground" data-no-translate>{l.hint[lang]}</span>
                   {locked && (
-                    <span className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] text-amber-600 dark:text-amber-400">
+                    <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-warning">
                       <Lock className="size-3" />
                       With a bigger plan
                     </span>
@@ -198,19 +198,19 @@ function Workshop({ seed, planId, onUse, onSave }: {
       <div className="flex min-h-[420px] flex-col rounded-xl border">
         <div className="flex-1 space-y-4 p-4">
           {!answer && !busy && !error && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-base text-muted-foreground">
               Describe what you want to get. Djazzi turns it into a precise prompt, says why it works and suggests two other angles.
             </p>
           )}
           {busy && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Improving…</p>
+            <p className="flex items-center gap-2 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Improving…</p>
           )}
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p className="text-base text-destructive">{error}</p>}
           {answer && !busy && (
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <h5 className="text-[13px] font-semibold">Improved prompt</h5>
-                <div className="relative whitespace-pre-wrap rounded-lg border bg-muted/40 p-3 pr-10 text-[13px] leading-relaxed" data-no-translate>
+                <h5 className="text-sm font-semibold">Improved prompt</h5>
+                <div className="relative whitespace-pre-wrap rounded-lg border bg-muted/40 p-3 pr-10 text-sm leading-relaxed" data-no-translate>
                   {answer.prompt}
                   <button type="button" onClick={() => copy(answer.prompt)} aria-label="Copy"
                     className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-md hover:bg-accent">
@@ -220,17 +220,17 @@ function Workshop({ seed, planId, onUse, onSave }: {
               </div>
               {answer.why.length > 0 && (
                 <div className="space-y-1">
-                  <h5 className="text-[13px] font-semibold">Why it works</h5>
-                  <ul className="list-disc space-y-0.5 pl-5 text-[13px]" data-no-translate>{answer.why.map((w) => <li key={w}>{w}</li>)}</ul>
+                  <h5 className="text-sm font-semibold">Why it works</h5>
+                  <ul className="list-disc space-y-0.5 pl-5 text-sm" data-no-translate>{answer.why.map((w) => <li key={w}>{w}</li>)}</ul>
                 </div>
               )}
               {answer.variants.length > 0 && (
                 <div className="space-y-1">
-                  <h5 className="text-[13px] font-semibold">Two variants</h5>
-                  <ul className="list-disc space-y-0.5 pl-5 text-[13px]" data-no-translate>{answer.variants.map((v) => <li key={v}>{v}</li>)}</ul>
+                  <h5 className="text-sm font-semibold">Two variants</h5>
+                  <ul className="list-disc space-y-0.5 pl-5 text-sm" data-no-translate>{answer.variants.map((v) => <li key={v}>{v}</li>)}</ul>
                 </div>
               )}
-              {answer.tip && <p className="text-[13px] text-muted-foreground" data-no-translate>{answer.tip}</p>}
+              {answer.tip && <p className="text-sm text-muted-foreground" data-no-translate>{answer.tip}</p>}
             </div>
           )}
           {answer && !busy && (
@@ -249,7 +249,7 @@ function Workshop({ seed, planId, onUse, onSave }: {
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void improve() } }}
             rows={2}
             placeholder="Describe what you want to get…"
-            className="flex-1 resize-none rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+            className="flex-1 resize-none rounded-lg border bg-background px-3 py-2 text-base outline-none focus:border-primary"
           />
           <Button onClick={() => void improve()} disabled={!ask.trim() || busy} className="self-end">Improve</Button>
         </div>
@@ -260,14 +260,14 @@ function Workshop({ seed, planId, onUse, onSave }: {
 
 function Mine({ saved, onUse, onRemove }: { saved: SavedPrompt[]; onUse: (text: string) => void; onRemove: (id: string) => void }) {
   if (saved.length === 0) {
-    return <p className="py-8 text-center text-sm text-muted-foreground">What you save from the Workshop arrives here.</p>
+    return <p className="py-8 text-center text-base text-muted-foreground">What you save from the Workshop arrives here.</p>
   }
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
       {saved.map((s) => (
         <div key={s.id} className="flex flex-col gap-2 rounded-xl border bg-background p-4">
-          <h4 className="text-[14.5px] font-semibold" data-no-translate>{s.name}</h4>
-          <p className="line-clamp-4 text-[13px] text-muted-foreground" data-no-translate>{s.text}</p>
+          <h4 className="text-base font-semibold" data-no-translate>{s.name}</h4>
+          <p className="line-clamp-4 text-sm text-muted-foreground" data-no-translate>{s.text}</p>
           <div className="mt-auto flex items-center gap-1.5 pt-1">
             <Button size="sm" onClick={() => onUse(s.text)}>Use</Button>
             <button type="button" onClick={() => onRemove(s.id)} aria-label="Delete"
@@ -305,13 +305,13 @@ export function PromptsView({ onUse }: { onUse: (text: string) => void }) {
       <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Prompts</h1>
-            <p className="mt-1 text-[14px] text-muted-foreground">Ready-made requests, and a workshop to write your own.</p>
+            <h1 className="text-4xl font-semibold tracking-[-0.02em]">Prompts</h1>
+            <p className="mt-1 text-base text-muted-foreground">Ready-made requests, and a workshop to write your own.</p>
           </div>
           <div role="tablist" className="flex gap-1 rounded-lg border bg-muted/40 p-1">
             {tabs.map((t) => (
               <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-                className={cn('rounded-md px-3 py-1.5 text-[13px] font-medium', tab === t.id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+                className={cn('rounded-md px-3 py-1.5 text-sm font-medium', tab === t.id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
                 {t.label}
               </button>
             ))}

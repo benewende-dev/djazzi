@@ -10,9 +10,9 @@ export function QuotaReachedNotice({ id, quota }: { id: string; quota: QuotaReac
   const when = quotaReachedWhen(quota)
   return (
     <Message from="assistant" data-message-id={id}>
-      <MessageContent className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3">
-        <p className="text-sm font-medium text-foreground">{quotaReachedTitle(quota.window)}</p>
-        {when && <p className="mt-1 text-xs text-muted-foreground">{when}</p>}
+      <MessageContent className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3">
+        <p className="text-base font-medium text-foreground">{quotaReachedTitle(quota.window)}</p>
+        {when && <p className="mt-1 text-sm text-muted-foreground">{when}</p>}
         <Button size="sm" variant="outline" className="mt-3" onClick={() => openPlans()}>View plans</Button>
       </MessageContent>
     </Message>

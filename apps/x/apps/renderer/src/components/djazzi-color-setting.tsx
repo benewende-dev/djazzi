@@ -10,8 +10,8 @@ export function DjazziColorSetting() {
   const color = useDjazziColor()
   return (
     <div>
-      <h4 className="mb-3 text-sm font-medium">Colour of your Djazzi</h4>
-      <p className="mb-4 text-xs text-muted-foreground">The app takes it on: buttons, the page you are on, your messages. White keeps Djazzi blue.</p>
+      <h4 className="mb-3 text-base font-medium">Colour of your Djazzi</h4>
+      <p className="mb-4 text-sm text-muted-foreground">The app takes it on: buttons, the page you are on, your messages. White keeps Djazzi blue.</p>
       <div role="radiogroup" aria-label="Colour of your Djazzi" className="flex flex-wrap gap-2.5">
         {COLOR_CHOICES.map((c) => (
           <button

@@ -45,10 +45,10 @@ const truncateMiddle = (value: string, max = 64): string => {
 
 const DetailSection = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="min-w-0">
-    <p className="mb-0.5 text-[13px] text-muted-foreground">
+    <p className="mb-0.5 text-sm text-muted-foreground">
       {label}
     </p>
-    <pre className="whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">
+    <pre className="whitespace-pre-wrap break-all font-mono text-sm text-muted-foreground">
       {children}
     </pre>
   </div>
@@ -139,19 +139,19 @@ export const PermissionRequest = ({
 
   // One-line ask: "Run `npm test`?" / "Write to `~/notes/plan.md`?"
   const summary: ReactNode = command ? (
-    <>Run <code className="rounded bg-muted px-1 py-px font-mono text-xs">{truncateMiddle(command)}</code>?</>
+    <>Run <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{truncateMiddle(command)}</code>?</>
   ) : filePermission ? (
     <>
       {fileActionLabels[filePermission.operation] ?? filePermission.operation}{" "}
-      <code className="rounded bg-muted px-1 py-px font-mono text-xs">
+      <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">
         {truncateMiddle(filePermission.paths[0] ?? filePermission.pathPrefix)}
       </code>
       {filePermission.paths.length > 1 && ` +${filePermission.paths.length - 1} more`}?
     </>
   ) : externalAction ? (
-    <>Use <code className="rounded bg-muted px-1 py-px font-mono text-xs">{truncateMiddle(externalAction.detail)}</code>?</>
+    <>Use <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{truncateMiddle(externalAction.detail)}</code>?</>
   ) : (
-    <>Run <code className="rounded bg-muted px-1 py-px font-mono text-xs">{toolCall.toolName}</code>?</>
+    <>Run <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{toolCall.toolName}</code>?</>
   );
 
   const details = (
@@ -181,7 +181,7 @@ export const PermissionRequest = ({
           className={quietRowTriggerClass}
         >
           <span className={quietRowGlyphSlotClass}>
-            {!isApproved && <span className="size-1.5 rounded-full bg-red-600 dark:bg-red-500" />}
+            {!isApproved && <span className="size-1.5 rounded-full bg-destructive" />}
           </span>
           <span className="shrink-0 font-medium text-muted-foreground">
             {isApproved ? "Allowed" : "Denied"}
@@ -202,13 +202,13 @@ export const PermissionRequest = ({
   return (
     <div
       className={cn(
-        "not-prose my-1 w-full rounded-[10px] border border-l-2 border-l-amber-500/70 px-3 py-2 text-[13px]",
+        "not-prose my-1 w-full rounded-lg border border-l-2 border-l-warning/70 px-3 py-2 text-sm",
         className
       )}
       {...props}
     >
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-500" />
+        <ShieldQuestionIcon className="size-3.5 shrink-0 text-warning" />
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
@@ -224,7 +224,7 @@ export const PermissionRequest = ({
               size="sm"
               onClick={send("approve", onApprove)}
               disabled={busy}
-              className={cn("h-7 rounded-full px-3 text-xs", hasScopeActions && "rounded-r-none")}
+              className={cn("h-7 rounded-full px-3 text-sm", hasScopeActions && "rounded-r-none")}
             >
               {sending === "approve" ? <Loader2Icon className="size-3.5 animate-spin" /> : <CheckIcon className="size-3.5" />}
               {sending === "approve" ? "Sending…" : "Allow"}
@@ -257,7 +257,7 @@ export const PermissionRequest = ({
             size="sm"
             onClick={send("deny", onDeny)}
             disabled={busy}
-            className="h-7 rounded-full px-3 text-xs text-red-600 hover:bg-red-500/10 hover:text-red-600 dark:text-red-500"
+            className="h-7 rounded-full px-3 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
             {sending === "deny" ? <Loader2Icon className="size-3.5 animate-spin" /> : <XIcon className="size-3.5" />}
             {sending === "deny" ? "Sending…" : "Deny"}
@@ -265,12 +265,12 @@ export const PermissionRequest = ({
         </div>
       </div>
       {slow && sending && !delivered && (
-        <p role="status" className="mt-2 text-xs text-muted-foreground">
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
           The instance is busy. Sending again in a few seconds, your answer is not lost.
         </p>
       )}
       {failed && (
-        <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-400">
+        <p role="alert" className="mt-2 text-sm text-destructive">
           Answer not sent: the instance is not responding. Click again.
         </p>
       )}

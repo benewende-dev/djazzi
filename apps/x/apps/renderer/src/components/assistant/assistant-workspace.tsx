@@ -37,14 +37,14 @@ function FloatingTab({ tab, title, grip, onSelect, onClose }: {
   const session = useSessionChat(tab.runId)
   const label = useSessionTitle(tab.runId) ?? title
   const status = session.chatState?.isWaitingOnHuman ? 'Needs your input' : session.chatState?.isProcessing ? 'Working' : ''
-  return <div data-floating-tab={tab.id} data-row-item={tab.id} className="pointer-events-auto flex shrink-0 items-center rounded-t-lg border-b-0 bg-background border border-black/10 shadow-[0_-6px_28px_-6px_rgba(0,0,0,0.28),0_0_0_1px_rgba(255,255,255,0.6)_inset] dark:border-white/15 dark:shadow-[0_-8px_32px_-6px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.04)_inset]" style={{ width: TAB_WIDTH, height: TAB_HEIGHT }}>
+  return <div data-floating-tab={tab.id} data-row-item={tab.id} className="pointer-events-auto flex shrink-0 items-center rounded-t-lg border-b-0 bg-background border border-border shadow-[0_-6px_28px_-6px_color-mix(in_srgb,var(--shadow-color)_28%,transparent),0_0_0_1px_color-mix(in_srgb,var(--background)_60%,transparent)_inset] dark:shadow-[0_-8px_32px_-6px_color-mix(in_srgb,var(--shadow-color)_70%,transparent),0_0_0_1px_color-mix(in_srgb,var(--foreground)_4%,transparent)_inset]" style={{ width: TAB_WIDTH, height: TAB_HEIGHT }}>
     {grip}
     <button type="button" data-assistant-tab={tab.id} aria-label={`${label}${status ? ` — ${status}` : ''}`} title={`${label} — click to open`}
-      onClick={onSelect} className="flex h-10 min-w-0 flex-1 items-center gap-2 pr-3 text-xs hover:bg-accent">
+      onClick={onSelect} className="flex h-10 min-w-0 flex-1 items-center gap-2 pr-3 text-sm hover:bg-accent">
       <MessageCircle className="size-3.5 shrink-0" /><span className="truncate">{label}</span>
       {status && <span className="ml-auto shrink-0" role="status" aria-label={status}>{status === 'Working' ? '…' : '!'}</span>}
     </button>
-    <button type="button" aria-label={`Close tab: ${label}`} title="Close chat — conversation stays in history" onClick={onClose} className="mr-1 rounded p-1 hover:bg-accent"><X className="size-3.5" /></button>
+    <button type="button" aria-label={`Close tab: ${label}`} title="Close chat — conversation stays in history" onClick={onClose} className="mr-1 rounded-xs p-1 hover:bg-accent"><X className="size-3.5" /></button>
   </div>
 }
 
@@ -154,7 +154,7 @@ export function AssistantWorkspace(p: AssistantWorkspaceProps) {
           Assistant page, so the chat's header below lines up with the Assistant
           page's own chat row. */}
       <div className="rowboat-titlebar titlebar-drag-region flex h-10 shrink-0 items-center border-b border-border px-4">
-        <span className="truncate text-sm font-medium">Assistant</span>
+        <span className="truncate text-base font-medium">Assistant</span>
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div role="separator" aria-label="Resize chat sidebar" aria-orientation="vertical" tabIndex={0}

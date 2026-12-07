@@ -62,15 +62,15 @@ export function useBaarasseurs() {
 
 export const templateToBaarasseur = (t: Template, taken: string[]) => fromTemplate(t, taken, appLang())
 
-/** Avatar tints: a light ground and a dark ink by day, the reverse at night. */
+/** Avatar tints: the theme's identity hues, a faint ground under the hue's ink (2026-12-07, theme guard). */
 export const TINTS: Record<string, string> = {
-  clay: 'bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300',
-  blue: 'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-300',
-  green: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300',
-  violet: 'bg-violet-100 text-violet-800 dark:bg-violet-500/20 dark:text-violet-300',
-  rose: 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300',
-  amber: 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300',
-  teal: 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300',
+  clay: 'bg-identity-2/15 text-identity-2',
+  blue: 'bg-identity-1/15 text-identity-1',
+  green: 'bg-identity-7/15 text-identity-7',
+  violet: 'bg-identity-8/15 text-identity-8',
+  rose: 'bg-identity-6/15 text-identity-6',
+  amber: 'bg-identity-4/15 text-identity-4',
+  teal: 'bg-identity-3/15 text-identity-3',
 }
 export const tint = (color: string) => TINTS[color] ?? TINTS.clay
 
