@@ -23,11 +23,17 @@ async function loadMedia(): Promise<Media[]> {
 
 export function MediaLibrary({ onOpen }: { onOpen: (path: string) => void }) {
   const [items, setItems] = useState<Media[] | null>(null)
+  const [version, setVersion] = useState(0)
   useEffect(() => {
     let alive = true
     void loadMedia().catch(() => []).then((list) => { if (alive) setItems(list) })
     return () => { alive = false }
-  }, [])
+  }, [version])
+  // An image an agent makes while the page is open shows at once.
+  useEffect(() => window.ipc.on('workspace:didChange', (event) => {
+    const touched = event.type === 'moved' ? [event.from, event.to] : event.type === 'bulkChanged' ? (event.paths ?? [IMAGES_DIR]) : [event.path]
+    if (touched.some((p) => p === IMAGES_DIR || p.startsWith(`${IMAGES_DIR}/`))) setVersion((v) => v + 1)
+  }), [])
 
   if (items === null) return <div className="flex-1" />
   if (items.length === 0) {

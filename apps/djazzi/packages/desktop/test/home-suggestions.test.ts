@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FR } from '../src/i18n/fr.js';
 import { translate } from '../src/i18n/translate.js';
-import { fill, fileTitle, nameInitials, nextMeeting, pickSuggestions, senderName } from '../assets/mobile/home-suggestions.js';
+import { awaitingThem, fill, fileTitle, nameInitials, nextMeeting, pickSuggestions, senderName } from '../assets/mobile/home-suggestions.js';
 
 const NOW = Date.parse('2026-12-08T09:00:00Z');
 const H = 3600_000;
@@ -43,6 +43,19 @@ describe('home suggestions', () => {
     });
     expect(list.map((s) => s.kind)).toEqual(['email', 'meeting', 'image']);
     expect(fill(list[0].prompt)).toBe('Help me reply to the email from Jane Doe about « Quote for March ».');
+  });
+
+  it('skips a thread the person already answered, and replies to the last other writer', () => {
+    const me = 'me@example.com';
+    const answered = { threadId: 'a', from: 'Jane Doe <jane@example.com>', subject: 'Done', messages: [{ from: 'Jane Doe <jane@example.com>' }, { from: 'Me <me@example.com>' }] };
+    const open = { threadId: 'b', from: 'Me <me@example.com>', subject: 'Quote', messages: [{ from: 'Me <me@example.com>' }, { from: 'John Roe <john@example.com>' }] };
+    expect(awaitingThem(answered, me)).toBe(true);
+    expect(awaitingThem(open, me)).toBe(false);
+    // Unknown address: nothing is hidden.
+    expect(awaitingThem(answered, null)).toBe(false);
+    const [first] = pickSuggestions({ threads: [answered, open], self: me, now: NOW });
+    expect(first.key).toBe('email:b');
+    expect(fill(first.prompt)).toBe('Help me reply to the email from John Roe about « Quote ».');
   });
 
   it('falls back to the recent note, and to nothing when all is old', () => {

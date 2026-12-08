@@ -45,11 +45,12 @@ function useSuggestions(enabled: boolean): Suggestion[] {
     const quiet = <T,>(p: Promise<T>, empty: T) => p.catch(() => empty)
     void Promise.all([
       quiet(window.ipc.invoke('gmail:getImportant', { limit: 5 }).then((r) => r.threads), []),
+      quiet<string | null>(window.ipc.invoke('gmail:getConnectionStatus', {}).then((r) => r.email), null),
       quiet(loadEvents(), []),
       quiet(listFiles(IMAGES_DIR, (p) => IMAGE_EXT.test(p), 5), []),
       quiet(listFiles('knowledge', (p) => p.endsWith('.md') && !p.startsWith('knowledge/Meetings/'), 5), []),
-    ]).then(([threads, events, images, notes]) => {
-      if (alive) setList(pickSuggestions({ threads, events, images, notes, now: Date.now() }))
+    ]).then(([threads, self, events, images, notes]) => {
+      if (alive) setList(pickSuggestions({ threads, self, events, images, notes, now: Date.now() }))
     })
     return () => { alive = false }
   }, [enabled])

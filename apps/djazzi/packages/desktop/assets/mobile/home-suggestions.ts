@@ -15,7 +15,7 @@ export type Suggestion =
   | { kind: 'image'; key: string; label: string; title: string; path: string; prompt: Phrase }
   | { kind: 'note'; key: string; label: string; title: string; path: string; prompt: Phrase };
 
-export type ThreadInput = { threadId: string; from?: string; subject?: string; summary?: string };
+export type ThreadInput = { threadId: string; from?: string; subject?: string; summary?: string; messages?: Array<{ from?: string }> };
 export type EventInput = { id?: string; summary?: string; status?: string; start?: { dateTime?: string; date?: string }; attendees?: Array<{ self?: boolean; responseStatus?: string }> };
 export type FileInput = { path: string; modified: number };
 
@@ -69,6 +69,26 @@ export function nextMeeting(events: EventInput[], now: number): (EventInput & { 
   return best;
 }
 
+/**
+ * The person sent the latest message and someone else is in the thread: the
+ * ball is in their court (the Mail page's « Waiting », renderer email-view.tsx
+ * isAwaitingThem). Such a thread is not waiting for the person's reply.
+ */
+export function awaitingThem(thread: ThreadInput, self: string | null | undefined): boolean {
+  const me = (self ?? '').trim().toLowerCase();
+  const messages = thread.messages ?? [];
+  if (!me || messages.length === 0) return false;
+  if (!(messages[messages.length - 1].from ?? '').toLowerCase().includes(me)) return false;
+  return messages.some((m) => m.from && !m.from.toLowerCase().includes(me));
+}
+
+/** Who wrote last, the person aside: the one the reply goes to. */
+function replyTo(thread: ThreadInput, self: string | null | undefined): string | undefined {
+  const me = (self ?? '').trim().toLowerCase();
+  const others = (thread.messages ?? []).filter((m) => m.from && !(me && m.from.toLowerCase().includes(me)));
+  return others[others.length - 1]?.from ?? thread.from;
+}
+
 const newest = (files: FileInput[], now: number) =>
   files.filter((f) => now - f.modified <= RECENT_MS).sort((a, b) => b.modified - a.modified)[0];
 
@@ -76,11 +96,11 @@ const newest = (files: FileInput[], now: number) =>
  * At most three, in this order: the email waiting for a reply, the next
  * meeting, then the latest image (or the latest note when there is none).
  */
-export function pickSuggestions(input: { threads?: ThreadInput[]; events?: EventInput[]; images?: FileInput[]; notes?: FileInput[]; now: number }): Suggestion[] {
+export function pickSuggestions(input: { threads?: ThreadInput[]; self?: string | null; events?: EventInput[]; images?: FileInput[]; notes?: FileInput[]; now: number }): Suggestion[] {
   const out: Suggestion[] = [];
-  const thread = input.threads?.find((t) => t.from || t.subject);
+  const thread = input.threads?.find((t) => (t.from || t.subject) && !awaitingThem(t, input.self));
   if (thread) {
-    const who = senderName(thread.from);
+    const who = senderName(replyTo(thread, input.self));
     const subject = (thread.subject || thread.summary || '').trim();
     out.push({
       kind: 'email', key: `email:${thread.threadId}`, label: 'Waiting for your reply', title: subject || who, initials: nameInitials(who),

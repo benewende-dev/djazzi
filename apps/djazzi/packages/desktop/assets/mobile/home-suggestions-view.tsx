@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useConnection } from '@/lib/connection';
+import { useWorkspaceFiles } from '@/lib/motion';
 import { IMAGES_DIR, IMAGE_EXT, pickSuggestions, type EventInput, type FileInput, type Suggestion } from '@/lib/home-suggestions';
 import { useColors } from '@/theme/colors';
 import { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';
@@ -31,20 +32,12 @@ async function loadEvents(rpc: Rpc): Promise<EventInput[]> {
   return read.flatMap(r => (r.status === 'fulfilled' ? [r.value] : []));
 }
 
-const MIME: Record<string, string> = { jpg: 'jpeg', jpeg: 'jpeg', png: 'png', gif: 'gif', webp: 'webp', avif: 'avif', heic: 'heic' };
-
-/** The image's bytes from the computer, as a data URI the phone can show. */
-export async function imageUri(rpc: Rpc, path: string): Promise<string | null> {
-  const ext = path.split('.').pop()?.toLowerCase() ?? '';
-  const file = await rpc.call('workspace:readFile', { path, encoding: 'base64' });
-  return file.data ? `data:image/${MIME[ext] ?? 'png'};base64,${file.data}` : null;
-}
-
 export function HomeSuggestions({ onPick }: { onPick: (prompt: string) => void }) {
   const colors = useColors();
   const { rpc } = useConnection();
   const [list, setList] = useState<Suggestion[]>([]);
-  const [picture, setPicture] = useState<string | null>(null);
+  // The image itself, fetched like the full-screen viewer does (app/viewer.tsx).
+  const { url, headers } = useWorkspaceFiles();
 
   useFocusEffect(useCallback(() => {
     if (!rpc) return;
@@ -52,15 +45,12 @@ export function HomeSuggestions({ onPick }: { onPick: (prompt: string) => void }
     const quiet = <T,>(p: Promise<T>, empty: T) => p.catch(() => empty);
     void Promise.all([
       quiet(rpc.call('gmail:getImportant', { limit: 5 }).then(r => r.threads), []),
+      quiet<string | null>(rpc.call('gmail:getConnectionStatus', {}).then(r => r.email), null),
       quiet(loadEvents(rpc), []),
       quiet(listFiles(rpc, IMAGES_DIR, p => IMAGE_EXT.test(p), 5), []),
       quiet(listFiles(rpc, 'knowledge', p => p.endsWith('.md') && !p.startsWith('knowledge/Meetings/'), 5), []),
-    ]).then(async ([threads, events, images, notes]) => {
-      const next = pickSuggestions({ threads, events, images, notes, now: Date.now() });
-      if (!alive) return;
-      setList(next);
-      const image = next.find(s => s.kind === 'image');
-      setPicture(image && image.kind === 'image' ? await imageUri(rpc, image.path).catch(() => null) : null);
+    ]).then(([threads, self, events, images, notes]) => {
+      if (alive) setList(pickSuggestions({ threads, self, events, images, notes, now: Date.now() }));
     });
     return () => { alive = false; };
   }, [rpc]));
@@ -76,8 +66,8 @@ export function HomeSuggestions({ onPick }: { onPick: (prompt: string) => void }
           <Text style={{ fontSize: 10, fontWeight: '600', textTransform: 'uppercase', color: colors.secondaryLabel }}>{new Date(s.start).toLocaleDateString(undefined, { month: 'short' }).replace('.', '')}</Text>
           <Text style={{ fontSize: 17, fontWeight: '700', color: colors.label }}>{new Date(s.start).getDate()}</Text>
         </View>
-        : s.kind === 'image' && picture ? <Image source={{ uri: picture }} style={{ width: 44, height: 44, borderRadius: 11 }} contentFit="cover" />
-        : <View style={thumb}><Image source={s.kind === 'image' ? 'sf:photo' : 'sf:doc.text'} style={{ width: 20, height: 20 }} tintColor={colors.secondaryLabel} /></View>}
+        : s.kind === 'image' ? <Image source={{ uri: url(s.path), headers }} recyclingKey={s.path} style={{ width: 44, height: 44, borderRadius: 11, backgroundColor: colors.secondaryBackground }} contentFit="cover" />
+        : <View style={thumb}><Image source="sf:doc.text" style={{ width: 20, height: 20 }} tintColor={colors.secondaryLabel} /></View>}
       <View style={{ flex: 1, gap: 2 }}>
         <Text numberOfLines={1} style={{ fontSize: 12, color: colors.secondaryLabel }}>{translate(s.label)}</Text>
         <Text numberOfLines={2} style={{ fontSize: 15, color: colors.label }}>{s.title}</Text>
