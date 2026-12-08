@@ -362,3 +362,12 @@ html.dark [data-sidebar="sidebar"] {
 .djazzi-work.is-waiting > button { border-color:var(--foreground); box-shadow:0 0 0 3px color-mix(in oklab, var(--foreground) 10%, transparent); }
 .djazzi-work-badge { background:var(--foreground); color:var(--background); box-shadow:0 0 0 2px var(--background); }
 @media (prefers-reduced-motion: reduce) { .djazzi-work-bar::after, .djazzi-step-pulse, .djazzi-shimmer { animation:none; } .djazzi-shimmer { color:var(--foreground); background:none; } }
+/* DJAZZI(08/12/2026): in a narrow mail list the sender column (140 px minimum) and the category
+   chip left the subject one or two letters; under 560 px the sender shares the width and the
+   category chip steps aside (the reply chips stay). */
+.gmail-list { container-type:inline-size; }
+@container (max-width: 560px) {
+  .gmail-row { grid-template-columns:8px minmax(0, 0.42fr) minmax(0, 1fr) auto; gap:10px; padding:0 14px; }
+  .gmail-row-sender { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gmail-row-chip:not(.gmail-row-chip-waiting):not(.gmail-row-chip-ready) { display:none; }
+}
