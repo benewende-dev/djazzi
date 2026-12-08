@@ -197,6 +197,9 @@ const invoke = vi.fn(async (channel: string) => {`),
     edit("components/knowledge-view.tsx", "    () => topLevel.reduce((sum, n) => sum + collectNotes(n).length, 0),\n    [topLevel],\n", "    () => tree.filter((n) => n.path !== 'knowledge/Meetings').reduce((sum, n) => sum + collectNotes(n).length, 0),\n    [tree],\n"),
     edit("components/knowledge-view.tsx", "across {folders.length}{' '}\n            {folders.length === 1 ? 'folder' : 'folders'}", "across {libraryFolders}{' '}\n            {libraryFolders === 1 ? 'folder' : 'folders'}"),
     edit("components/knowledge-view.tsx", "  const openFolder = useCallback(", "  const libraryFolders = tree.filter((n) => n.kind === 'dir' && n.path !== 'knowledge/Meetings').length\n\n  const openFolder = useCallback("),
+    // DJAZZI(08/12/2026): in a narrow window the Library's view buttons (Graph, Base, Files) drop
+    // under the title instead of squeezing it (« Bibliothèque » cut to « B », the count one word a line).
+    edit("components/knowledge-view.tsx", "shrink-0 flex items-start justify-between gap-4 px-[30px] pt-[34px] pb-5", "shrink-0 flex flex-wrap items-start justify-between gap-4 px-[30px] pt-[34px] pb-5"),
     edit("components/dock-sidebar.tsx", "        if (n.path === 'knowledge/Meetings' || n.path === 'knowledge/Workspace' || n.path === 'knowledge/Agent Notes') continue\n", "        if (n.path === 'knowledge/Meetings') continue\n"),
     edit("components/djazzi-sidebar-content.tsx", "        if (n.path === 'knowledge/Meetings' || n.path === 'knowledge/Workspace' || n.path === 'knowledge/Agent Notes') continue\n", "        if (n.path === 'knowledge/Meetings') continue\n"),
     // DJAZZI(08/11/2026): the project's name survives a narrow rail, its parent folder gives way
