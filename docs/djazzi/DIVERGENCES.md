@@ -7,6 +7,7 @@ Une ligne s'ajoute dans le même commit que la modification, et disparaît dans 
 | Fichier upstream | Changement | Pourquoi | Depuis |
 |---|---|---|---|
 | `.dockerignore` | Exclut `.worktrees` et le kit `marketing` du contexte Docker | Garder les copies locales et les fichiers marketing hors des constructions distantes | 17/10/2026 |
+| `.github/workflows/mobile-parity.yml` | L'issue de suivi mobile s'ouvre sur `pull_request` (`closed`) au lieu de `pull_request_target` | GitHub bloque désormais `pull_request_target` par défaut sur les dépôts publics : le workflow échouait au démarrage depuis le 04/12 | 08/12/2026 |
 | `.github/workflows/electron-build.yml` | Jobs réservés au dépôt upstream ; les releases Djazzi passent par `djazzi-desktop.yml` | Éviter une seconde publication non marquée et des échecs liés aux certificats upstream | 17/10/2026 |
 | `apps/x/apps/mobile/package.json`, `apps/x/pnpm-lock.yaml` | Modules officiels `expo-clipboard` et `expo-document-picker`, versions compatibles avec Expo 57 | La copie d’une réponse et la sélection des pièces jointes utilisent les interfaces natives ; la présentation et les parcours validés sont appliqués séparément à la copie du build par `brand.mjs` | 12/10/2026 |
 | `apps/x/apps/mobile/src/app/onboarding.tsx` | Route déléguée à `components/djazzi-onboarding.tsx` : Déclic, mascotte duveteuse animée, choix d’avatar puis connexion | Onboarding et ton au vouvoiement validés par le fondateur ; le composant séparé limite les conflits de navigation | 11/10/2026 |
