@@ -222,5 +222,13 @@ const invoke = vi.fn(async (channel: string) => {`),
     edit('components/chat-input-with-mentions.tsx', "placeholder={placeholder ?? 'Write to Djazzi, @ to cite a note or a file'}", "placeholder={placeholder ?? (codeSessionLock ? 'Describe a change, a fix or a review in this folder' : 'Write to Djazzi, @ to cite a note or a file')}"),
     // DJAZZI(08/11/2026): the whole routine card opens its detail and run history (only its title did).
     edit('components/bg-task-card.tsx', "    <div className={`grid grid-cols-[40px_1fr_auto] items-start gap-3 rounded-2xl border bg-card px-4 py-3.5 transition-colors ${", "    <div onClick={(e) => { if (!(e.target as HTMLElement).closest('button, a, input, [role=\"switch\"], [role=\"menuitem\"]')) onOpen() }} className={`grid cursor-pointer grid-cols-[40px_1fr_auto] items-start gap-3 rounded-2xl border bg-card px-4 py-3.5 transition-colors ${"),
+    // DJAZZI(08/12/2026): « Médias », a fourth view of the Library: the images the agents made
+    // (assets/desktop/media-library.tsx), opened like any file. A link to the view keeps its mode.
+    edit("components/knowledge-view.tsx", "export type KnowledgeViewMode = 'graph' | 'basis' | 'files'", "export type KnowledgeViewMode = 'graph' | 'basis' | 'files' | 'media'"),
+    edit("components/knowledge-view.tsx", "  FolderPlus,\n  Network,\n", "  FolderPlus,\n  ImageIcon,\n  Network,\n"),
+    edit("components/knowledge-view.tsx", "import { cn } from '@/lib/utils'\n", "import { cn } from '@/lib/utils'\nimport { MediaLibrary } from '@/components/djazzi-media-library'\n"),
+    edit("components/knowledge-view.tsx", "              active={mode === 'files'}\n              onClick={() => onModeChange('files')}\n            />\n", "              active={mode === 'files'}\n              onClick={() => onModeChange('files')}\n            />\n            <ViewModeButton\n              icon={ImageIcon}\n              label=\"Media\"\n              active={mode === 'media'}\n              onClick={() => onModeChange('media')}\n            />\n"),
+    edit("components/knowledge-view.tsx", "      ) : (\n      <FileListContextMenu actions={[", "      ) : mode === 'media' ? (\n        <MediaLibrary onOpen={onOpenNote} />\n      ) : (\n      <FileListContextMenu actions={["),
+    edit("App.tsx", "        mode: mode === 'graph' || mode === 'basis' || mode === 'files' ? mode : undefined,", "        mode: mode === 'graph' || mode === 'basis' || mode === 'files' || mode === 'media' ? mode : undefined,"),
   ];
 }

@@ -4242,6 +4242,14 @@ export const FR: Dictionary = {
     "Soon": "Bientôt",
     "Steps": "Étapes",
     "Summarize a document": "Résumer un document",
+    // 08/12/2026 : les suggestions d’accueil tirées de vos contenus (home-suggestions.ts).
+    "Waiting for your reply": "Attend votre réponse",
+    "Next meeting": "Prochaine réunion",
+    "Latest image": "Dernière image",
+    "Recent note": "Note récente",
+    "Media": "Médias",
+    "No images yet": "Aucune image pour l’instant",
+    "The images your agents create appear here.": "Les images que créent vos agents apparaissent ici.",
     "Summarize this document for me in a few lines:": "Résume-moi ce document en quelques lignes :",
     "Tech and digital": "Tech et digital",
     "The essentials in a few lines": "L’essentiel en quelques lignes",
@@ -6451,6 +6459,12 @@ export const FR: Dictionary = {
     "$1 was removed": "$1 ne fait plus partie de l’espace",
   },
   templates: {
+    // 08/12/2026 : ce qu’une suggestion d’accueil écrit dans la zone de saisie.
+    "Help me reply to the email from $1 about « $2 ».": "Aidez-moi à répondre à l’e-mail de $1 sur « $2 ».",
+    "Help me reply to the latest email from $1.": "Aidez-moi à répondre au dernier e-mail de $1.",
+    "Help me prepare for the meeting « $1 ».": "Aidez-moi à préparer la réunion « $1 ».",
+    "Let’s keep working on the image $1.": "Continuons à travailler sur l’image $1.",
+    "Pick up the note $1 with me: summarize where it stands and what comes next.": "Reprenons ensemble la note $1 : résumez où elle en est et ce qui vient ensuite.",
     "No new activity for $1": "Aucune nouvelle activité depuis $1",
     "Last activity $1 ago": "Dernière activité il y a $1",
     // DJAZZI(03/12/2026): synchro upstream du 03/12 : tâches, organigramme, points vocaux (huddles),
