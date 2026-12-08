@@ -44,10 +44,14 @@ export function nameInitials(name: string): string {
   return letters.toUpperCase() || '·';
 }
 
-/** « knowledge/Projets/Plan de lancement.md » → Plan de lancement. */
+/**
+ * « knowledge/Projets/Plan de lancement.md » → Plan de lancement. A generated
+ * image is saved as name-<time>-<6 hex> (core runtime/tools/domains/image.ts):
+ * that tail is left out.
+ */
 export function fileTitle(path: string): string {
   const base = path.split('/').pop() ?? path;
-  return base.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').trim() || base;
+  return base.replace(/\.[a-z0-9]+$/i, '').replace(/-\d{13}-[0-9a-f]{6}$/i, '').replace(/[-_]+/g, ' ').trim() || base;
 }
 
 function eventStart(e: EventInput): number | null {

@@ -23,17 +23,24 @@ async function loadMedia(): Promise<Media[]> {
 
 export function MediaLibrary({ onOpen }: { onOpen: (path: string) => void }) {
   const [items, setItems] = useState<Media[] | null>(null)
-  const [version, setVersion] = useState(0)
   useEffect(() => {
     let alive = true
-    void loadMedia().catch(() => []).then((list) => { if (alive) setItems(list) })
-    return () => { alive = false }
-  }, [version])
-  // An image an agent makes while the page is open shows at once.
-  useEffect(() => window.ipc.on('workspace:didChange', (event) => {
-    const touched = event.type === 'moved' ? [event.from, event.to] : event.type === 'bulkChanged' ? (event.paths ?? [IMAGES_DIR]) : [event.path]
-    if (touched.some((p) => p === IMAGES_DIR || p.startsWith(`${IMAGES_DIR}/`))) setVersion((v) => v + 1)
-  }), [])
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Every finished read is shown, even when another has started since: the
+    // workspace can report changes faster than a read completes (a sync), and
+    // dropping each read for the next one left the page blank.
+    const load = () => { void loadMedia().catch(() => []).then((list) => { if (alive) setItems(list) }) }
+    load()
+    // An image an agent makes while the page is open shows at once. A burst of
+    // changes reads the folder once.
+    const off = window.ipc.on('workspace:didChange', (event) => {
+      const touched = event.type === 'moved' ? [event.from, event.to] : event.type === 'bulkChanged' ? (event.paths ?? [IMAGES_DIR]) : [event.path]
+      if (!touched.some((p) => p === IMAGES_DIR || p.startsWith(`${IMAGES_DIR}/`))) return
+      clearTimeout(timer)
+      timer = setTimeout(load, 400)
+    })
+    return () => { alive = false; clearTimeout(timer); off() }
+  }, [])
 
   if (items === null) return <div className="flex-1" />
   if (items.length === 0) {

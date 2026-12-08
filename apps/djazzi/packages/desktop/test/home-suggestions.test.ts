@@ -18,6 +18,7 @@ describe('home suggestions', () => {
   it('names a file by its title', () => {
     expect(fileTitle('knowledge/Projects/launch-plan.md')).toBe('launch plan');
     expect(fileTitle('generated_images/poster_v2.png')).toBe('poster v2');
+    expect(fileTitle('generated_images/chat-roux-1796519658560-3c6009.png')).toBe('chat roux');
   });
 
   it('finds the next meeting, the declined, cancelled, past and far ones aside', () => {
