@@ -43,11 +43,11 @@ function Ring({ pct }: { pct: number }) {
 function Line({ label, right, pct }: { label: string; right: string; pct: number }) {
   return (
     <div className="space-y-1.5 py-2">
-      <div className="flex items-baseline justify-between gap-3 text-[13px]">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="truncate">{label}</span>
         <span className="shrink-0 tabular-nums text-muted-foreground">{right}</span>
       </div>
-      <div className="h-1 overflow-hidden rounded-full bg-foreground/10">
+      <div className="h-1 overflow-hidden rounded-full bg-accent">
         <div className={`h-full rounded-full ${pct >= 90 ? 'bg-destructive' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -75,19 +75,19 @@ export function UsagePopover({ billing, planName, upgradeLabel, onOpenUsage }: {
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-80 p-3">
         <button type="button" onClick={onOpenUsage}
-          className="flex w-full items-center justify-between gap-2 pb-1 text-left text-[12.5px] text-muted-foreground hover:text-foreground">
+          className="flex w-full items-center justify-between gap-2 pb-1 text-left text-sm text-muted-foreground hover:text-foreground">
           <span className="truncate">{planName ? `Plan usage limits · ${planName}` : 'Plan usage limits'}</span>
           <ChevronRight className="size-3.5 shrink-0" />
         </button>
         <Line label="5-hour session" right={`${session}%`} pct={session} />
-        <p className="-mt-1 pb-1 text-[11.5px] tabular-nums text-muted-foreground">{sessionCountdown(billing.daily.resetsAt, now)}</p>
+        <p className="-mt-1 pb-1 text-xs tabular-nums text-muted-foreground">{sessionCountdown(billing.daily.resetsAt, now)}</p>
         <div className="border-t" />
         <Line label="This week" right={`${week}%`} pct={week} />
-        {weekWhen && <p className="-mt-1 pb-1 text-[11.5px] tabular-nums text-muted-foreground">{weekWhen}</p>}
+        {weekWhen && <p className="-mt-1 pb-1 text-xs tabular-nums text-muted-foreground">{weekWhen}</p>}
         <div className="mt-2 flex items-center justify-between gap-2 border-t pt-3">
-          <button type="button" onClick={onOpenUsage} className="text-[12.5px] text-primary hover:underline">See usage</button>
+          <button type="button" onClick={onOpenUsage} className="text-sm text-primary hover:underline">See usage</button>
           <button type="button" onClick={() => openPlans()}
-            className="rounded-full bg-primary px-3 py-1 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90">
+            className="rounded-full bg-primary px-3 py-1 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90">
             {upgradeLabel}
           </button>
         </div>

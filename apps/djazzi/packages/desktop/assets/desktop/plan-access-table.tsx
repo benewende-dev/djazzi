@@ -11,14 +11,14 @@ const tierOf = (plan: PlanOffer): Tier => (plan.free ? 'free' : plan.id.startsWi
 function Mark({ cell }: { cell: Cell }) {
     if (cell === true) return <Check className="mx-auto size-4 text-foreground" aria-label="Included" />
     if (cell === false) return <span className="text-muted-foreground/60" aria-label="Not included">—</span>
-    return <span className="text-xs text-muted-foreground">{cell}</span>
+    return <span className="text-sm text-muted-foreground">{cell}</span>
 }
 
 export function PlanAccessTable({ plans, lang, currentId }: { plans: PlanOffer[]; lang: 'fr' | 'en'; currentId: string | null }) {
     const mine = (plan: PlanOffer) => plan.levels.some((l) => l.id === currentId)
     return (
         <section aria-label="What each plan includes" className="overflow-x-auto rounded-xl border">
-            <table className="w-full min-w-[680px] border-collapse text-[13px]">
+            <table className="w-full min-w-[680px] border-collapse text-sm">
                 <thead>
                     <tr className="border-b">
                         <td className="w-[38%] p-3" />
@@ -32,7 +32,7 @@ export function PlanAccessTable({ plans, lang, currentId }: { plans: PlanOffer[]
                 <tbody>
                     {planAccess(lang).map((group) => [
                         <tr key={group.name}>
-                            <th scope="colgroup" colSpan={plans.length + 1} className="px-3 pb-1.5 pt-4 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground" data-no-translate>
+                            <th scope="colgroup" colSpan={plans.length + 1} className="px-3 pb-1.5 pt-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground" data-no-translate>
                                 {group.name}
                             </th>
                         </tr>,
@@ -56,7 +56,7 @@ export function PlanAccessTable({ plans, lang, currentId }: { plans: PlanOffer[]
 /** On Découverte's card: what waits for a paid plan. */
 export function LockedNote({ lang }: { lang: 'fr' | 'en' }) {
     return (
-        <p className="mt-1 flex gap-2 rounded-lg border border-dashed p-2.5 text-xs text-muted-foreground" data-no-translate>
+        <p className="mt-1 flex gap-2 rounded-lg border border-dashed p-2.5 text-sm text-muted-foreground" data-no-translate>
             <LockKeyhole className="mt-0.5 size-3.5 shrink-0" />
             {lockedNote(lang)}
         </p>

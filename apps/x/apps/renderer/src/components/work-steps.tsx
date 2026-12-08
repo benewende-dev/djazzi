@@ -99,7 +99,7 @@ function CurrentAction({ entry }: { entry: WorkEntry | undefined }) {
 function Entry({ entry, renderItems }: { entry: WorkEntry; renderItems: (items: ConversationItem[]) => React.ReactNode }) {
   if (entry.kind === 'section') return null
   return entry.kind === 'said' ? (
-    <p className="whitespace-pre-wrap py-0.5 text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]" data-no-translate>
+    <p className="whitespace-pre-wrap py-0.5 text-base leading-relaxed text-foreground/90 [overflow-wrap:anywhere]" data-no-translate>
       {entry.text}
     </p>
   ) : (
@@ -166,7 +166,7 @@ function Timeline({ entries, renderItems, tail, live = false }: {
   return (
     <div className="djazzi-timeline ml-[9px] flex flex-col gap-1 border-l border-border pl-4">
       {hidden > 0 && (
-        <button type="button" onClick={() => setAll(true)} className="w-fit rounded-md py-0.5 text-left text-xs text-muted-foreground hover:text-foreground">
+        <button type="button" onClick={() => setAll(true)} className="w-fit rounded-md py-0.5 text-left text-sm text-muted-foreground hover:text-foreground">
           {`${hidden} earlier actions`}
         </button>
       )}
@@ -203,7 +203,7 @@ export function WorkBlock({ steps, active, startedAt, endedAt, renderItems, forc
       <div className={cn('djazzi-work is-active flex flex-col gap-3', waiting && 'is-waiting')} data-work-block>
         {plan && <PlanCard plan={plan} live />}
         {entries.length > 0 && <Timeline entries={entries} renderItems={renderItems} tail={waiting ? undefined : LIVE_TAIL} live />}
-        <div role="status" className="flex min-w-0 items-center gap-2.5 text-sm">
+        <div role="status" className="flex min-w-0 items-center gap-2.5 text-base">
           <span className="relative flex size-6 shrink-0 items-center justify-center">
             <DjazziMark motion={MOTION[waiting ? 1 : 0]} size={22} className="text-foreground" />
             {waiting && <span className="djazzi-work-badge absolute -bottom-1 -right-1 flex size-3.5 items-center justify-center rounded-full"><ShieldAlert className="size-2" /></span>}
@@ -221,7 +221,7 @@ export function WorkBlock({ steps, active, startedAt, endedAt, renderItems, forc
               </span>
             </span>
           )}
-          <span className="ml-auto shrink-0 pl-2 text-xs tabular-nums text-muted-foreground" data-no-translate>{total}</span>
+          <span className="ml-auto shrink-0 pl-2 text-sm tabular-nums text-muted-foreground" data-no-translate>{total}</span>
         </div>
       </div>
     )
@@ -233,7 +233,7 @@ export function WorkBlock({ steps, active, startedAt, endedAt, renderItems, forc
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-fit flex-wrap items-center gap-1.5 whitespace-nowrap rounded-lg px-1 py-1 text-left text-sm text-muted-foreground hover:text-foreground"
+        className="flex w-fit flex-wrap items-center gap-1.5 whitespace-nowrap rounded-lg px-1 py-1 text-left text-base text-muted-foreground hover:text-foreground"
       >
         <DjazziMark size={16} className="shrink-0" />
         <span>Worked</span>

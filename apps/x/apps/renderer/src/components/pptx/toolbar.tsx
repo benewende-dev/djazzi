@@ -56,7 +56,7 @@ function ToolButton({ label, onClick, disabled, active, children }: ToolButtonPr
           onClick={onClick}
           className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors disabled:pointer-events-none disabled:opacity-40 ${
             active
-              ? 'bg-primary/12 text-foreground'
+              ? 'bg-selected text-foreground'
               : 'hover:bg-accent hover:text-accent-foreground'
           }`}
         >
@@ -203,12 +203,12 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => (open ? close() : openMenu())}
-            className="inline-flex h-7 w-32 items-center justify-between gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-40"
+            className="inline-flex h-7 w-32 items-center justify-between gap-1 rounded-md px-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-40"
           >
             <span className="truncate" style={value ? { fontFamily: `'${value}'` } : undefined}>
               {label}
             </span>
-            {missing && <span className="shrink-0 text-[10px] text-amber-500">•</span>}
+            {missing && <span className="shrink-0 text-2xs text-warning">•</span>}
             <ChevronDownIcon className="size-3 shrink-0" />
           </button>
         </TooltipTrigger>
@@ -229,11 +229,11 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
               width: FONT_MENU_W,
               maxHeight: pos.maxHeight,
             }}
-            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-[var(--rowboat-shadow)]"
+            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-lg"
           >
             {deckFonts.length > 0 && (
               <>
-                <div className="px-2 py-1 text-[13px] text-muted-foreground">
+                <div className="px-2 py-1 text-sm text-muted-foreground">
                   In this presentation
                 </div>
                 {deckFonts.map((f) => (
@@ -243,7 +243,7 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
             )}
             {extras.length > 0 && (
               <>
-                <div className="mt-1 border-t border-border px-2 pb-1 pt-2 text-[13px] text-muted-foreground">
+                <div className="mt-1 border-t border-border px-2 pb-1 pt-2 text-sm text-muted-foreground">
                   Common
                 </div>
                 {extras.map((f) => (
@@ -275,7 +275,7 @@ function FontOption({
       // Portal or not, focus must stay in the contentEditable.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => onPick(family)}
-      className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground ${
+      className={`flex w-full items-center justify-between gap-2 rounded-xs px-2 py-1 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground ${
         selected ? 'text-foreground' : 'text-muted-foreground'
       }`}
     >
@@ -284,7 +284,7 @@ function FontOption({
       </span>
       <span className="flex shrink-0 items-center gap-1">
         {!isFontAvailable(family) && (
-          <span className="text-[10px] text-amber-500" title={`${family} ${MISSING_SUFFIX}`}>
+          <span className="text-2xs text-warning" title={`${family} ${MISSING_SUFFIX}`}>
             substituted
           </span>
         )}
@@ -317,7 +317,7 @@ function ColorSwatch({ label, glyph, value, disabled, onChange }: ColorSwatchPro
         >
           {glyph}
           <span
-            className="absolute bottom-1 h-1 w-4 rounded-sm ring-1 ring-black/20"
+            className="absolute bottom-1 h-1 w-4 rounded-sm ring-1 ring-input"
             style={{ backgroundColor: value }}
           />
           <input
@@ -404,7 +404,7 @@ function InsertMenu({ onInsert }: { onInsert: (choice: InsertChoice) => void }) 
             aria-expanded={open}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => (open ? close() : openMenu())}
-            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
           >
             <PlusIcon className="size-3.5" />
             Insert
@@ -422,7 +422,7 @@ function InsertMenu({ onInsert }: { onInsert: (choice: InsertChoice) => void }) 
             aria-label="Insert"
             onMouseDown={(e) => e.preventDefault()}
             style={{ position: 'fixed', left: pos.left, top: pos.top, width: 200, maxHeight: pos.maxHeight }}
-            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-[var(--rowboat-shadow)]"
+            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-lg"
           >
             {INSERT_ITEMS.map((item) => (
               <button
@@ -434,7 +434,7 @@ function InsertMenu({ onInsert }: { onInsert: (choice: InsertChoice) => void }) 
                   onInsert(item.choice)
                   close()
                 }}
-                className="flex w-full items-center rounded px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                className="flex w-full items-center rounded-xs px-2 py-1 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
               >
                 {item.label}
               </button>
@@ -462,7 +462,7 @@ function SaveState({ status }: { status: SaveStatus }) {
   if (status === 'clean') return null
   return (
     <span
-      className={`shrink-0 text-[11px] ${
+      className={`shrink-0 text-xs ${
         status === 'error' ? 'text-destructive' : 'text-muted-foreground'
       }`}
     >
@@ -515,7 +515,7 @@ function ThemePalettePicker({
         <TooltipContent side="bottom">Change theme</TooltipContent>
       </Tooltip>
       <PopoverContent align="end" className="w-auto p-2">
-        <div className="mb-1.5 px-1 text-[11px] font-medium text-muted-foreground">Theme</div>
+        <div className="mb-1.5 px-1 text-xs font-medium text-muted-foreground">Theme</div>
         {/* Nine palettes: a compact grid, not a row. */}
         <div className="grid grid-cols-3 gap-2">
           {DECK_PALETTES.map((p) => {
@@ -537,7 +537,7 @@ function ThemePalettePicker({
                 )}
               >
                 <div
-                  className="flex h-9 flex-col justify-between rounded border border-black/5 p-1"
+                  className="flex h-9 flex-col justify-between rounded-xs border border-border p-1"
                   style={{ backgroundColor: `#${p.scheme.lt1}` }}
                 >
                   <div className="h-1.5 w-2/3 rounded-sm" style={{ backgroundColor: `#${p.scheme.dk1}` }} />
@@ -547,7 +547,7 @@ function ThemePalettePicker({
                     ))}
                   </div>
                 </div>
-                <div className="mt-1 text-[11px] font-medium">{p.name}</div>
+                <div className="mt-1 text-xs font-medium">{p.name}</div>
               </button>
             )
           })}
@@ -575,12 +575,12 @@ export function EditorHeader({
   return (
     <header className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-3">
       <PresentationIcon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="truncate text-sm font-medium text-foreground" title={filePath}>
+      <span className="truncate text-base font-medium text-foreground" title={filePath}>
         {fileName}
       </span>
       <Badge
         variant="outline"
-        className="rounded px-1 py-0 text-[10px] font-medium text-muted-foreground"
+        className="rounded-xs px-1 py-0 text-2xs font-medium text-muted-foreground"
       >
         PPTX
       </Badge>
@@ -706,7 +706,7 @@ export function EditorToolbar({
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={onZoomFit}
-              className={`min-w-14 rounded-md px-1.5 py-1 text-xs tabular-nums transition-colors hover:bg-accent hover:text-accent-foreground ${
+              className={`min-w-14 rounded-md px-1.5 py-1 text-sm tabular-nums transition-colors hover:bg-accent hover:text-accent-foreground ${
                 isFitZoom ? 'text-foreground' : 'text-muted-foreground'
               }`}
             >
@@ -743,7 +743,7 @@ export function EditorToolbar({
           <MinusIcon className="size-4" />
         </ToolButton>
         <span
-          className="min-w-7 text-center text-xs tabular-nums text-muted-foreground"
+          className="min-w-7 text-center text-sm tabular-nums text-muted-foreground"
           title={fmtOff ? undefined : 'Font size (pt)'}
         >
           {fmtOff ? '—' : sizeLabel}
@@ -784,7 +784,7 @@ export function EditorToolbar({
         </ToolButton>
         <ColorSwatch
           label="Text color"
-          glyph={<span className="text-[13px] font-semibold leading-none text-foreground">A</span>}
+          glyph={<span className="text-sm font-semibold leading-none text-foreground">A</span>}
           value={colorValue}
           disabled={fmtOff}
           onChange={onColorChange}
@@ -800,7 +800,7 @@ export function EditorToolbar({
                 label="Shape fill"
                 glyph={
                   <span
-                    className="size-3 rounded-[2px] ring-1 ring-black/20"
+                    className="size-3 rounded-2xs ring-1 ring-input"
                     style={{ backgroundColor: shapeFill }}
                   />
                 }
@@ -813,7 +813,7 @@ export function EditorToolbar({
               <ColorSwatch
                 label="Shape outline"
                 glyph={
-                  <span className="size-3 rounded-[2px] border-2" style={{ borderColor: shapeLine }} />
+                  <span className="size-3 rounded-2xs border-2" style={{ borderColor: shapeLine }} />
                 }
                 value={shapeLine}
                 disabled={false}
@@ -853,7 +853,7 @@ export function EditorToolbar({
         </ToolButton>
       </Group>
 
-      <span className="ml-auto shrink-0 pl-3 text-xs tabular-nums text-muted-foreground">
+      <span className="ml-auto shrink-0 pl-3 text-sm tabular-nums text-muted-foreground">
         Slide {slideNumber} of {slideCount}
       </span>
     </div>

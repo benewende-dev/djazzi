@@ -93,7 +93,7 @@ export function BrowserTabRail({
         'relative z-10 shrink-0 min-h-0 overflow-hidden flex flex-col',
         // Same layering as the Spaces rail: a step lighter than the main
         // sidebar when open, flush with the canvas when collapsed.
-        open ? 'border-r border-border bg-[var(--rowboat-panel-soft)]' : 'border-r border-border bg-background',
+        open ? 'border-r border-border bg-ground-soft' : 'border-r border-border bg-background',
       )}
     >
       {!open ? (
@@ -109,7 +109,7 @@ export function BrowserTabRail({
             <span
               key={tab.id}
               className={cn(
-                'flex size-5 items-center justify-center rounded',
+                'flex size-5 items-center justify-center rounded-xs',
                 tab.id === activeTabId && 'bg-accent ring-1 ring-border',
               )}
             >
@@ -118,7 +118,7 @@ export function BrowserTabRail({
           ))}
           <div className="w-px flex-1 bg-border/70" />
           {tabs.length > 0 && (
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-[9.5px] font-semibold text-background tabular-nums">
+            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-2xs font-semibold text-background tabular-nums">
               {tabs.length}
             </span>
           )}
@@ -127,7 +127,7 @@ export function BrowserTabRail({
         // Inner content is fixed at the open width so rows don't reflow mid-slide.
         <div className="flex h-full w-[240px] flex-col">
           <div className="rowboat-header flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1.5">
-            <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">Tabs</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Tabs</span>
             <button
               type="button"
               onClick={onNewTab}
@@ -158,10 +158,10 @@ export function BrowserTabRail({
                       onClick={() => onSwitchTab(tab.id)}
                       title={title}
                       className={cn(
-                        'group/tab flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-[13.5px]',
+                        'group/tab flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm',
                         tab.id === activeTabId
-                          ? 'bg-accent font-medium text-foreground'
-                          : 'text-foreground/90 hover:bg-accent/50',
+                          ? 'bg-selected font-medium text-foreground'
+                          : 'text-foreground/90 hover:bg-accent',
                       )}
                     >
                       <TabFavicon tab={tab} />
@@ -175,7 +175,7 @@ export function BrowserTabRail({
                             e.stopPropagation()
                             onCloseTab(tab.id)
                           }}
-                          className="flex shrink-0 items-center justify-center rounded-sm p-0.5 opacity-0 transition-all group-hover/tab:opacity-60 hover:opacity-100! hover:bg-foreground/10"
+                          className="flex shrink-0 items-center justify-center rounded-sm p-0.5 opacity-0 transition-all group-hover/tab:opacity-60 hover:opacity-100! hover:bg-selected"
                         >
                           <X className="size-3" />
                         </span>
@@ -205,7 +205,7 @@ export function BrowserTabRail({
             <button
               type="button"
               onClick={onNewTab}
-              className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-[13.5px] text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+              className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground"
             >
               <Plus className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">New tab</span>

@@ -70,7 +70,7 @@ export function PlansDialog() {
             <DialogContent className="max-h-[calc(100vh-4rem)] overflow-y-auto sm:max-w-[1080px]">
                 <div className="flex flex-wrap items-end justify-between gap-4 pr-8">
                     <div className="space-y-1.5">
-                        <DialogTitle className="text-xl">Plans</DialogTitle>
+                        <DialogTitle className="text-2xl">Plans</DialogTitle>
                         <DialogDescription>{offers?.lead ?? 'Your usage renews every 5 hours and every week.'}</DialogDescription>
                     </div>
                     <div role="radiogroup" aria-label="Currency" className="flex rounded-full border bg-muted/40 p-0.5">
@@ -82,7 +82,7 @@ export function PlansDialog() {
                                 aria-checked={currency === c}
                                 onClick={() => pick(c)}
                                 className={cn(
-                                    'rounded-full px-3.5 py-1 text-xs font-semibold text-muted-foreground transition-colors',
+                                    'rounded-full px-3.5 py-1 text-sm font-semibold text-muted-foreground transition-colors',
                                     currency === c && 'bg-background text-foreground shadow-sm',
                                 )}
                             >
@@ -99,12 +99,12 @@ export function PlansDialog() {
                         ))}
                     </div>
                 ) : (
-                    <p className="py-16 text-center text-sm text-muted-foreground">
+                    <p className="py-16 text-center text-base text-muted-foreground">
                         {failed ? 'The plans could not be loaded. Check your connection and try again.' : 'Loading plans…'}
                     </p>
                 )}
 
-                <div className="flex flex-wrap justify-between gap-2 border-t pt-3.5 text-xs text-muted-foreground">
+                <div className="flex flex-wrap justify-between gap-2 border-t pt-3.5 text-sm text-muted-foreground">
                     <span>{offers?.foot}</span>
                     {weekPct !== null && (
                         <span>
@@ -137,7 +137,7 @@ function PlanCard({ plan, currency, currentId, soon }: {
                 plan.featured && 'border-primary',
             )}
         >
-            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
+            <div className="flex items-center justify-between gap-2 text-sm font-semibold text-muted-foreground">
                 <span>{plan.tag}</span>
                 {mine && (
                     <span className="flex items-center gap-1 text-primary">
@@ -146,7 +146,7 @@ function PlanCard({ plan, currency, currentId, soon }: {
                     </span>
                 )}
             </div>
-            <h3 className="text-lg font-semibold">{plan.name}</h3>
+            <h3 className="text-xl font-semibold">{plan.name}</h3>
 
             {plan.levels.length > 1 && (
                 <div role="radiogroup" aria-label={plan.name} className="flex gap-1.5">
@@ -158,7 +158,7 @@ function PlanCard({ plan, currency, currentId, soon }: {
                             aria-checked={i === levelIndex}
                             onClick={() => setLevelIndex(i)}
                             className={cn(
-                                'flex-1 rounded-md border px-2 py-1 text-xs text-muted-foreground',
+                                'flex-1 rounded-md border px-2 py-1 text-sm text-muted-foreground',
                                 i === levelIndex && 'border-primary text-foreground',
                             )}
                         >
@@ -169,29 +169,29 @@ function PlanCard({ plan, currency, currentId, soon }: {
             )}
 
             <div>
-                <p className="text-2xl font-bold tracking-tight">
+                <p className="text-3xl font-bold tracking-tight">
                     {level.price ? level.price[currency] : plan.free ? 'Free' : ''}
-                    <span className="ml-1.5 text-xs font-medium text-muted-foreground">{level.per}</span>
+                    <span className="ml-1.5 text-sm font-medium text-muted-foreground">{level.per}</span>
                 </p>
-                <p className="min-h-4 text-xs text-muted-foreground">
+                <p className="min-h-4 text-sm text-muted-foreground">
                     {[level.price?.[other], level.note].filter(Boolean).join(' · ')}
                 </p>
             </div>
-            <p className="min-h-10 text-[13px] text-muted-foreground">{plan.for}</p>
+            <p className="min-h-10 text-sm text-muted-foreground">{plan.for}</p>
 
             <button
                 type="button"
                 disabled
                 className={cn(
-                    'rounded-full border py-2 text-sm font-semibold',
+                    'rounded-full border py-2 text-base font-semibold',
                     mine ? 'text-foreground' : 'text-muted-foreground',
                 )}
             >
                 {mine ? 'Current plan' : plan.free ? 'Included' : soon}
             </button>
 
-            <p className="mt-1 text-xs font-semibold text-muted-foreground">{plan.plus}</p>
-            <ul className="grid gap-1.5 text-[13px]">
+            <p className="mt-1 text-sm font-semibold text-muted-foreground">{plan.plus}</p>
+            <ul className="grid gap-1.5 text-sm">
                 {plan.points.map((point) => (
                     <li key={point} className="flex gap-2">
                         <Check className="mt-0.5 size-3.5 shrink-0 text-primary" />

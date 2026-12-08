@@ -52,7 +52,7 @@ export function accepts(drag: ChartDrag | null, target: ChartDropTarget, archive
     }
 }
 
-const MENU_BUTTON = 'flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)] data-[state=open]:bg-accent'
+const MENU_BUTTON = 'flex size-5 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)] data-[state=open]:bg-accent'
 
 export interface ChartEditing {
     org: OrgWithSpaces
@@ -170,7 +170,7 @@ export function useChartEditing(o: ChartEditing): {
                             {holders.map((m) => (
                                 <DropdownMenuItem key={m.id} disabled={m.id === position.holder} onSelect={() => act((d) => fillPosition(d, position.id, m.id))}>
                                     <span className="min-w-0 flex-1 truncate">{memberLabel(m)}</span>
-                                    {m.kind === 'agent' && <span className="text-xs text-muted-foreground">Agent</span>}
+                                    {m.kind === 'agent' && <span className="text-sm text-muted-foreground">Agent</span>}
                                 </DropdownMenuItem>
                             ))}
                         </DropdownMenuSubContent>
@@ -184,7 +184,7 @@ export function useChartEditing(o: ChartEditing): {
                             {sorted.filter((p) => p.id !== position.id && !below.has(p.id)).map((p) => (
                                 <DropdownMenuItem key={p.id} disabled={p.id === position.reportsTo} onSelect={() => act((d) => movePosition(d, position.id, p.id))}>
                                     <span className="min-w-0 flex-1 truncate">{p.title}</span>
-                                    <span className="text-xs text-muted-foreground">{holderName(p)}</span>
+                                    <span className="text-sm text-muted-foreground">{holderName(p)}</span>
                                 </DropdownMenuItem>
                             ))}
                         </DropdownMenuSubContent>

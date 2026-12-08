@@ -20,7 +20,7 @@ const clean = (raw: string) => raw.normalize("NFD").replace(/[^A-Za-z0-9]/g, "")
 
 function Avatar({ name, small }: { name: string; small?: boolean }) {
   return (
-    <span className={`grid shrink-0 place-items-center rounded-full bg-primary font-semibold text-primary-foreground ${small ? "size-6 text-[10px]" : "size-8 text-xs"}`}>
+    <span className={`grid shrink-0 place-items-center rounded-full bg-primary font-semibold text-primary-foreground ${small ? "size-6 text-2xs" : "size-8 text-sm"}`}>
       {initials(name)}
     </span>
   )
@@ -93,8 +93,8 @@ export function PartnerCode({ enabled, offers, currentPlanName, onApplied }: Par
   const header = (chip?: string) => (
     <div className="flex items-center gap-2">
       <Gift className="size-4 text-muted-foreground" />
-      <h4 className="text-sm font-medium">Partner code</h4>
-      {chip && <span className="ml-auto rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{chip}</span>}
+      <h4 className="text-base font-medium">Partner code</h4>
+      {chip && <span className="ml-auto rounded-full bg-selected px-2 py-0.5 text-xs font-medium text-primary">{chip}</span>}
     </div>
   )
 
@@ -108,21 +108,21 @@ export function PartnerCode({ enabled, offers, currentPlanName, onApplied }: Par
         <div className="space-y-3">
           {header()}
           {running ? (
-            <div className="space-y-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
-              <p className="flex items-center gap-2 text-sm font-medium">
-                <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+            <div className="space-y-2.5 rounded-lg border border-success/30 bg-success/5 p-3">
+              <p className="flex items-center gap-2 text-base font-medium">
+                <CheckCircle2 className="size-4 shrink-0 text-success" />
                 {`${running.plan} is yours until ${day(running.endsAt)}`}
               </p>
               <div className="h-1.5 overflow-hidden rounded-full bg-border">
-                <div className="h-full bg-emerald-600" style={{ width: `${Math.round((today / total) * 100)}%` }} />
+                <div className="h-full bg-success" style={{ width: `${Math.round((today / total) * 100)}%` }} />
               </div>
-              <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
+              <div className="flex justify-between text-sm text-muted-foreground tabular-nums">
                 <span>{`Day ${today} of ${total}`}</span>
                 <span>{`Recommended by ${state.partner}`}</span>
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm">
+            <div className="flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-base">
               <Avatar name={state.partner} small />
               <span className="text-muted-foreground">Recommended by</span>
               <span className="font-medium">{state.partner}</span>
@@ -142,7 +142,7 @@ export function PartnerCode({ enabled, offers, currentPlanName, onApplied }: Par
     <>
       <div className="space-y-3">
         {header(daysLeft === 1 ? "1 day left" : `${daysLeft} days left`)}
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {gift
             ? `Did a creator recommend Djazzi? Their code gives you ${gift.plan} for ${gift.days} days.`
             : "Did a creator recommend Djazzi? Enter their code."}
@@ -156,14 +156,14 @@ export function PartnerCode({ enabled, offers, currentPlanName, onApplied }: Par
               placeholder="AWATECH"
               aria-label="Partner code"
               aria-invalid={Boolean(refused || error)}
-              className="h-8 pr-24 font-mono text-sm uppercase tracking-wider"
+              className="h-8 pr-24 font-mono text-base uppercase tracking-wider"
               maxLength={20}
             />
-            <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs">
+            <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm">
               {typed.length >= 3 && !check ? (
                 <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
               ) : known ? (
-                <span className="flex items-center gap-1 text-emerald-600"><Check className="size-3.5" />Recognised</span>
+                <span className="flex items-center gap-1 text-success"><Check className="size-3.5" />Recognised</span>
               ) : null}
             </span>
           </div>
@@ -171,35 +171,35 @@ export function PartnerCode({ enabled, offers, currentPlanName, onApplied }: Par
             {submitting ? <Loader2 className="size-4 animate-spin" /> : "Apply"}
           </Button>
         </div>
-        {(refused || error) && <p className="text-xs text-destructive">{error ?? refused}</p>}
+        {(refused || error) && <p className="text-sm text-destructive">{error ?? refused}</p>}
         {known && (
           <div className="flex items-center gap-2.5 rounded-lg border bg-muted/40 p-2.5">
             <Avatar name={known.name} />
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{known.name}</p>
+              <p className="truncate text-base font-medium">{known.name}</p>
               {(known.network || known.city) && (
-                <p className="truncate text-xs text-muted-foreground">{[known.network, known.city].filter(Boolean).join(" · ")}</p>
+                <p className="truncate text-sm text-muted-foreground">{[known.network, known.city].filter(Boolean).join(" · ")}</p>
               )}
             </div>
           </div>
         )}
         {gift && (
           <div className="overflow-hidden rounded-lg border">
-            <p className="bg-primary/10 px-3 py-2 text-sm">
+            <p className="bg-selected px-3 py-2 text-base">
               <span className="font-medium text-primary">{`${gift.plan} free`}</span>
               {` for ${gift.days} days`}
             </p>
             {points.length > 0 && (
               <ul className="space-y-1 px-3 pt-2.5">
                 {points.map((point) => (
-                  <li key={point} className="flex gap-2 text-[13px]">
+                  <li key={point} className="flex gap-2 text-sm">
                     <Check className="mt-0.5 size-3.5 shrink-0 text-primary" />
                     <span>{point}</span>
                   </li>
                 ))}
               </ul>
             )}
-            <p className="px-3 pb-2.5 pt-2 text-xs text-muted-foreground">
+            <p className="px-3 pb-2.5 pt-2 text-sm text-muted-foreground">
               {currentPlanName ? `Then back to ${currentPlanName}. No card, nothing to pay.` : "No card, nothing to pay."}
             </p>
           </div>

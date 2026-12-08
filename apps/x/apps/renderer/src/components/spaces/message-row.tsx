@@ -5,7 +5,7 @@ import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
 import { memo, useState, type ReactNode } from 'react'
-import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, CornerDownRight, Forward, Link as LinkIcon, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, Forward, Link as LinkIcon, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
-import { InvocationLines } from '@/components/spaces/invocation-lines'
+import { CancelRequestItems, InvocationLines } from '@/components/spaces/invocation-lines'
 import { MessageEditBox } from '@/components/spaces/edit-box'
 import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import { MessageLinkPreview } from '@/components/spaces/link-preview-card'
@@ -33,7 +33,7 @@ import { isLongBody } from '@/lib/spaces-conventions'
 import { frequentEmoji, noteEmojiUsed } from '@/lib/emoji-data'
 import { PIN_EMOJI } from '@/lib/spaces-corpus'
 import {
-    blobAppUrl, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
+    blobAppUrl, formatClock, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
 } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
@@ -48,9 +48,9 @@ const ReactionPicker = EmojiPickerPopover
 // new dark ground. Spaces menus and the hover-bar icons use the stronger wash
 // and tint the label + glyph, so the pointer's target is never in doubt.
 const MENU_HIGHLIGHT =
-    '[&_[role^=menuitem]:focus]:bg-[var(--rowboat-wash)] [&_[role^=menuitem]:focus]:text-[var(--stream-link)] [&_[role^=menuitem]:focus_svg]:text-[var(--stream-link)]!'
+    '[&_[role^=menuitem]:focus]:bg-muted [&_[role^=menuitem]:focus]:text-[var(--stream-link)] [&_[role^=menuitem]:focus_svg]:text-[var(--stream-link)]!'
 const ICON_HOVER =
-    'transition-colors hover:bg-[var(--rowboat-wash)] hover:text-[var(--stream-link)] active:bg-[var(--stream-mention-wash)] data-[state=open]:bg-[var(--rowboat-wash)] data-[state=open]:text-[var(--stream-link)]'
+    'transition-colors hover:bg-muted hover:text-[var(--stream-link)] active:bg-[var(--stream-mention-wash)] data-[state=open]:bg-muted data-[state=open]:text-[var(--stream-link)]'
 
 function joinNames(names: string[]): string {
     if (names.length <= 1) return names[0] ?? ''
@@ -95,24 +95,24 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                                     mine ? 'border-[var(--stream-link)] bg-[var(--stream-mention-wash)]' : 'border-border bg-background hover:border-foreground/30 hover:bg-accent',
                                 )}
                             >
-                                <span key={group.memberIds.length} className="text-base leading-none">{group.emoji}</span>
-                                <span className={cn('text-xs font-medium leading-none tabular-nums', mine ? 'text-[var(--stream-link)]' : 'text-muted-foreground')}>{group.memberIds.length}</span>
+                                <span key={group.memberIds.length} className="text-lg leading-none">{group.emoji}</span>
+                                <span className={cn('text-sm font-medium leading-none tabular-nums', mine ? 'text-[var(--stream-link)]' : 'text-muted-foreground')}>{group.memberIds.length}</span>
                             </button>
                         </HoverCardTrigger>
                         <HoverCardContent side="top" className="w-auto max-w-60 p-3">
                             <div className="flex flex-col items-center gap-1.5 text-center">
-                                <span className="text-2xl leading-none">{group.emoji}</span>
+                                <span className="text-3xl leading-none">{group.emoji}</span>
                                 <div className="flex flex-wrap items-center justify-center -space-x-1">
                                     {group.memberIds.slice(0, REACTOR_AVATAR_CAP).map((id) => (
                                         <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" className="ring-2 ring-popover" />
                                     ))}
                                     {group.memberIds.length > REACTOR_AVATAR_CAP && (
-                                        <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-[9px] font-semibold text-muted-foreground ring-2 ring-popover">
+                                        <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-2xs font-semibold text-muted-foreground ring-2 ring-popover">
                                             +{group.memberIds.length - REACTOR_AVATAR_CAP}
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-xs leading-snug text-muted-foreground">
+                                <p className="text-sm leading-snug text-muted-foreground">
                                     <span className="font-medium text-foreground">{joinNames(group.memberIds.map(nameOf))}</span> reacted with {group.emoji}
                                 </p>
                             </div>
@@ -149,7 +149,7 @@ export interface ThreadRowData {
 }
 
 function MessageRowImpl({
-    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, inThread, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, selfMemberId, orgId, visible,
+    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, timeAside, selfMemberId, orgId, visible,
 }: {
     message: spaces.Message & { pending?: boolean; failed?: boolean }
     orgId?: string
@@ -167,12 +167,6 @@ function MessageRowImpl({
      * so Reply is plain Reply and nothing opens a pane.
      */
     inline?: boolean
-    /**
-     * Inline, a reply's line quoting what it answers, Discord-reply style:
-     * the author and first line of the message it replies to (or the
-     * discussion's title); clicking lands on that message in the stream.
-     */
-    inThread?: { author?: string; label: string; onClick: () => void } | null
     // Spaces redesign (2026-10-21): the reply line stays tinted while its
     // thread is the one open beside the stream, so the reader sees which
     // root the pane belongs to.
@@ -224,6 +218,11 @@ function MessageRowImpl({
     onEndPoll?: (message: spaces.Message) => void
     /** Marks thread rows; message geometry stays consistent across both panes. */
     dense?: boolean
+    /**
+     * Inline cards (2026-12-05, Zulip-style): every row's time sits at its
+     * right edge, always shown, instead of beside the name or on hover.
+     */
+    timeAside?: boolean
     /** Shown instead of the body and the agent's line under it (a huddle's tasks, 2026-12-01); the body is what agents and other clients read. */
     card?: ReactNode
 }) {
@@ -350,8 +349,8 @@ function MessageRowImpl({
             onAnimationEnd={arriving && !entered ? (e) => { if (e.target === e.currentTarget) setEntered(true) } : undefined}
         >
             {continuation ? (
-                <span title={formatFullTimestamp(message.postedAt)} className={cn('shrink-0 pt-1 text-right text-[11px] leading-[22px] tabular-nums text-muted-foreground/0 group-hover/msg:text-muted-foreground', gutter)}>
-                    {formatFeedTime(message.postedAt).replace(/^Yesterday /, '')}
+                <span title={formatFullTimestamp(message.postedAt)} className={cn('shrink-0 pt-1 text-right text-xs leading-[22px] tabular-nums text-muted-foreground/0 group-hover/msg:text-muted-foreground', gutter)}>
+                    {!timeAside && formatFeedTime(message.postedAt).replace(/^Yesterday /, '')}
                 </span>
             ) : (
                 <MemberProfilePopover id={message.author.memberId}>
@@ -361,18 +360,10 @@ function MessageRowImpl({
                 </MemberProfilePopover>
             )}
             <div className="min-w-0 flex-1">
-                {inThread && message.threadRoot !== undefined && (
-                    <button type="button" title="Go to the message this replies to" className="flex max-w-full items-center gap-1 text-xs text-muted-foreground hover:text-[var(--stream-link)]"
-                        onClick={inThread.onClick}>
-                        <CornerDownRight className="size-3 shrink-0" aria-hidden />
-                        {inThread.author && <span className="shrink-0 font-medium">{inThread.author}</span>}{' '}
-                        <span className="truncate">{inThread.label}</span>
-                    </button>
-                )}
                 {!continuation && (
-                    <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                    <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
                         <MemberProfilePopover id={message.author.memberId}>
-                            <button type="button" className="cursor-pointer text-[15px] font-bold leading-[22px] text-foreground hover:underline">{name}</button>
+                            <button type="button" className="cursor-pointer text-base font-bold leading-[22px] text-foreground hover:underline">{name}</button>
                         </MemberProfilePopover>
                         <AgentMark id={message.author.memberId} />
                         {viaAgent && (
@@ -393,7 +384,7 @@ function MessageRowImpl({
                                 </span>
                             )
                         )}
-                        <span title={formatFullTimestamp(message.postedAt)} className="text-muted-foreground">{formatFeedTime(message.postedAt)}</span>
+                        {!timeAside && <span title={formatFullTimestamp(message.postedAt)} className="text-muted-foreground">{formatFeedTime(message.postedAt)}</span>}
                         {startsSession && <SessionPill orgId={orgId} message={message} />}
                     </div>
                 )}
@@ -422,7 +413,7 @@ function MessageRowImpl({
                                     ))}
                                 </div>
                             )}
-                            <div className="flex items-center gap-2 px-2 pb-2 pt-1 text-xs">
+                            <div className="flex items-center gap-2 px-2 pb-2 pt-1 text-sm">
                                 <span className="text-muted-foreground/70">Enter to save · Esc to cancel</span>
                                 <Button variant="outline" size="sm" className="ml-auto" onClick={() => setEdit(null)}>Cancel</Button>
                                 <Button size="sm" disabled={!edit.text.trim() && edit.images.length === 0} onClick={commitEdit}>Save</Button>
@@ -430,7 +421,7 @@ function MessageRowImpl({
                         </MessageEditBox>
                     </div>
                 ) : deleted ? (
-                    <div className="text-sm italic leading-relaxed text-muted-foreground">This message was deleted</div>
+                    <div className="text-base italic leading-relaxed text-muted-foreground">This message was deleted</div>
                 ) : message.approval ? (
                     // An agent's approval card (spec §8 part 4) replaces the body,
                     // which is its text rendering for card-blind clients.
@@ -481,19 +472,19 @@ function MessageRowImpl({
                         ) : null}
                         {long && (
                             <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}
-                                className="mt-0.5 text-xs font-medium text-[var(--stream-link)] hover:underline">
+                                className="mt-0.5 text-sm font-medium text-[var(--stream-link)] hover:underline">
                                 {expanded ? 'Show less' : 'Show more'}
                             </button>
                         )}
                         {message.editedAt && (
-                            <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-[10.5px] text-muted-foreground/70">(edited)</span>
+                            <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground/70">(edited)</span>
                         )}
                         {!collapsed && <MessageLinkPreview body={message.body} messageId={message.id} />}
                     </div>
                 )}
                 {!deleted && <MessageSecretsCard orgId={orgId} message={message} memberNames={memberNames} selfMemberId={selfMemberId} />}
                 {message.failed && (
-                    <div className="mt-0.5 flex items-center gap-2 text-xs text-destructive">
+                    <div className="mt-0.5 flex items-center gap-2 text-sm text-destructive">
                         <span>Failed to send</span>
                         {onRetryFailed && (
                             <button type="button" onClick={() => onRetryFailed(message)} className="font-medium underline hover:no-underline">
@@ -527,7 +518,7 @@ function MessageRowImpl({
                         onMouseEnter={() => onPrefetchThread?.(thread.rootMessageId)}
                         data-open={threadOpen || undefined}
                         className={cn(
-                            'spaces-reply-link mt-1 flex w-fit max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-left text-xs',
+                            'spaces-reply-link mt-1 flex w-fit max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-left text-sm',
                             thread.archived && 'opacity-60',
                         )}
                     >
@@ -536,7 +527,7 @@ function MessageRowImpl({
                         <span className="font-semibold text-[var(--stream-link)]">
                             {thread.replyCount} {thread.replyCount === 1 ? 'reply' : 'replies'}
                         </span>
-                        {thread.unreadCount > 0 && <span className="font-semibold text-[var(--rowboat-attention)]">New replies</span>}
+                        {thread.unreadCount > 0 && <span className="font-semibold text-destructive">New replies</span>}
                         <span title={formatFullTimestamp(thread.lastActivityAt)} className="text-muted-foreground">Last reply {formatFeedTime(thread.lastActivityAt)}</span>
                         {thread.archived && <span className="text-muted-foreground">archived</span>}
                         {thread.workingAgents.length > 0 && (
@@ -563,7 +554,7 @@ function MessageRowImpl({
                             type="button"
                             onClick={() => onOpenThread(thread.rootMessageId)}
                             title="Open the thread"
-                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground"
                         >
                             <Loader2 className="size-3 animate-spin" /> Rowboat is working on a reply…
                         </button>
@@ -572,7 +563,7 @@ function MessageRowImpl({
                                 type="button"
                                 onClick={() => onOpenAgentChat(thread.rootMessageId)}
                                 title="Open the agent chat for this run"
-                                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-[var(--stream-link)] hover:bg-accent/50"
+                                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-sm font-medium text-[var(--stream-link)] hover:bg-accent/50"
                             >
                                 <MessageSquareText className="size-3" /> Open chat
                             </button>
@@ -582,7 +573,7 @@ function MessageRowImpl({
                                 type="button"
                                 onClick={() => onStopAgent(thread.rootMessageId)}
                                 title="Stop your Rowboat"
-                                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10"
+                                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-sm font-medium text-destructive hover:bg-destructive/10"
                             >
                                 <Square className="size-2.5 fill-current" /> Stop
                             </button>
@@ -590,14 +581,19 @@ function MessageRowImpl({
                     </div>
                 )}
             </div>
+            {timeAside && (
+                <span title={formatFullTimestamp(message.postedAt)} className="spaces-message-time shrink-0 text-sm leading-[22px] tabular-nums text-muted-foreground">
+                    {formatClock(message.postedAt)}
+                </span>
+            )}
             {showActions && (
-                <div className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 rounded-[10px] border border-border bg-[var(--rowboat-raised)] p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
+                <div className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 rounded-lg border border-border bg-raised p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
                     {onReact && (
                         <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={setPickerOpen}>
                             <button
                                 type="button"
                                 title="Add reaction"
-                                className={cn('inline-flex size-8 items-center justify-center rounded-[7px] text-muted-foreground', ICON_HOVER)}
+                                className={cn('inline-flex size-8 items-center justify-center rounded-md text-muted-foreground', ICON_HOVER)}
                             >
                                 <SmilePlus className="size-3.5" />
                             </button>
@@ -610,7 +606,7 @@ function MessageRowImpl({
                             type="button"
                             title={inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
                             onClick={() => (thread && thread.replyCount > 0 && onOpenThread ? onOpenThread(thread.rootMessageId) : onReplyInThread(message))}
-                            className={cn('inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2 text-xs font-medium text-muted-foreground', ICON_HOVER)}
+                            className={cn('inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground', ICON_HOVER)}
                         >
                             <MessageSquare className="size-3.5" />
                             {thread && thread.replyCount > 0 ? 'Open' : 'Reply'}
@@ -619,7 +615,7 @@ function MessageRowImpl({
                     {(onCopyLink || canDelete || canEdit || canQuote || canForward || canPin || canSave || canOpenResponseChat) && (
                         <DropdownMenu onOpenChange={setMenuOpen}>
                             <DropdownMenuTrigger asChild>
-                                <button type="button" title="More" className={cn('inline-flex size-8 items-center justify-center rounded-[7px] text-muted-foreground', ICON_HOVER)}>
+                                <button type="button" title="More" className={cn('inline-flex size-8 items-center justify-center rounded-md text-muted-foreground', ICON_HOVER)}>
                                     <MoreHorizontal className="size-3.5" />
                                 </button>
                             </DropdownMenuTrigger>
@@ -666,6 +662,7 @@ function MessageRowImpl({
                                         <LinkIcon className="size-3.5 mr-2" /> Copy link
                                     </DropdownMenuItem>
                                 )}
+                                {!deleted && !unconfirmed && <CancelRequestItems messageId={message.id} />}
                                 {canDelete && (
                                     <DropdownMenuItem variant="destructive" onClick={() => onDelete!(message)}>
                                         <Trash2 className="size-3.5 mr-2" /> Delete message
@@ -708,7 +705,7 @@ function MessageRowImpl({
                                             noteEmojiUsed(emoji)
                                             onReact(message, emoji)
                                         }}
-                                        className="size-7 justify-center p-0 text-base"
+                                        className="size-7 justify-center p-0 text-lg"
                                     >
                                         {emoji}
                                     </ContextMenuItem>
@@ -814,20 +811,50 @@ export const MessageRow = memo(MessageRowImpl, (prev: MessageRowProps, next: Mes
     prev.saved === next.saved &&
     prev.threadOpen === next.threadOpen &&
     prev.inline === next.inline &&
-    prev.inThread?.label === next.inThread?.label &&
-    prev.inThread?.author === next.inThread?.author &&
+    prev.timeAside === next.timeAside &&
     prev.arriving === next.arriving &&
     prev.memberNames === next.memberNames &&
     prev.spaceNames === next.spaceNames &&
     threadRowEqual(prev.thread, next.thread),
 )
 
+/**
+ * An inline card's header (2026-12-05, "zulip-style inline view" in rowboat):
+ * what the conversation is and the day its run starts. A thread's header
+ * opens the thread beside the stream; the space's general card has no thread.
+ */
+export function InlineCardHeader({ label, general, day, onClick }: { label: string; general: boolean; day: string; onClick?: () => void }) {
+    const name = <span className={cn('truncate text-base font-semibold text-foreground', general && 'font-medium italic')}>{label}</span>
+    return (
+        <div className="spaces-inline-card-header flex items-center gap-3">
+            {onClick ? (
+                <button type="button" title="Open this thread" onClick={onClick} className="min-w-0 truncate text-left hover:[&>span]:text-[var(--stream-link)]">
+                    {name}
+                </button>
+            ) : (
+                <span className="min-w-0 truncate">{name}</span>
+            )}
+            <span className="ml-auto shrink-0 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{day}</span>
+        </div>
+    )
+}
+
+/** A day turning inside an inline card: a hairline with the day at its right, as Zulip draws it. */
+export function CardDayLine({ label }: { label: string }) {
+    return (
+        <div className="spaces-inline-card-day flex items-center gap-2">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+        </div>
+    )
+}
+
 export function DayDivider({ label }: { label: string }) {
     return (
         <div className="spaces-day-divider flex items-center gap-3">
             {/* Spaces redesign (2026-10-21): hairlines and a quiet label — the pill read as a control. */}
             <span className="h-px flex-1 bg-border" />
-            <span className="text-[11.5px] font-semibold text-muted-foreground">{label}</span>
+            <span className="text-sm font-semibold text-muted-foreground">{label}</span>
             <span className="h-px flex-1 bg-border" />
         </div>
     )
@@ -838,8 +865,8 @@ export function NewDivider({ fading = false }: { fading?: boolean }) {
     return (
         // data-new-divider: the jump-to-unread pill scrolls to this element.
         <div data-new-divider className={cn('flex items-center gap-2.5 px-2 py-1 transition-opacity duration-700', fading && 'opacity-0')}>
-            <span className="h-px flex-1 bg-[var(--rowboat-attention)]" />
-            <span className="text-[11px] font-medium text-[var(--rowboat-attention)]">New</span>
+            <span className="h-px flex-1 bg-destructive" />
+            <span className="text-xs font-medium text-destructive">New</span>
         </div>
     )
 }
@@ -848,7 +875,7 @@ export function TypingIndicator({ names }: { names: string[] }) {
     if (names.length === 0) return null
     const label = names.length === 1 ? `${names[0]} is typing…` : names.length === 2 ? `${names[0]} and ${names[1]} are typing…` : `${names.length} people are typing…`
     return (
-        <div className="flex items-center gap-1.5 px-2 pl-12 text-xs text-muted-foreground">
+        <div className="flex items-center gap-1.5 px-2 pl-12 text-sm text-muted-foreground">
             <span className="inline-flex gap-0.5">
                 <span className="size-1 rounded-full bg-muted-foreground/70 animate-pulse" />
                 <span className="size-1 rounded-full bg-muted-foreground/70 animate-pulse [animation-delay:150ms]" />

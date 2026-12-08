@@ -142,19 +142,19 @@ function LiveActivity({ isReasoning, sessionId, turn, waitingForPerson, assistan
           : <DjazziMark motion={markMotion} size={30} />}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="text-sm text-foreground" role="status">{title}</div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+        <div className="text-base text-foreground" role="status">{title}</div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground">
           {phase === 'person' ? <span>Please answer the request above to continue.</span>
             : !online ? <span>Your conversation is preserved. The connection will retry automatically.</span>
             : signal.at === null ? <span>Waiting for confirmed activity</span>
             : <span>{stale ? `No new activity for ${activityDuration(quietFor)}` : `Last activity ${activityDuration(quietFor)} ago`}</span>}
         </div>
       </div>
-      <time className="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="Elapsed time" data-no-translate>{activityDuration(now - startedAt)}</time>
+      <time className="shrink-0 text-sm tabular-nums text-muted-foreground" aria-label="Elapsed time" data-no-translate>{activityDuration(now - startedAt)}</time>
     </div>
-    {(stale || !online || checkResult) && phase !== 'person' && <div className="ml-[46px] flex flex-col items-start gap-2 text-xs text-muted-foreground">
+    {(stale || !online || checkResult) && phase !== 'person' && <div className="ml-[46px] flex flex-col items-start gap-2 text-sm text-muted-foreground">
       {stale && online && <p>The wait is taking longer. This does not confirm that the agent has stopped.</p>}
-      {sessionId && <button type="button" onClick={() => void checkConnection()} disabled={checking} className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"><RefreshCw className="size-3" aria-hidden /><span>{checking ? 'Checking connection…' : 'Check connection'}</span></button>}
+      {sessionId && <button type="button" onClick={() => void checkConnection()} disabled={checking} className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-sm hover:bg-muted disabled:opacity-50"><RefreshCw className="size-3" aria-hidden /><span>{checking ? 'Checking connection…' : 'Check connection'}</span></button>}
       {checkResult && <p role="status">{checkResult === 'reachable' ? 'Server reachable. Refreshing the session state.' : 'The session state could not be checked. You can try again.'}</p>}
     </div>}
   </section>

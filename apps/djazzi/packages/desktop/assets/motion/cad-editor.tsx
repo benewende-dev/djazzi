@@ -59,7 +59,7 @@ export function CadEditor({ project = '', onProject }: { project?: string; onPro
   }, [open, state, project, source]);
   if (!available || source.readOnly || !source.workspace) return null;
   return <>
-    <button type="button" onClick={() => setOpen(true)} className="rounded-md border border-border px-3 py-2 text-xs font-semibold hover:bg-accent">{project ? 'Edit 3D model' : 'New 3D model'}</button>
+    <button type="button" onClick={() => setOpen(true)} className="rounded-md border border-border px-3 py-2 text-sm font-semibold hover:bg-accent">{project ? 'Edit 3D model' : 'New 3D model'}</button>
     {open && <div className="fixed inset-0 z-50 flex flex-col bg-background" role="dialog" aria-modal="true" aria-label="3D modeler">
       {state ? <iframe ref={frame} srcDoc={page} sandbox="allow-scripts" title="3D modeler" className="h-full w-full border-0" /> : <div className="m-auto flex flex-col items-center gap-3"><p>{error ? 'Could not open the model' : 'Loading…'}</p><button type="button" onClick={() => setOpen(false)}>Close</button></div>}
     </div>}

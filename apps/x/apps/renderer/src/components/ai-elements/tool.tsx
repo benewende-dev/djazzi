@@ -47,7 +47,7 @@ export const quietRowContainerClass = "not-prose -my-3 w-full";
 
 // The one-line row itself (also the collapse trigger where clickable).
 export const quietRowTriggerClass =
-  "group/row -mx-1.5 flex w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-[3px] text-left text-[13px] leading-5 hover:bg-muted/50";
+  "group/row -mx-1.5 flex w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-[3px] text-left text-sm leading-5 hover:bg-muted/50";
 
 export type ToolProps = ComponentProps<typeof Collapsible>;
 
@@ -67,7 +67,7 @@ export const quietRowGlyphSlotClass = "flex size-3 shrink-0 items-center justify
 const ToolLeadGlyph = ({ state }: { state: ToolUIPart["state"] }) => (
   <span className={quietRowGlyphSlotClass}>
     {state === "output-error" ? (
-      <span className="size-1.5 rounded-full bg-red-600 dark:bg-red-500" />
+      <span className="size-1.5 rounded-full bg-destructive" />
     ) : state === "output-available" ? (
       <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-transform group-data-[state=open]/row:rotate-180" />
     ) : (
@@ -120,7 +120,7 @@ export const ToolHeader = ({
             "shrink-0 font-medium",
             done ? "text-muted-foreground" : "text-foreground",
             failed && "text-foreground",
-            row.verbMono && "font-mono text-xs"
+            row.verbMono && "font-mono text-sm"
           )}
         >
           {row.verb}
@@ -129,7 +129,7 @@ export const ToolHeader = ({
           <span
             className={cn(
               "min-w-0 truncate text-muted-foreground",
-              row.detailMono && "font-mono text-xs"
+              row.detailMono && "font-mono text-sm"
             )}
           >
             {row.dimPrefix && <span className="text-muted-foreground/50">{row.dimPrefix}</span>}
@@ -137,13 +137,13 @@ export const ToolHeader = ({
           </span>
         )}
         {row.diff && (row.diff.added > 0 || row.diff.removed > 0) && (
-          <span className="shrink-0 font-mono text-xs tabular-nums">
-            <span className="text-[var(--rowboat-success)]">+{row.diff.added}</span>{" "}
-            <span className="text-red-600 dark:text-red-500">-{row.diff.removed}</span>
+          <span className="shrink-0 font-mono text-sm tabular-nums">
+            <span className="text-success">+{row.diff.added}</span>{" "}
+            <span className="text-destructive">-{row.diff.removed}</span>
           </span>
         )}
         {row.stat && (
-          <span className={cn("shrink-0 tabular-nums", failed ? "text-red-600 dark:text-red-500" : "text-muted-foreground/60")}>
+          <span className={cn("shrink-0 tabular-nums", failed ? "text-destructive" : "text-muted-foreground/60")}>
             {row.stat}
           </span>
         )}
@@ -164,7 +164,7 @@ export const ToolHeader = ({
         </span>
       </CollapsibleTrigger>
       {failed && errorLine && (
-        <p className="mb-0.5 ml-5 truncate font-mono text-xs text-red-600 dark:text-red-500" title={errorLine}>
+        <p className="mb-0.5 ml-5 truncate font-mono text-sm text-destructive" title={errorLine}>
           {errorLine}
         </p>
       )}
@@ -197,12 +197,12 @@ export type ToolIODetailsProps = {
 
 const ToolIOSection = ({ label, children, error }: { label: string; children: ReactNode; error?: boolean }) => (
   <div className="min-w-0">
-    <p className="mb-0.5 text-[13px] text-muted-foreground">
+    <p className="mb-0.5 text-sm text-muted-foreground">
       {label}
     </p>
     <div
       className={cn(
-        "max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-xs",
+        "max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-sm",
         error ? "text-destructive" : "text-muted-foreground"
       )}
     >

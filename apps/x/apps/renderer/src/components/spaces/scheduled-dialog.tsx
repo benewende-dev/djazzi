@@ -54,7 +54,7 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
                 </DialogTitle>
                 <div className="max-h-72 overflow-y-auto">
                     {items === null && (
-                        <div className="flex items-center gap-2 px-1 py-3 text-sm text-muted-foreground">
+                        <div className="flex items-center gap-2 px-1 py-3 text-base text-muted-foreground">
                             <Loader2 className="size-3.5 animate-spin" /> Loading…
                         </div>
                     )}
@@ -66,24 +66,24 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
                                 <Clock className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                             )}
                             <div className="min-w-0 flex-1">
-                                <div className="text-[11px] text-muted-foreground">
+                                <div className="text-xs text-muted-foreground">
                                     {item.kind === 'reminder' ? 'Reminder' : 'Sends'} · {formatScheduleTime(new Date(item.at))}
                                 </div>
-                                <div className="truncate text-sm">{messageExcerpt(item.body, memberNames, spaceNames)}</div>
+                                <div className="truncate text-base">{messageExcerpt(item.body, memberNames, spaceNames)}</div>
                             </div>
                             <button
                                 type="button"
                                 aria-label="Cancel"
                                 title="Cancel"
                                 onClick={() => void cancel(item.id)}
-                                className="mt-0.5 hidden rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground group-hover/sched:block"
+                                className="mt-0.5 hidden rounded-xs p-0.5 text-muted-foreground hover:bg-background hover:text-foreground group-hover/sched:block"
                             >
                                 <XIcon className="size-3.5" />
                             </button>
                         </div>
                     ))}
                     {items?.length === 0 && (
-                        <div className="px-1 py-3 text-sm text-muted-foreground">
+                        <div className="px-1 py-3 text-base text-muted-foreground">
                             Nothing scheduled. The clock button beside Send schedules a message; /remind sets a reminder.
                         </div>
                     )}

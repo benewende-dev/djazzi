@@ -4281,6 +4281,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string() }),
     res: z.object({ console: z.custom<SpacesTypes.HostingConsole>() }),
   },
+  /** One-click sign-in (2026-12-05): Codex's device login started on the VM; the page to open and the code to enter. */
+  'spaces:startHostingSignIn': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ signIn: z.custom<SpacesTypes.HostingDeviceSignIn>() }),
+  },
   'spaces:checkHostingSignIn': {
     req: z.object({ orgId: z.string(), agentId: z.string() }),
     res: z.object({ hosting: z.custom<SpacesTypes.AgentHosting>(), signedIn: z.boolean() }),
@@ -4387,6 +4392,19 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), hash: z.string().regex(/^[a-f0-9]{64}$/) }),
     res: z.object({ src: z.string() }),
   },
+  // The org's logo (2026-12-07, harbor getOrgLogo/setOrgLogo): any member reads it, an admin sets it. Same body rules as setAvatar.
+  'spaces:getOrgLogo': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ logoUrl: z.string().optional() }),
+  },
+  'spaces:setOrgLogo': {
+    req: z.object({ orgId: z.string(), bytes: z.string().max(1398104), mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']) }),
+    res: z.object({ logoUrl: z.string() }),
+  },
+  'spaces:clearOrgLogo': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({}),
+  },
   // Renaming an agent (2026-10-21, harbor renameAgent): its owner only.
   'spaces:renameAgent': {
     req: z.object({ orgId: z.string(), agentId: z.string(), displayName: z.string() }),
@@ -4472,6 +4490,12 @@ export const ipcSchemas = {
   'huddle:liveVoices': {
     req: z.object({ agents: z.array(z.object({ id: z.string(), name: z.string() })).max(50) }),
     res: z.object({ voices: z.array(z.object({ id: z.string(), label: z.string(), note: z.string() })), defaults: z.record(z.string(), z.string()) }),
+  },
+  // Start was pressed (2026-12-05, fix/huddle-connect-latency): main opens the gateway's socket now,
+  // so its checks run while the window makes its offer; huddle:liveSession then starts the call on it.
+  'huddle:livePrepare': {
+    req: z.null(),
+    res: z.object({}),
   },
   'huddle:liveSession': {
     req: z.object({
@@ -5157,9 +5181,14 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), threadRootId: z.string().optional(), offset: z.number() }),
     res: z.object({ readOffset: z.number() }),
   },
+  // Follow and notify (2026-12-07): `state` sets both; `following` alone is the bell (older callers).
   'spaces:followThread': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string(), following: z.boolean() }),
-    res: z.object({ following: z.boolean(), readOffset: z.number() }),
+    req: z.object({
+      orgId: z.string(), spaceId: z.string(), rootMessageId: z.string(),
+      following: z.boolean().optional(),
+      state: z.enum(['unfollowed', 'followed', 'notify']).optional(),
+    }),
+    res: z.object({ following: z.boolean(), state: z.enum(['unfollowed', 'followed', 'notify']).optional(), readOffset: z.number() }),
   },
   'spaces:getUnread': {
     req: z.object({ orgId: z.string() }),

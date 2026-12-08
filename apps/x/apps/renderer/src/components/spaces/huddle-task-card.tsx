@@ -51,7 +51,7 @@ export function HuddleTaskCard({ orgId, message, replies, memberNames }: {
     const current = progress.kind === 'working' || progress.kind === 'needs' ? progress.current : null
 
     return (
-        <section aria-label="Huddle tasks" style={huddleAccent(agentId)} className="huddle-agent mt-2 max-w-[560px] rounded-[22px] bg-card px-[18px] pb-2 pt-5 text-foreground shadow-[inset_0_0_0_1px_var(--border)]">
+        <section aria-label="Huddle tasks" style={huddleAccent(agentId)} className="huddle-agent mt-2 max-w-[560px] rounded-3xl bg-card px-[18px] pb-2 pt-5 text-foreground shadow-[inset_0_0_0_1px_var(--border)]">
             <div className="flex items-start gap-3.5">
                 <HuddleOrb
                     id={agentId}
@@ -78,7 +78,7 @@ export function HuddleTaskCard({ orgId, message, replies, memberNames }: {
                 {tasks.map((t) => {
                     const on = t.n === current
                     return (
-                        <span key={t.n} className={cn('relative h-1 flex-1 overflow-hidden rounded-full transition-colors duration-500', t.done ? 'bg-[var(--huddle-accent)]' : on && progress.kind === 'needs' ? 'bg-amber-400' : on ? 'bg-[color-mix(in_oklab,var(--huddle-accent)_32%,transparent)]' : 'bg-foreground/10')}>
+                        <span key={t.n} className={cn('relative h-1 flex-1 overflow-hidden rounded-full transition-colors duration-500', t.done ? 'bg-[var(--huddle-accent)]' : on && progress.kind === 'needs' ? 'bg-warning' : on ? 'bg-[color-mix(in_oklab,var(--huddle-accent)_32%,transparent)]' : 'bg-selected')}>
                             {on && progress.kind === 'working' && !t.done && <span className="huddle-seg absolute inset-y-0 left-0 w-2/5 rounded-full bg-[var(--huddle-accent)]" />}
                         </span>
                     )
@@ -90,7 +90,7 @@ export function HuddleTaskCard({ orgId, message, replies, memberNames }: {
                 ))}
             </ul>
             <AddTask orgId={orgId} message={message} agent={{ id: agentId, name }} next={Math.max(0, ...tasks.map((t) => t.n)) + 1} />
-            {raw && <div className="mb-3 mt-1 border-t pt-3 text-[13px] text-muted-foreground"><SpaceMarkdown body={message.body} /></div>}
+            {raw && <div className="mb-3 mt-1 border-t pt-3 text-sm text-muted-foreground"><SpaceMarkdown body={message.body} /></div>}
         </section>
     )
 }
@@ -136,14 +136,14 @@ function Heading({ progress, name, tasks }: { progress: HuddleProgress; name: st
     }
     return (
         <div className="min-w-0 flex-1" role="status">
-            <p className="text-[13px] leading-[18px] text-muted-foreground">{small}</p>
-            <h3 className="mt-px line-clamp-2 break-words text-lg font-semibold leading-[23px] tracking-[-0.02em]">{title}</h3>
-            {sub && <p className="mt-0.5 line-clamp-2 break-words text-[13px] leading-[18px] text-muted-foreground">{sub}</p>}
+            <p className="text-sm leading-[18px] text-muted-foreground">{small}</p>
+            <h3 className="mt-px line-clamp-2 break-words text-xl font-semibold leading-[23px] tracking-[-0.02em]">{title}</h3>
+            {sub && <p className="mt-0.5 line-clamp-2 break-words text-sm leading-[18px] text-muted-foreground">{sub}</p>}
         </div>
     )
 }
 
-const PILL = 'flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm transition-opacity hover:opacity-80 disabled:opacity-50'
+const PILL = 'flex h-10 items-center justify-center gap-2 rounded-full px-5 text-base transition-opacity hover:opacity-80 disabled:opacity-50'
 
 /** What there is to do about it: decide, stop, or have it carry on. */
 function Act({ orgId, message, progress, agent, tasks }: { orgId: string; message: spaces.Message; progress: HuddleProgress; agent: { id: string; name: string }; tasks: readonly HuddleTaskStatus[] }) {
@@ -173,7 +173,7 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
         const allow = shown.choices.find((c) => c !== 'deny')
         return (
             <div className="mt-4">
-                {shown.detail.trim() && <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-foreground/5 px-3.5 py-3 font-mono text-[13px] leading-[18px]">{shown.detail}</pre>}
+                {shown.detail.trim() && <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-accent px-3.5 py-3 font-mono text-sm leading-[18px]">{shown.detail}</pre>}
                 <div className="mt-3 flex gap-2">
                     {allow && (
                         <button type="button" disabled={busy !== null} onClick={() => void decide(allow)} className={cn(PILL, 'flex-1 bg-foreground font-semibold text-background')}>
@@ -181,7 +181,7 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
                         </button>
                     )}
                     {shown.choices.includes('deny') && (
-                        <button type="button" disabled={busy !== null} onClick={() => void decide('deny')} className={cn(PILL, 'flex-1 bg-foreground/10 font-medium')}>
+                        <button type="button" disabled={busy !== null} onClick={() => void decide('deny')} className={cn(PILL, 'flex-1 bg-selected font-medium')}>
                             {busy === 'deny' && <Loader2 className="size-3.5 animate-spin" />}Deny
                         </button>
                     )}
@@ -192,7 +192,7 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
     if ((progress.kind === 'failed' || progress.kind === 'ended') && writable && message.threadRoot !== undefined) {
         return (
             <div className="mt-4 flex">
-                <button type="button" disabled={posting} onClick={() => void carryOn()} className={cn(PILL, 'bg-foreground/10 font-medium')}>
+                <button type="button" disabled={posting} onClick={() => void carryOn()} className={cn(PILL, 'bg-selected font-medium')}>
                     {posting && <Loader2 className="size-3.5 animate-spin" />}{progress.kind === 'failed' ? 'Try again' : 'Carry on'}
                 </button>
             </div>
@@ -201,7 +201,7 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
     const link = invocation?.link
     if (!act && !link) return null
     return (
-        <div className="mt-1 flex items-center gap-4 pl-[70px] text-[13px] font-medium">
+        <div className="mt-1 flex items-center gap-4 pl-[70px] text-sm font-medium">
             {act && <button type="button" disabled={act.disabled} onClick={act.run} className="h-8 transition-opacity hover:opacity-70 disabled:opacity-50">{act.label}</button>}
             {link && <button type="button" onClick={() => window.open(link)} className="flex h-8 items-center gap-0.5 transition-opacity hover:opacity-70">Open run <ArrowUpRight className="size-3" /></button>}
         </div>
@@ -216,22 +216,22 @@ function Row({ task, on, needs, open, onToggle }: { task: HuddleTaskStatus; on: 
                 {task.done ? (
                     <span role="img" aria-label="Done" className="grid size-[22px] shrink-0 place-items-center rounded-full bg-[var(--huddle-accent)] text-[var(--huddle-accent-ink)]"><Check className="size-3.5" strokeWidth={3.2} /></span>
                 ) : (
-                    <span aria-hidden="true" className={cn('grid size-[22px] shrink-0 place-items-center rounded-full text-xs font-semibold', on && needs ? 'bg-amber-400/20 text-amber-600 dark:text-amber-400' : on ? 'bg-[color-mix(in_oklab,var(--huddle-accent)_20%,transparent)] text-[var(--huddle-accent)]' : 'bg-foreground/[.08] text-muted-foreground')}>{task.n}</span>
+                    <span aria-hidden="true" className={cn('grid size-[22px] shrink-0 place-items-center rounded-full text-sm font-semibold', on && needs ? 'bg-warning/20 text-warning' : on ? 'bg-[color-mix(in_oklab,var(--huddle-accent)_20%,transparent)] text-[var(--huddle-accent)]' : 'bg-selected text-muted-foreground')}>{task.n}</span>
                 )}
                 <button
                     type="button"
                     onClick={onToggle}
                     disabled={more.length === 0}
                     aria-expanded={more.length > 0 ? open : undefined}
-                    className={cn('min-w-0 flex-1 py-2 text-left text-[15px] leading-5', on && 'font-medium', !task.done && !on && 'text-muted-foreground')}
+                    className={cn('min-w-0 flex-1 py-2 text-left text-base leading-5', on && 'font-medium', !task.done && !on && 'text-muted-foreground')}
                 >
                     {task.title}
                 </button>
                 {task.done && task.link
-                    ? <a href={task.link} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-0.5 text-[13px] font-medium transition-opacity hover:opacity-70">{linkLabel(task.link)}<ArrowUpRight className="size-3" strokeWidth={2.2} /></a>
-                    : <span className="shrink-0 text-[13px] text-muted-foreground">{task.kind === 'pr' ? 'PR' : 'Issue'}</span>}
+                    ? <a href={task.link} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-0.5 text-sm font-medium transition-opacity hover:opacity-70">{linkLabel(task.link)}<ArrowUpRight className="size-3" strokeWidth={2.2} /></a>
+                    : <span className="shrink-0 text-sm text-muted-foreground">{task.kind === 'pr' ? 'PR' : 'Issue'}</span>}
             </div>
-            {open && more.length > 0 && <div className="-mt-1 mb-2.5 ml-[34px] flex flex-col gap-1 text-[13px] leading-[18px] text-muted-foreground">{more.map((m) => <p key={m} className="break-words">{m}</p>)}</div>}
+            {open && more.length > 0 && <div className="-mt-1 mb-2.5 ml-[34px] flex flex-col gap-1 text-sm leading-[18px] text-muted-foreground">{more.map((m) => <p key={m} className="break-words">{m}</p>)}</div>}
         </li>
     )
 }
@@ -273,14 +273,14 @@ function AddTask({ orgId, message, agent, next }: { orgId: string; message: spac
                 maxLength={200}
                 placeholder="Add a task"
                 aria-label={`Add a task for ${agent.name}`}
-                className="min-w-0 flex-1 bg-transparent py-2 text-[15px] leading-5 outline-none placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent py-2 text-base leading-5 outline-none placeholder:text-muted-foreground"
             />
             {title.trim() && (
                 <>
-                    <button type="button" onClick={() => setKind(kind === 'pr' ? 'issue' : 'pr')} aria-label={`Kind: ${kind === 'pr' ? 'PR' : 'Issue'}`} title={`Switch to ${kind === 'pr' ? 'an issue' : 'a PR'}`} className="h-[26px] shrink-0 rounded-full bg-foreground/10 px-2.5 text-xs transition-opacity hover:opacity-75">
+                    <button type="button" onClick={() => setKind(kind === 'pr' ? 'issue' : 'pr')} aria-label={`Kind: ${kind === 'pr' ? 'PR' : 'Issue'}`} title={`Switch to ${kind === 'pr' ? 'an issue' : 'a PR'}`} className="h-[26px] shrink-0 rounded-full bg-selected px-2.5 text-sm transition-opacity hover:opacity-75">
                         {kind === 'pr' ? 'PR' : 'Issue'}
                     </button>
-                    <button type="submit" disabled={posting} className="h-9 shrink-0 text-[13px] font-semibold transition-opacity hover:opacity-70">Add</button>
+                    <button type="submit" disabled={posting} className="h-9 shrink-0 text-sm font-semibold transition-opacity hover:opacity-70">Add</button>
                 </>
             )}
         </form>
@@ -291,7 +291,7 @@ function AddTask({ orgId, message, agent, next }: { orgId: string; message: spac
 export function HuddleMoreLine({ message, title, name, onOpen }: { message: spaces.Message; title: string; name: string; onOpen: () => void }) {
     return (
         <div data-mid={message.id} className="py-1.5 pl-5 pr-5">
-            <button type="button" onClick={onOpen} title="Show the message" className="flex w-full items-center gap-2.5 text-left text-[13px] leading-[18px] text-muted-foreground transition-colors hover:text-foreground">
+            <button type="button" onClick={onOpen} title="Show the message" className="flex w-full items-center gap-2.5 text-left text-sm leading-[18px] text-muted-foreground transition-colors hover:text-foreground">
                 <Plus className="mx-[11px] size-3.5 shrink-0" strokeWidth={2.4} />
                 <span className="min-w-0 flex-1 truncate">{name} added <span className="text-foreground">{title}</span></span>
                 <span className="shrink-0">{formatFeedTime(message.postedAt)}</span>
@@ -305,7 +305,7 @@ export function HuddleMoreLine({ message, title, name, onOpen }: { message: spac
 export function HuddleDoneLine({ message, titles, name, onOpen }: { message: spaces.Message; titles: readonly string[]; name: string; onOpen: () => void }) {
     return (
         <div data-mid={message.id} className="px-5 py-1.5" style={huddleAccent(message.author.memberId)}>
-            <button type="button" onClick={onOpen} title="Show the reply" className="huddle-agent flex w-full items-center gap-2.5 text-left text-[13px] leading-[18px] text-muted-foreground transition-colors hover:text-foreground">
+            <button type="button" onClick={onOpen} title="Show the reply" className="huddle-agent flex w-full items-center gap-2.5 text-left text-sm leading-[18px] text-muted-foreground transition-colors hover:text-foreground">
                 <Check className="mx-[11px] size-3.5 shrink-0 text-[var(--huddle-accent)]" strokeWidth={3} />
                 <span className="min-w-0 flex-1 truncate">{name} finished <span className="text-foreground">{titles.join(', ')}</span></span>
                 <span className="shrink-0">{formatFeedTime(message.postedAt)}</span>

@@ -1478,7 +1478,7 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
         <Loader2Icon className="size-6 animate-spin" />
-        <p className="text-sm">Opening presentation…</p>
+        <p className="text-base">Opening presentation…</p>
       </div>
     )
   }
@@ -1487,8 +1487,8 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <PresentationIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">{baseName(path)}</p>
-        <p className="max-w-md text-xs">This presentation has no slides.</p>
+        <p className="text-base font-medium text-foreground">{baseName(path)}</p>
+        <p className="max-w-md text-sm">This presentation has no slides.</p>
       </div>
     )
   }
@@ -1496,7 +1496,7 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
   if (source.readOnly) {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex items-center justify-center gap-3 border-b border-border p-2 text-xs">
+        <div className="flex items-center justify-center gap-3 border-b border-border p-2 text-sm">
           <button type="button" disabled={currentIndex === 0} onClick={() => setActiveIndex(currentIndex - 1)}>Previous slide</button>
           <span>{currentIndex + 1} of {deck.slides.length}</span>
           <button type="button" disabled={currentIndex === deck.slides.length - 1} onClick={() => setActiveIndex(currentIndex + 1)}>Next slide</button>
@@ -1562,9 +1562,9 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
         {externalConflict === 'changed' && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/40 bg-warning/10 px-4 py-2 text-sm"
           >
-            <TriangleAlertIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <TriangleAlertIcon className="size-3.5 shrink-0 text-warning" />
             <span className="font-medium text-foreground">
               This file was changed by the assistant.
             </span>
@@ -1589,9 +1589,9 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
         {externalConflict === 'missing' && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/40 bg-warning/10 px-4 py-2 text-sm"
           >
-            <TriangleAlertIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <TriangleAlertIcon className="size-3.5 shrink-0 text-warning" />
             <span className="font-medium text-foreground">
               This file no longer exists on disk — it was deleted or moved.
             </span>
@@ -1613,7 +1613,7 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
             className="flex w-56 shrink-0 flex-col border-r border-border bg-card/40"
           >
             <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
-              <span className="text-[11px] font-medium text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground">
                 Slides · {deck.slides.length}
               </span>
               <button
@@ -1621,7 +1621,7 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
                 aria-label="Add slide"
                 title="Add slide"
                 onClick={() => void addSlide()}
-                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                className="inline-flex size-5 items-center justify-center rounded-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
               >
                 <PlusIcon className="size-3.5" />
               </button>
@@ -1794,7 +1794,7 @@ function SlideCard({
       {(dropBefore || dropAfter) && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-[var(--ring)] ${
+          className={`pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-ring ${
             dropBefore ? '-top-1' : '-bottom-1'
           }`}
         />
@@ -1812,7 +1812,7 @@ function SlideCard({
       >
         {/* Outside the thumbnail on purpose — overlaid, it sat on the slide's own title. */}
         <span
-          className={`w-5 shrink-0 rounded py-px text-center text-[10px] font-medium leading-none tabular-nums ${
+          className={`w-5 shrink-0 rounded-xs py-px text-center text-2xs font-medium leading-none tabular-nums ${
             active ? 'bg-background text-foreground' : 'text-muted-foreground'
           }`}
         >
@@ -1832,7 +1832,7 @@ function SlideCard({
               e.stopPropagation()
               onDuplicate()
             }}
-            className="inline-flex size-5 items-center justify-center rounded bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border transition-colors hover:text-foreground"
+            className="inline-flex size-5 items-center justify-center rounded-xs bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border transition-colors hover:text-foreground"
           >
             <CopyIcon className="size-3" />
           </button>
@@ -1844,7 +1844,7 @@ function SlideCard({
               e.stopPropagation()
               onDelete()
             }}
-            className="inline-flex size-5 items-center justify-center rounded bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border transition-colors hover:text-destructive"
+            className="inline-flex size-5 items-center justify-center rounded-xs bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border transition-colors hover:text-destructive"
           >
             <Trash2Icon className="size-3" />
           </button>
@@ -1860,17 +1860,17 @@ function FailurePanel({ path, onOpen }: { path: string; onOpen: () => void }) {
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
       <PresentationIcon className="size-6" />
-      <p className="max-w-md truncate text-sm font-medium text-foreground" title={path}>
+      <p className="max-w-md truncate text-base font-medium text-foreground" title={path}>
         {baseName(path)}
       </p>
-      <p className="max-w-md text-xs">
+      <p className="max-w-md text-sm">
         Cannot open this presentation. The file may be corrupted or not a valid PowerPoint
         document.
       </p>
       <button
         type="button"
         onClick={onOpen}
-        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
       >
         <ExternalLinkIcon className="size-3.5" />
         Open in system

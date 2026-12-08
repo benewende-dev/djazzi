@@ -257,7 +257,7 @@ describe('apply on a Windows checkout', () => {
       const composer = fs.readFileSync(path.join(root, 'apps/x/apps/renderer/src/components/chat-input-with-mentions.tsx'), 'utf8');
       expect(composer).toContain('callRequiresSession?: boolean');
       expect(composer).toContain('<ChatInputInner callRequiresSession={callRequiresSession}');
-      expect(composer).toContain('rounded-[18px]');
+      expect(composer).toContain('rounded-2xl');
       const app = fs.readFileSync(path.join(root, 'apps/x/apps/renderer/src/App.tsx'), 'utf8');
       expect(app).toContain('<DesktopWorkGate');
       expect(app).toContain('WORK_VOICE_HOLDER');
