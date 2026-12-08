@@ -199,6 +199,9 @@ const invoke = vi.fn(async (channel: string) => {`),
     edit("components/knowledge-view.tsx", "  const openFolder = useCallback(", "  const libraryFolders = tree.filter((n) => n.kind === 'dir' && n.path !== 'knowledge/Meetings').length\n\n  const openFolder = useCallback("),
     // DJAZZI(08/12/2026): in a narrow window the Library's view buttons (Graph, Base, Files) drop
     // under the title instead of squeezing it (« Bibliothèque » cut to « B », the count one word a line).
+    // DJAZZI(08/12/2026): the graph's search field is wide enough for « Rechercher des nœuds… »
+    // (256 px with room kept for the count and clear button cut it to « Rechercher des nc »).
+    edit("components/graph-view.tsx", "w-64 border-none bg-raised pl-9 pr-20 shadow-md", "w-80 max-w-[calc(100vw-2rem)] border-none bg-raised pl-9 pr-20 shadow-md"),
     edit("components/knowledge-view.tsx", "shrink-0 flex items-start justify-between gap-4 px-[30px] pt-[34px] pb-5", "shrink-0 flex flex-wrap items-start justify-between gap-4 px-[30px] pt-[34px] pb-5"),
     // DJAZZI(08/12/2026): in a narrow window the Mail rail (280 px) left the message list a
     // sliver cut at the right edge; under 640 px of pane it folds into its edge (hover to open).
