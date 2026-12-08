@@ -98,6 +98,53 @@ describe("a Gmail call through Composio", () => {
         expect(err.response.status).toBe(502);
     });
 
+    it("runs the caller's retry hooks on an error, once, as gaxios does", async () => {
+        h.answer = { data: { error: { message: "Backend Error" } }, status: 503, headers: {} };
+        const seen: number[] = [];
+        const gmail = google.gmail({
+            version: "v1",
+            auth: composioGoogleAuth()!,
+            retryConfig: {
+                retry: 1,
+                shouldRetry: (err) => {
+                    seen.push(err.config.retryConfig?.currentRetryAttempt ?? -1);
+                    return (err.config.retryConfig?.currentRetryAttempt ?? 0) < 1;
+                },
+                retryBackoff: async () => {},
+            },
+        });
+        const err = await gmail.users.getProfile({ userId: "me" }).catch((e) => e);
+        expect(err.response.status).toBe(503);
+        expect(seen).toEqual([0, 1]);
+        expect(h.calls).toHaveLength(2);
+    });
+
+    it("leaves a call without retry hooks to fail at once", async () => {
+        h.answer = { data: { error: { message: "Backend Error" } }, status: 503, headers: {} };
+        const gmail = google.gmail({ version: "v1", auth: composioGoogleAuth()! });
+        await gmail.users.getProfile({ userId: "me" }).catch(() => null);
+        expect(h.calls).toHaveLength(1);
+    });
+
+    it("arms Gmail's cooldown on a rate limit, so the sync stops asking every 30 s (08/12/2026)", async () => {
+        const { GoogleClientFactory } = await import("../knowledge/google-client-factory.js");
+        const { gmailRateLimitCooldownMs, resetGmailRateLimitForTests } = await import("../knowledge/gmail-rate-limit.js");
+        resetGmailRateLimitForTests();
+        const until = new Date(Date.now() + 15 * 60_000).toISOString();
+        h.answer = {
+            data: { error: { code: 429, message: `User-rate limit exceeded.  Retry after ${until}`, errors: [{ reason: "rateLimitExceeded" }] } },
+            status: 429,
+            headers: {},
+        };
+        const gmail = GoogleClientFactory.gmailClient(composioGoogleAuth()!);
+        const err = await gmail.users.threads.list({ userId: "me" }).catch((e) => e);
+        expect(err.response.status).toBe(429);
+        // Gmail's deadline is 15 min away: no in-request retry, straight to the cooldown.
+        expect(h.calls).toHaveLength(1);
+        expect(gmailRateLimitCooldownMs()).toBeGreaterThan(14 * 60_000);
+        resetGmailRateLimitForTests();
+    });
+
     it("refuses Calendar while only Gmail is connected", async () => {
         const calendar = google.calendar({ version: "v3", auth: composioGoogleAuth()! });
         const err = await calendar.events.list({ calendarId: "primary" }).catch((e) => e);
