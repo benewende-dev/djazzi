@@ -130,13 +130,20 @@ function edit(file, from, to) {
 // Without an Apple certificate, macOS reports a downloaded app whose
 // signature broke at packaging as damaged, with no way past it; signed ad
 // hoc, it is only unverified, and the person can allow it in the settings.
+// An ad hoc signature's designated requirement is its own cdhash, which no
+// later build matches: Squirrel.Mac then refuses every update after the
+// download (09/12/2026, 0.6.6 → 0.6.7). The outer bundle is signed again with
+// a requirement on the bundle identifier alone, which the next builds meet.
 const ADHOC_SIGN = `        // Djazzi (brand.mjs): ad hoc signature when there is no certificate.
         postPackage: async (_config, result) => {
             if (result.platform !== 'darwin' || !SKIP_CODE_SIGNING) return;
             const { execFileSync } = require('child_process');
             for (const dir of result.outputPaths) {
                 for (const name of require('fs').readdirSync(dir).filter((n) => n.endsWith('.app'))) {
-                    execFileSync('codesign', ['--force', '--deep', '--sign', '-', path.join(dir, name)], { stdio: 'inherit' });
+                    const app = path.join(dir, name);
+                    execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' });
+                    execFileSync('codesign', ['--force', '--sign', '-', '-r=designated => identifier "${BRAND.bundleId}"', app], { stdio: 'inherit' });
+                    execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
                 }
             }
         },

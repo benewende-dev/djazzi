@@ -152,7 +152,9 @@ export class FSOAuthRepo implements IOAuthRepo {
       clientFacingConfig[provider] = {
         // The settings/sidebar sign-in prompts key off this: for rowboat it
         // is the app sign-in (a spaces-only session reads as not connected).
-        connected: provider === 'rowboat' ? isAppSignIn(providerConfig) : !!providerConfig.tokens,
+        // DJAZZI(09/12/2026): an expired session (error set when the refresh
+        // is refused) reads as not connected, so Account offers to sign in.
+        connected: provider === 'rowboat' ? isAppSignIn(providerConfig) && !providerConfig.error : !!providerConfig.tokens,
         error: providerConfig.error,
         clientId: providerConfig.clientId ?? null,
       };
