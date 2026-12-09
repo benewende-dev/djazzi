@@ -21,7 +21,8 @@ it.each(['core', 'harbor'] as const)('applies %s branding with only the inputs c
       const match = /^COPY (apps\/djazzi\/packages\/\S+) (\S+)$/.exec(line);
       if (!match) continue;
       fs.mkdirSync(path.dirname(path.join(root, match[2])), { recursive: true });
-      fs.copyFileSync(path.join(ROOT, match[1]), path.join(root, match[2]));
+      // 30/11/2026 (jeux) : la Dockerfile copie aussi un dossier (les gabarits de jeu).
+      fs.cpSync(path.join(ROOT, match[1]), path.join(root, match[2]), { recursive: true });
     }
     const script = path.join(root, 'apps/djazzi/packages/desktop/scripts/brand.mjs');
     const { apply } = await import(/* @vite-ignore */ pathToFileURL(script).href);
