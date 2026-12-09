@@ -28,6 +28,8 @@ import { quotaReached } from '@/lib/usage-reset'
 import { shownSteps } from '@/lib/chat-steps'
 import { segmentTurns } from '@/lib/work-steps'
 import { WorkBlock } from '@/components/work-steps'
+import { ImageDraft } from '@/components/djazzi-image-draft/image-draft'
+import { IMAGE_TOOL, imageAspect } from '@/components/djazzi-image-draft/progress'
 import { wikiLabel } from '@/lib/wiki-links'
 import { streamdownComponents, userMessageRemarkPlugins } from '@/lib/markdown-render'
 import { useSmoothedText } from '@/hooks/useSmoothedText'
@@ -53,6 +55,7 @@ import {
   parseAttachedFiles,
   REASONING_EFFORT_LABELS,
   toToolState,
+  type ToolCall,
 } from '@/lib/chat-conversation'
 
 /**
@@ -522,15 +525,20 @@ export function TurnConversation({
     <div className={cn('flex w-full flex-col gap-8', className)}>
       {segmentTurns(shownSteps(items), working).map((seg) =>
         seg.kind === 'work' ? (
-          <WorkBlock
-            key={seg.id}
-            steps={seg.steps}
-            active={seg.active}
-            startedAt={seg.startedAt}
-            endedAt={seg.endedAt}
-            renderItems={renderItems}
-            forceOpen={seg.steps.some((step) => waitsForPerson(step.items))}
-          />
+          <React.Fragment key={seg.id}>
+            <WorkBlock
+              steps={seg.steps}
+              active={seg.active}
+              startedAt={seg.startedAt}
+              endedAt={seg.endedAt}
+              renderItems={renderItems}
+              forceOpen={seg.steps.some((step) => waitsForPerson(step.items))}
+            />
+            {/* DJAZZI(09/12/2026): while an image is being made, its draft stands where the picture will appear. */}
+            {seg.active && seg.steps.flatMap((step) => step.items).filter((it): it is ToolCall => isToolCall(it) && it.name === IMAGE_TOOL && (it.status === 'running' || it.status === 'pending')).map((it) => (
+              <ImageDraft key={`draft-${it.id}`} aspect={imageAspect(it.input)} startedAt={it.timestamp} />
+            ))}
+          </React.Fragment>
         ) : (
           <React.Fragment key={seg.item.id}>{renderItems([seg.item])}</React.Fragment>
         ),
