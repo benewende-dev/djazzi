@@ -371,3 +371,32 @@ html.dark [data-sidebar="sidebar"] {
   .gmail-row-sender { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .gmail-row-chip:not(.gmail-row-chip-waiting):not(.gmail-row-chip-ready) { display:none; }
 }
+
+/* DJAZZI(08/12/2026): the home's suggestions taken from the person's own content (assets/desktop/chat-empty-state.tsx).
+   Each thumbnail comes from that content: the sender's initials, the day of the meeting, the image itself, a note. */
+.djazzi-suggestions { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:8px; width:100%; max-width:600px; margin-top:16px; animation:djazzi-suggestions-in 220ms ease-out; }
+/* The suggestions come once the mail, calendar and files are read: they fade in rather than pop. */
+@keyframes djazzi-suggestions-in { from { opacity:0; transform:translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .djazzi-suggestions { animation:none; } }
+.djazzi-suggestions button { display:flex; align-items:center; gap:10px; min-width:0; border:1px solid var(--border); border-radius:12px; padding:10px; text-align:left; background:var(--background); }
+.djazzi-suggestions button:hover { background:var(--accent); }
+.djazzi-suggestion-thumb { flex:none; width:40px; height:40px; border-radius:9px; display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:hidden; background:var(--muted); color:var(--foreground); }
+.djazzi-suggestion-initials { border-radius:50%; font-size:13px; font-weight:600; letter-spacing:.02em; }
+.djazzi-suggestion-date { font-size:16px; font-weight:650; line-height:1; gap:2px; }
+.djazzi-suggestion-date small { font-size:9px; font-weight:600; text-transform:uppercase; color:var(--muted-foreground); }
+.djazzi-suggestion-image { object-fit:cover; }
+.djazzi-suggestion-note { color:var(--muted-foreground); }
+.djazzi-suggestion-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.djazzi-suggestion-label { font-size:11px; color:var(--muted-foreground); }
+.djazzi-suggestion-title { font-size:13px; color:var(--foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.djazzi-suggestions + .djazzi-chat-starters { margin-top:4px; }
+
+/* DJAZZI(08/12/2026): « Médias » in the Library (assets/desktop/media-library.tsx): the images the agents made, newest first. */
+.djazzi-media-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(168px, 1fr)); gap:12px; max-width:1120px; margin:0 auto; padding:24px 30px; }
+.djazzi-media-grid button { display:flex; flex-direction:column; gap:6px; min-width:0; text-align:left; border-radius:12px; padding:6px; }
+.djazzi-media-grid button:hover { background:var(--accent); }
+.djazzi-media-grid img, .djazzi-media-grid video { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; background:var(--muted); border:1px solid var(--border); }
+.djazzi-media-grid span { font-size:12px; color:var(--muted-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 2px; }
+.djazzi-media-empty { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:var(--muted-foreground); padding:48px 24px; text-align:center; }
+.djazzi-media-empty h2 { font-size:15px; font-weight:600; color:var(--foreground); }
+.djazzi-media-empty p { font-size:13px; }

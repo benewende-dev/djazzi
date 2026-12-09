@@ -9,6 +9,7 @@ import { motionProject } from '@/lib/motion-project';
 import { useColors } from '@/theme/colors';
 import { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';
 import { StudioCadEditor } from './studio-cad-editor';
+import { StudioImages } from './studio-images';
 
 // DJAZZI(12/10/2026): the new More entry must open a real project chooser,
 // while chat file cards keep going straight to the existing Studio player.
@@ -76,6 +77,7 @@ export function StudioLibrary() {
       style={{ minHeight: 48, paddingHorizontal: 16, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ fontSize: 16, fontWeight: '600', color: colors.onAccent }}>Prepare a video</Text>
     </Pressable>
+    <StudioImages />
     </ScrollView>
   </SafeAreaView></SafeAreaProvider>;
 }
