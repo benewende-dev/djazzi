@@ -49,6 +49,37 @@ function apiError(status: number, data: unknown, config: unknown, headers: Recor
     return Object.assign(error, { status, code: status, config, response: { status, data, headers, config } });
 }
 
+/** The part of googleapis' request options this client reads. */
+interface RequestOptions {
+    url?: string | URL;
+    method?: string;
+    params?: Record<string, unknown>;
+    data?: unknown;
+    retryConfig?: {
+        currentRetryAttempt?: number;
+        shouldRetry?: (err: never) => boolean | Promise<boolean>;
+        retryBackoff?: (err: never, delayMs: number) => Promise<void>;
+    };
+}
+
+/**
+ * The caller's own retry hooks, as gaxios runs them (gaxios retry.ts). The
+ * Gmail client puts its rate-limit handling there (GoogleClientFactory
+ * .gmailClient): one short retry, then the cooldown the sync loops wait out.
+ * Without this, a 429 through Composio never arms that cooldown and the sync
+ * asks Gmail again every 30 s, which keeps Gmail's lockout running (08/12/2026).
+ * Only callers that give a `shouldRetry` are retried; the rest fail at once.
+ */
+async function shouldRetry(opts: RequestOptions, error: Error): Promise<boolean> {
+    const config = opts.retryConfig;
+    if (!config?.shouldRetry) return false;
+    config.currentRetryAttempt ??= 0;
+    if (!(await config.shouldRetry(error as never))) return false;
+    config.currentRetryAttempt += 1;
+    await config.retryBackoff?.(error as never, 0);
+    return true;
+}
+
 export class ComposioGoogleAuth extends OAuth2Client {
     // One implementation for both upstream overloads (promise, or callback).
     /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
@@ -58,7 +89,7 @@ export class ComposioGoogleAuth extends OAuth2Client {
         done.then((res) => callback(null, res), (err: Error) => callback(err));
     }
 
-    private async viaComposio(opts: { url?: string | URL; method?: string; params?: Record<string, unknown>; data?: unknown }) {
+    private async viaComposio(opts: RequestOptions): Promise<unknown> {
         const url = absoluteUrl(opts.url ?? '', opts.params);
         const slug = toolkitFor(url);
         const account = slug ? activeAccount(slug) : null;
@@ -68,7 +99,9 @@ export class ComposioGoogleAuth extends OAuth2Client {
         const res = await composioProxy({ accountId: account.id, url, method: opts.method ?? 'GET', body: opts.data });
         const headers = res.headers;
         if (res.status < 200 || (res.status >= 300 && res.status !== 304)) {
-            throw apiError(res.status, res.data, opts, headers);
+            const error = apiError(res.status, res.data, opts, headers);
+            if (await shouldRetry(opts, error)) return this.viaComposio(opts);
+            throw error;
         }
         return { data: res.data, status: res.status, statusText: '', headers, config: opts, request: { responseURL: url } };
     }
