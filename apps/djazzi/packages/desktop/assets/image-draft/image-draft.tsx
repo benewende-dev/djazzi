@@ -19,12 +19,24 @@ export function ImageDraft({ aspect, startedAt }: { aspect: number; startedAt: n
     const id = window.setInterval(() => setNow(Date.now()), 250)
     return () => window.clearInterval(id)
   }, [])
+  const labelId = React.useId()
   const { percent, label } = imageProgress(now - Math.min(startedAt || now, now))
+  // Only the stage is read aloud; the share is a progress bar, read on demand
+  // (09/12/2026, review: a live share was announced every second). A tall
+  // image keeps its draft within 60 % of the window's height.
   return (
-    <div className="flex w-full max-w-md flex-col gap-2" role="status" aria-live="polite" data-image-draft>
+    <div className="flex w-full max-w-md flex-col gap-2" data-image-draft>
       <style>{CSS}</style>
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <div className="relative w-full overflow-hidden rounded-xl border border-border bg-muted" style={{ aspectRatio: String(aspect) }}>
+      <p id={labelId} className="text-sm text-muted-foreground" aria-live="polite">{label}</p>
+      <div
+        className="relative w-full overflow-hidden rounded-xl border border-border bg-muted"
+        style={{ aspectRatio: String(aspect), maxWidth: `calc(60vh * ${aspect})` }}
+        role="progressbar"
+        aria-labelledby={labelId}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
         <div className="djazzi-image-draft-dots absolute inset-0" />
         <span className="absolute bottom-3 left-3 rounded-full bg-background px-2 py-0.5 text-xs tabular-nums text-muted-foreground" data-no-translate>
           {percent}{' '}%

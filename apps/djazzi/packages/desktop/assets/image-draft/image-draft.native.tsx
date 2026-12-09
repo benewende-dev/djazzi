@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Text, View, type LayoutChangeEvent } from 'react-native';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { useReducedMotion } from '@/components/agent-avatar';
 import { interfaceText } from '@/djazzi-i18n/mobile/runtime';
@@ -13,7 +13,9 @@ import { imageProgress } from './progress';
 
 const STEP = 14;
 
-function Dots({ width, height, color, radius }: { width: number; height: number; color: string; radius: number }) {
+// Drawn once per size and colour: the share ticks every 250 ms and must not
+// redraw thousands of dots with it (09/12/2026, review).
+const Dots = memo(function Dots({ width, height, color, radius }: { width: number; height: number; color: string; radius: number }) {
   const cols = Math.floor(width / STEP);
   const rows = Math.floor(height / STEP);
   const x0 = (width - (cols - 1) * STEP) / 2;
@@ -23,12 +25,26 @@ function Dots({ width, height, color, radius }: { width: number; height: number;
     dots.push(<Circle key={`${r}-${c}`} cx={x0 + c * STEP} cy={y0 + r * STEP} r={radius} fill={color} />);
   }
   return <Svg width={width} height={height}>{dots}</Svg>;
+});
+
+// When each image call began, kept across the screen's comings and goings:
+// back on the chat, the draft resumes where it was instead of at 0 %.
+const STARTED = new Map<string, number>();
+function startOf(id: string): number {
+  let at = STARTED.get(id);
+  if (at === undefined) {
+    at = Date.now();
+    STARTED.set(id, at);
+    if (STARTED.size > 50) STARTED.delete(STARTED.keys().next().value as string);
+  }
+  return at;
 }
 
-export function ImageDraft({ aspect }: { aspect: number }) {
+export function ImageDraft({ id, aspect }: { id: string; aspect: number }) {
   const colors = useColors();
   const still = useReducedMotion();
-  const started = useRef(Date.now()).current;
+  const screen = useWindowDimensions();
+  const started = useMemo(() => startOf(id), [id]);
   const [now, setNow] = useState(started);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const sweep = useRef(new Animated.Value(0)).current;
@@ -47,8 +63,8 @@ export function ImageDraft({ aspect }: { aspect: number }) {
   const { percent, label } = imageProgress(now - started);
   const share = String(percent) + '\u202f%';
   const band = size ? size.width * 0.3 : 0;
-  const x = sweep.interpolate({ inputRange: [0, 1], outputRange: size ? [-band, size.width] : [0, 0] });
-  const back = Animated.multiply(x, -1);
+  const x = useMemo(() => sweep.interpolate({ inputRange: [0, 1], outputRange: size ? [-band, size.width] : [0, 0] }), [sweep, size, band]);
+  const back = useMemo(() => Animated.multiply(x, -1), [x]);
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     if (!size || size.width !== width || size.height !== height) setSize({ width, height });
@@ -57,7 +73,7 @@ export function ImageDraft({ aspect }: { aspect: number }) {
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel={interfaceText(label)} accessibilityValue={{ min: 0, max: 100, now: percent }} style={{ gap: 8, width: '100%', maxWidth: 420 }}>
       <Text style={{ fontSize: 14, color: colors.tertiaryLabel }}>{interfaceText(label)}</Text>
-      <View onLayout={onLayout} style={{ width: '100%', aspectRatio: aspect, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.secondaryBackground, borderWidth: 1, borderColor: colors.separator }}>
+      <View onLayout={onLayout} style={{ width: '100%', maxWidth: Math.round(screen.height * 0.6 * aspect), aspectRatio: aspect, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.secondaryBackground, borderWidth: 1, borderColor: colors.separator }}>
         {size && <Dots width={size.width} height={size.height} color={colors.tertiaryLabel} radius={1.2} />}
         {size && !still && (
           <Animated.View style={{ position: 'absolute', top: 0, bottom: 0, width: band, overflow: 'hidden', transform: [{ translateX: x }] }}>
