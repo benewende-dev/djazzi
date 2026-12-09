@@ -3747,6 +3747,7 @@ export const FR: Dictionary = {
     "Curating $1 knowledge note": "Mise en ordre de $1 note de connaissances",
     "Curating $1 knowledge notes": "Mise en ordre de $1 notes de connaissances",
     "Curation complete: $1/$2 notes consolidated": "Mise en ordre terminée : $1/$2 notes regroupées",
+    "Curated $1": "Note mise en ordre : $1",
     "Curation failed for $1": "Échec de la mise en ordre de $1",
     "Error processing agent notes": "Erreur pendant le traitement des notes d’agent",
     "Error processing batch $1": "Erreur pendant le traitement du lot $1",

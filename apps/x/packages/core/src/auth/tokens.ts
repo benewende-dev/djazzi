@@ -55,8 +55,9 @@ async function performRefresh(tokens: OAuthTokens): Promise<OAuthTokens> {
         );
     } catch (err) {
         if (!isInvalidGrant(err)) throw err;
-        // Another process may have rotated the refresh token meanwhile (the
-        // record then holds a newer one): that is not a dead session.
+        // DJAZZI(09/12/2026): another process may have rotated the refresh
+        // token meanwhile (the record then holds a newer one): that is not a
+        // dead session.
         const latest = (await oauthRepo.read('rowboat')).tokens;
         if (latest?.refresh_token && latest.refresh_token !== tokens.refresh_token) return latest;
         // The login desk no longer knows this session (revoked, or signed
