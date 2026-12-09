@@ -77,6 +77,12 @@ export function refreshSpacesOrgs(): Promise<void> {
             const withSpaces = await Promise.all(
                 records.map(async (org): Promise<OrgWithSpaces> => {
                     const previous = orgsState.orgs.find((o) => o.id === org.id)
+                    // DJAZZI(09/12/2026): a dead session (org.authError) waits for
+                    // "Sign in again" — listing would fail the same way every 30 s.
+                    if (org.authError) {
+                        const { error: _e, reconnecting: _r, ...kept } = previous ?? { spaces: [], directs: [], directLabels: {} }
+                        return { ...kept, ...org }
+                    }
                     try {
                         const { spaces: list, groupChat } = await window.ipc.invoke('spaces:listSpaces', { orgId: org.id, includeDirect: true })
                         const shared = list.filter((s) => s.kind !== 'direct')
@@ -115,7 +121,7 @@ export function refreshSpacesOrgs(): Promise<void> {
             )
             if (revision !== membershipRevision) { orgsDirty = true; return }
             for (const org of withSpaces) {
-                if (org.error || org.reconnecting) continue
+                if (org.error || org.reconnecting || org.authError) continue
                 const current = new Set([...org.spaces, ...org.directs].map(s => s.id))
                 const previous = orgsState.orgs.find(o => o.id === org.id)
                 for (const old of [...(previous?.spaces ?? []), ...(previous?.directs ?? [])]) {
@@ -132,7 +138,7 @@ export function refreshSpacesOrgs(): Promise<void> {
             orgsRefreshedAt = Date.now()
             // The org-owned read state rides the same moment: one snapshot per
             // reachable org, folded live from here on (spaces-read-state).
-            for (const org of withSpaces) if (!org.error && !org.reconnecting) void loadUnread(org.id, org.memberId)
+            for (const org of withSpaces) if (!org.error && !org.reconnecting && !org.authError) void loadUnread(org.id, org.memberId)
         } catch (err) {
             // The server list itself failed: keep the listing, flag it, retry.
             const message = err instanceof Error ? err.message : String(err)
@@ -626,6 +632,7 @@ function syncFeedSubscriptions(): void {
     wireFeedBus()
     const wanted = new Set<string>()
     for (const org of orgsState.orgs) {
+        if (org.authError) continue // DJAZZI(09/12/2026): no live socket on a dead session.
         for (const space of [...org.spaces, ...org.directs]) {
             const key = liveKey(org.id, space.id)
             wanted.add(key)

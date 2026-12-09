@@ -36,6 +36,7 @@ const MENU: Record<string, string> = {
   'Downloading Update…': 'Téléchargement de la mise à jour…',
   'Check for Updates…': 'Rechercher des mises à jour…',
   'Check for Updates on GitHub…': 'Rechercher des mises à jour sur GitHub…',
+  'The new version was downloaded but could not be installed. Download it from the website.': 'La nouvelle version a été téléchargée mais n’a pas pu être installée. Téléchargez-la sur djazzi.com.',
   'Background Agents': 'Agents en arrière-plan',
   'Chat History': 'Historique des discussions',
   'Live Notes': 'Notes vivantes',

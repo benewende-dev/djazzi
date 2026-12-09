@@ -10,6 +10,22 @@ const CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 let status: UpdaterStatus = { state: "disabled", version: "", reason: "dev" };
 
+// DJAZZI(09/12/2026, 0.6.6 → 0.6.7): set when the feed offers an update during
+// the current check. Squirrel.Mac reports a downloaded bundle that fails its
+// code-signature check as "update-not-available", which read as "You're up to
+// date".
+let offeredThisCheck = false;
+// DJAZZI(09/12/2026): once a download was refused, the 10-minute tick stops —
+// it downloaded the whole app again, only to be refused again. The manual
+// check still works, and the next launch tries afresh.
+let refusedAfterDownload = false;
+
+/** "0.7.7" from Squirrel.Windows, "v0.7.7" or "Rowboat 0.7.7" from Squirrel.Mac (the release title). */
+function versionOf(releaseName: string | undefined): string | undefined {
+  if (!releaseName) return undefined;
+  return releaseName.match(/\d+\.\d+\.\d+[\w.-]*/)?.[0] ?? releaseName;
+}
+
 const statusListeners = new Set<(status: UpdaterStatus) => void>();
 
 function setStatus(next: Omit<UpdaterStatus, "version">): void {
@@ -86,12 +102,24 @@ export function initUpdater(): void {
   status = { state: "idle", version };
 
   autoUpdater.on("checking-for-update", () => {
+    offeredThisCheck = false;
     setStatus({ state: "checking", lastCheckedAt: status.lastCheckedAt });
   });
   autoUpdater.on("update-available", () => {
+    offeredThisCheck = true;
     setStatus({ state: "downloading" });
   });
   autoUpdater.on("update-not-available", () => {
+    if (offeredThisCheck) {
+      // The download happened but Squirrel refused the bundle: say so, the
+      // person has to install the new version by hand.
+      offeredThisCheck = false;
+      refusedAfterDownload = true;
+      const message = "The new version was downloaded but could not be installed. Download it from the website.";
+      setStatus({ state: "error", error: message, lastCheckedAt: Date.now() });
+      capture("update_failed", { message: "refused_after_download" });
+      return;
+    }
     setStatus({ state: "idle", lastCheckedAt: Date.now() });
   });
   autoUpdater.on("update-downloaded", (_event, releaseNotes, releaseName) => {
@@ -100,7 +128,7 @@ export function initUpdater(): void {
     // name. When notes are missing the card shows a static fallback line.
     setStatus({
       state: "ready",
-      newVersion: releaseName || undefined,
+      newVersion: versionOf(releaseName),
       releaseNotes: releaseNotes || undefined,
     });
     showReadyBadge();
@@ -109,7 +137,7 @@ export function initUpdater(): void {
     // after publish (update.electronjs.org caching widens that window).
     // Refresh from the GitHub API; on failure the snapshot (or the card's
     // static fallback line) stands.
-    void backfillReleaseNotes(releaseName || undefined);
+    void backfillReleaseNotes(versionOf(releaseName));
   });
   autoUpdater.on("error", (err) => {
     setStatus({ state: "error", error: err.message, lastCheckedAt: status.lastCheckedAt });
@@ -127,13 +155,13 @@ export function initUpdater(): void {
   // check: a tick is a no-op while a check/download is in flight or an
   // update is already staged.
   checkForUpdates();
-  setInterval(checkForUpdates, CHECK_INTERVAL_MS);
+  setInterval(() => { if (!refusedAfterDownload) checkForUpdates(); }, CHECK_INTERVAL_MS);
 }
 
 /**
  * Replace the staged update's release notes with the current GitHub release
- * body. releaseName is "0.7.7" from Squirrel.Windows and "v0.7.7" from
- * Squirrel.Mac — normalize to the tag form.
+ * body. releaseName is already a bare version (versionOf) — normalize to the
+ * tag form.
  */
 async function backfillReleaseNotes(releaseName: string | undefined): Promise<void> {
   if (!releaseName) return;
