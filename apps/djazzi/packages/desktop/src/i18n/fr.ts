@@ -3218,6 +3218,12 @@ export const FR: Dictionary = {
     "Generate image": "Générer une image",
     "Image created": "Image créée",
     "Creating the image": "Création de l’image…",
+    // L’ébauche pendant la création d’une image (assets/image-draft, 09/12/2026).
+    "Sketching the first draft": "Création de la première ébauche",
+    "Placing the shapes": "Mise en place des formes",
+    "Adding colour and light": "Ajout des couleurs et de la lumière",
+    "Refining the details": "Affinage des détails",
+    "Finishing touches": "Dernières retouches",
     "Creation started": "Création lancée",
     "Starting the creation": "Lancement de la création…",
     "Checked the creation": "Création vérifiée",

@@ -679,6 +679,8 @@ export function desktopPlan() {
       ['assets/desktop/agent-activity.ts', `${renderer}/lib/djazzi-agent-activity.ts`],
       ['assets/desktop/agent-activity.fixture.tsx', `${renderer}/components/turn-activity-indicator.test.tsx`],
       ...ORB_FILES.map((f) => [`assets/orbs/${f}`, `${renderer}/components/djazzi-orbs/${f}`]),
+      // DJAZZI(09/12/2026): the draft that stands where an image will appear while Djazzi makes it.
+      ...['progress.ts', 'image-draft.tsx'].map((f) => [`assets/image-draft/${f}`, `${renderer}/components/djazzi-image-draft/${f}`]),
       ['assets/icon.icns', `${main}/icons/icon.icns`],
       ['assets/icon.ico', `${main}/icons/icon.ico`],
       ['assets/icon.png', `${main}/icons/icon.png`],
@@ -1055,6 +1057,9 @@ export function mobilePlan() {
       edit(`${mobile}/src/app/chat.tsx`, "                onRetry={ref.turnId === latestTurnId && !sending && !latestStreaming ? (definition) => void retry(definition) : undefined}\n", "                onRetry={ref.turnId === latestTurnId && !sending && !latestStreaming ? (definition) => void retry(definition) : undefined}\n                onInfo={onTurnInfo}\n                hidden={(() => { const i = turnRefs.indexOf(ref); const me = turnInfo[ref.turnId]; const next = turnRefs[i + 1] ? turnInfo[turnRefs[i + 1].turnId] : undefined; return !!me?.ended && !!me.text && next?.text === me.text; })()}\n"),
       // DJAZZI(12/11/2026): « Stopped. » and the attachments' line had no colour: black on a dark screen.
       edit(`${mobile}/src/components/turn-view.tsx`, "  meta: { opacity: 0.5, fontSize: 13 },", "  meta: { fontSize: 13, color: '#8e8e93' },"),
+      // DJAZZI(09/12/2026): while an image is being made, its draft stands where the picture will appear (assets/image-draft).
+      edit(`${mobile}/src/components/turn-view.tsx`, "import { latestPlan } from '@/lib/work-plan';", "import { latestPlan } from '@/lib/work-plan';\nimport { ImageDraft } from './djazzi-image-draft/image-draft';\nimport { IMAGE_TOOL, imageAspect } from './djazzi-image-draft/progress';"),
+      edit(`${mobile}/src/components/turn-view.tsx`, '      {answerCall && (', "      {!state.terminal && !!streaming && state.toolCalls.filter((tc) => tc.toolName === IMAGE_TOOL && !tc.result).map((tc) => (\n        <ImageDraft key={tc.toolCallId} aspect={imageAspect(tc.input)} />\n      ))}\n      {answerCall && ("),
       // DJAZZI(12/11/2026): the first name given at the welcome (welcome.tsx), ready to send in the first chat with Djazzi, which asks for it.
       edit(`${mobile}/src/app/chat.tsx`, "import { WebChatWelcome, useWebWide } from '@/components/djazzi-web-frame';", "import { WebChatWelcome, useWebWide } from '@/components/djazzi-web-frame';\nimport AsyncStorage from '@react-native-async-storage/async-storage';\nimport { __djazziT as sayName } from '@/djazzi-i18n/mobile/runtime';\nimport { NAME_KEY } from '@/components/djazzi-welcome';"),
       edit(`${mobile}/src/app/chat.tsx`, "  useEffect(() => { if (initialDraft) setDraft(initialDraft); }, [initialDraft]);\n", "  useEffect(() => { if (initialDraft) setDraft(initialDraft); }, [initialDraft]);\n  useEffect(() => {\n    if (id || agent || embedded) return;\n    void AsyncStorage.getItem(NAME_KEY).then((given) => {\n      if (!given) return;\n      void AsyncStorage.removeItem(NAME_KEY);\n      setDraft((d) => d || sayName('My name is $1.', [given]));\n    }).catch(() => {});\n  }, [id, agent, embedded]);\n"),
@@ -1080,6 +1085,8 @@ export function mobilePlan() {
       ['assets/motion/djazzi-mark.native.tsx', `${mobile}/src/components/djazzi-mark.tsx`],
       ['assets/motion/djazzi-logo.native.tsx', `${mobile}/src/components/djazzi-logo.tsx`],
       ...[...ORB_FILES, 'thinking-orb.native.tsx'].map((f) => [`assets/orbs/${f}`, `${mobile}/src/components/djazzi-orbs/${f}`]),
+      ['assets/image-draft/progress.ts', `${mobile}/src/components/djazzi-image-draft/progress.ts`],
+      ['assets/image-draft/image-draft.native.tsx', `${mobile}/src/components/djazzi-image-draft/image-draft.tsx`],
       ['assets/mobile/home.tsx', `${mobile}/src/app/(tabs)/home.tsx`],
       ['assets/mobile/tabs-layout.tsx', `${mobile}/src/app/(tabs)/_layout.tsx`],
       ['assets/mobile/work-home.tsx', `${mobile}/src/app/(tabs)/more.tsx`],
