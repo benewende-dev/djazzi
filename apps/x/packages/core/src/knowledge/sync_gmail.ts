@@ -89,6 +89,11 @@ export type {
 const SYNC_INTERVAL_MS = 30 * 1000; // Check every 30 seconds
 const REQUIRED_SCOPE = 'https://www.googleapis.com/auth/gmail.modify';
 const RECENT_BACKFILL_INTERVAL_MS = 15 * 60 * 1000;
+// pruneInboxCache pages threads.list over the whole inbox: every 30 s tick
+// it cost a big mailbox hundreds of quota units, the likeliest trigger of the 429
+// (09/12/2026). An archive made elsewhere now leaves the cache within 5 min.
+const INBOX_PRUNE_INTERVAL_MS = 5 * 60 * 1000;
+let lastInboxPruneMs = 0;
 
 async function getGmailClientOrThrow() {
     const auth = await GoogleClientFactory.getClient();
@@ -1494,7 +1499,10 @@ async function performSync() {
         if (!gmailQuotaTight()) {
             // Keep inbox_lists/ in lock-step with Gmail's INBOX label —
             // remove cache files for threads that were archived/trashed elsewhere.
-            await pruneInboxCache(auth);
+            if (Date.now() - lastInboxPruneMs >= INBOX_PRUNE_INTERVAL_MS) {
+                lastInboxPruneMs = Date.now();
+                await pruneInboxCache(auth);
+            }
 
             // Backfill classification verdicts onto any markdown the main sync
             // paths missed — the knowledge graph holds unstamped files forever.
