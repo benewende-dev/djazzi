@@ -38,7 +38,7 @@ function mount(posted: spaces.Task, writable = true) {
     )
 }
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.useRealTimers() })
 beforeEach(() => {
     resetTaskStore()
     onOpenTask.mockClear()
@@ -49,6 +49,9 @@ beforeEach(() => {
 
 describe('the task card', () => {
     it('shows the task: title, status, description, who has it, who reviews it, when it is due and how many outputs', () => {
+        // The due date is read against today: pin today, or the test breaks on Dec 10.
+        vi.useFakeTimers({ toFake: ['Date'] })
+        vi.setSystemTime(new Date('2026-11-01T12:00:00'))
         mount(task({ description: 'Everything before 1.3', status: 'in_progress', assignee: 'gagan', reviewer: 'arjun', due: '2026-12-10', outputs: [{ title: 'PR', url: 'https://example.com/1' }, { title: 'Doc', url: 'https://example.com/2' }] }))
         expect(screen.getByText('Ship the launch')).toBeInTheDocument()
         expect(screen.getByText('In progress')).toBeInTheDocument()

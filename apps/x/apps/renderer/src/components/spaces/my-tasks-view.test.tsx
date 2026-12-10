@@ -25,11 +25,14 @@ const task = (id: string, spaceId: string, patch: Partial<spaces.Task> = {}): sp
 const [onOpenTask, onOpenSpaceTasks] = [vi.fn(), vi.fn()]
 const mount = () => render(<MyTasksView org={org} onOpenTask={onOpenTask} onOpenSpaceTasks={onOpenSpaceTasks} />)
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.useRealTimers() })
 beforeEach(() => { resetTaskStore(); onOpenTask.mockClear(); onOpenSpaceTasks.mockClear() })
 
 describe('My tasks', () => {
     it('lists the caller’s tasks grouped by space, in the rail’s order, with a count', () => {
+        // The due date is read against today: pin today, or the test breaks on Dec 10.
+        vi.useFakeTimers({ toFake: ['Date'] })
+        vi.setSystemTime(new Date('2026-11-01T12:00:00'))
         mine.entry = { loaded: true, tasks: [task('a', 'D1'), task('b', 'S2', { status: 'blocked', blocked: 'needs a key' }), task('c', 'S1', { due: '2026-12-10' }), task('d', 'S2')] }
         mount()
         expect(screen.getByRole('heading', { name: /My tasks/ })).toHaveTextContent('4')
