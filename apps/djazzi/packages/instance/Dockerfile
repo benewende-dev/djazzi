@@ -27,12 +27,15 @@ RUN corepack enable && corepack prepare pnpm@10.20.0 --activate \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 
-# 1. Harbor's protocol package: @x/shared links it.
+# 1. Harbor's protocol and agent-runtime packages: @x/shared links both.
+# DJAZZI(03/12/2026): the upstream sync of 03/12 (#227) moved the agent loop
+# into @rowboat/agent-runtime (upstream #1469); without it @x/shared no longer builds.
 COPY apps/harbor/package.json apps/harbor/pnpm-lock.yaml apps/harbor/pnpm-workspace.yaml apps/harbor/tsconfig.base.json apps/harbor/
 COPY apps/harbor/packages/protocol apps/harbor/packages/protocol
+COPY apps/harbor/packages/agent-runtime apps/harbor/packages/agent-runtime
 COPY apps/harbor/packages/server/package.json apps/harbor/packages/server/
-RUN cd apps/harbor && pnpm install --frozen-lockfile --filter @rowboat/spaces-protocol \
- && pnpm --filter @rowboat/spaces-protocol build
+RUN cd apps/harbor && pnpm install --frozen-lockfile --filter @rowboat/spaces-protocol --filter @rowboat/agent-runtime \
+ && pnpm --filter @rowboat/spaces-protocol --filter @rowboat/agent-runtime build
 
 # 2. rowboat-server and what it needs, then its self-contained bundle. The
 # agent speaks of itself as Djazzi: the brand is applied to this copy of
@@ -48,8 +51,10 @@ COPY apps/djazzi/packages/desktop/assets/rea-config.ts apps/djazzi/packages/desk
 COPY apps/djazzi/packages/desktop/assets/rea-runtime.ts apps/djazzi/packages/desktop/assets/rea-runtime.ts
 COPY apps/djazzi/packages/desktop/assets/rea-scope.ts apps/djazzi/packages/desktop/assets/rea-scope.ts
 RUN node apps/djazzi/packages/desktop/scripts/brand.mjs --yes --only core
+# DJAZZI(24/11/2026): core and the server import @x/spaces-client (Rowboat, 23/11), built after shared.
 RUN cd apps/x && pnpm install --frozen-lockfile --filter "@x/server..." \
  && (cd packages/shared && npm run build) \
+ && (cd packages/spaces-client && npm run build) \
  && (cd packages/core && npm run build) \
  && (cd apps/server && npm run build && node scripts/build-headless.mjs) \
  && (cd apps/server/dist-headless && npm install --omit=dev)
@@ -60,6 +65,11 @@ COPY apps/djazzi/packages/instance apps/djazzi/packages/instance
 COPY apps/djazzi/packages/control/package.json apps/djazzi/packages/control/
 RUN cd apps/djazzi && pnpm install --frozen-lockfile --filter @djazzi/instance \
  && pnpm --filter @djazzi/instance build
+# The skill library (library.ts): fetched at the pinned commits, only the
+# folders it borrows, then the clones are dropped.
+COPY apps/djazzi/scripts/skill-library.py apps/djazzi/scripts/library-sources.json apps/djazzi/scripts/
+RUN python3 -I apps/djazzi/scripts/skill-library.py /tmp/library-cache apps/djazzi/packages/instance/library \
+ && rm -rf /tmp/library-cache
 
 FROM node:22-bookworm-slim
 # The Chat builds projects here (03/10/2026): git and Python beside Node.
@@ -92,5 +102,7 @@ COPY --from=rea-providers /opt/djazzi-analysis /opt/djazzi-analysis
 COPY --from=build /src/apps/x/apps/server/dist-headless ./server
 COPY --from=build /src/apps/djazzi/packages/instance/package.json ./instance/package.json
 COPY --from=build /src/apps/djazzi/packages/instance/dist ./instance/dist
+# The skill library (library.ts): copied into the workdir on boot.
+COPY --from=build /src/apps/djazzi/packages/instance/library ./instance/library
 EXPOSE 8080
 CMD ["node", "/app/instance/dist/main.js"]

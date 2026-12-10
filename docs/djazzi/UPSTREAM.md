@@ -76,7 +76,7 @@ Harbor a une échelle de migrations append-only et numérotée (`apps/harbor/pac
 Une synchro de 60 commits se relit ; une synchro de 600 se subit. Deux chemins :
 
 - **Automatique.** `.github/workflows/djazzi-upstream-sync.yml` tourne le lundi à 06:00 UTC (ou à la demande depuis l'onglet Actions).
-  - Si la fusion est propre, il pousse `sync/upstream-AAAA-MM-JJ`, ouvre la PR et lance les tests.
+  - Si la fusion est propre, il pousse `sync/upstream-AAAA-MM-JJ`, ouvre la PR et lance les tests : ceux de l'upstream (`x-tests.yml`) et ceux de Djazzi (`djazzi-tests.yml`), qui vérifient que la marque s'applique encore.
   - S'il y a conflit, il ouvre une issue avec la liste des fichiers, et le run passe au rouge.
 - **Manuel.** `scripts/djazzi-sync-upstream.sh [ref]`. Ce script prépare la même branche en local, sans rien pousser.
 
@@ -94,6 +94,18 @@ Du 05/10 au 23/11/2026, le workflow du lundi a échoué huit fois de suite sur d
 - **Le workflow du lundi** écrit ce rapport dans le résumé de son run, dans la PR de synchro, et dans l'issue de conflit quand les Issues sont actives.
 - **Une tâche planifiée sur l'ordinateur du fondateur** (app Claude, le lundi) lance la veille et lit le dernier run du workflow, et le prévient en français : combien de commits attendent, ce qui touche une zone sensible, et si le run est rouge.
 - **On ne laisse pas passer deux semaines rouges.** Un run rouge veut dire : synchro en local cette semaine (`scripts/djazzi-sync-upstream.sh`, §5).
+
+### 4 ter. Mettre une synchro en production (03/12/2026)
+
+La synchro du 03/12/2026 apportait les deux pièges d'une mise en production : la migration `067-orgs-return`, qui range toutes les données de Harbor dans une organisation et renomme des tables, et le retrait de `/v1/contacts`, que lisaient le bureau et le téléphone déjà installés. Une synchro qui **ajoute une migration à Harbor** ou **retire une route du serveur** (la veille du §4 bis les signale) part donc ainsi, chaque étape avec le oui du fondateur :
+
+1. la PR est fusionnée, CI verte ;
+2. la base de Harbor en production est sauvegardée juste avant ;
+3. Harbor est déployé (la migration tourne au démarrage), puis on ouvre un espace existant pour vérifier ;
+4. le bureau et le téléphone qui suivent le nouveau serveur sont publiés le même jour, pour que les versions installées ne restent pas face à une route disparue ;
+5. on vérifie dans l'app installée : connexion, un espace, ajouter quelqu'un, une mention de @djazzi.
+
+Les écrans que l'upstream ajoute ne vont pas au grand public dans son style : ils attendent une maquette validée à notre style, comme tout changement visuel (`apps/djazzi/AGENTS.md`).
 
 ### Réglages GitHub à faire une fois (🧑)
 

@@ -1,11 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
-import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { composio } from '@x/shared';
 
+import { connectAccount } from '@/lib/composio-connect';
 import { useConnection } from '@/lib/connection';
 import { searchKey } from '@/lib/team-directory';
 import { useColors } from '@/theme/colors';
@@ -16,6 +16,10 @@ import { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';
 // the foot. Google, Microsoft and Fireflies connect directly (the sign-in
 // opens on the linked computer, which keeps the keys); the others go through
 // Composio when the computer has it, the sign-in then opens on the phone.
+// DJAZZI(29/11/2026): with Composio on, Gmail, Google Calendar, Drive and
+// Outlook go through it too, as on the desktop: the sign-in opens over the
+// app and closes by itself once connected (composio-connect.ts). Nothing
+// opens on the computer any more, which may be off.
 
 type Item = { key: string; name: string; detail: string; kind: string; logo?: string; icon?: string; native: boolean };
 
@@ -24,6 +28,8 @@ const NATIVE: Item[] = [
   { key: 'microsoft', name: 'Microsoft', detail: 'Outlook, Calendar', kind: 'productivity', icon: 'sf:tray', native: true },
   { key: 'fireflies-ai', name: 'Fireflies', detail: 'Meeting notes', kind: 'communication', icon: 'sf:mic', native: true },
 ];
+/** Shown first, before the other apps (29/11/2026). */
+const MAIN_TOOLKITS = ['gmail', 'googlecalendar', 'outlook', 'googledrive'];
 const KINDS = ['all', 'communication', 'productivity', 'crm', 'social', 'storage', 'development', 'marketing', 'finance', 'support', 'design'] as const;
 const KIND_LABEL: Record<(typeof KINDS)[number], string> = {
   all: 'All', communication: 'Communication', productivity: 'Productivity', crm: 'CRM', social: 'Social networks',
@@ -57,12 +63,15 @@ export default function ConnectAppsScreen() {
   }, [rpc]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const items = useMemo<Item[]>(() => [
-    ...NATIVE,
-    ...(composioOn ? composio.CURATED_TOOLKITS.filter(t => !['gmail', 'googlecalendar', 'googledrive', 'outlook'].includes(t.slug)).map(t => ({
+  const items = useMemo<Item[]>(() => {
+    if (!composioOn) return NATIVE;
+    const rank = (slug: string) => { const i = MAIN_TOOLKITS.indexOf(slug); return i < 0 ? MAIN_TOOLKITS.length : i; };
+    const toolkits = [...composio.CURATED_TOOLKITS].sort((a, b) => rank(a.slug) - rank(b.slug)).map(t => ({
       key: t.slug, name: t.displayName, detail: logos[t.slug]?.detail ?? '', kind: t.category, logo: logos[t.slug]?.logo, native: false,
-    })) : []),
-  ], [composioOn, logos]);
+    }));
+    // Google and Microsoft come through Composio; Fireflies stays direct.
+    return [...toolkits, ...NATIVE.filter(n => n.key === 'fireflies-ai')];
+  }, [composioOn, logos]);
   const isOn = (item: Item) => item.native ? !!native[item.key] : linked.has(item.key);
   const count = items.filter(isOn).length;
   const needle = searchKey(query);
@@ -87,12 +96,8 @@ export default function ConnectAppsScreen() {
         if (!result.success) throw new Error(result.error);
         Alert.alert(translate('Continue on your computer'), translate('The sign-in page for $1 opened on your computer.', [item.name]));
       } else {
-        const started = await rpc.call('composio:initiate-connection', { toolkitSlug: item.key });
-        if (!started.success) throw new Error(started.error);
-        if (started.redirectUrl) {
-          await WebBrowser.openBrowserAsync(started.redirectUrl);
-          if (started.connectedAccountId) await rpc.call('composio:sync-connection', { toolkitSlug: item.key, connectedAccountId: started.connectedAccountId }).catch(() => {});
-        }
+        const result = await connectAccount(rpc, item.key);
+        if (result.outcome === 'failed') throw new Error(result.error);
       }
       await load();
     } catch {

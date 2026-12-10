@@ -24,8 +24,9 @@ vi.mock('@/hooks/use-space-chat', () => ({
 vi.mock('@/hooks/use-space-members', () => ({ usePeopleOnline: () => fixture.online, useSpaceMembers: () => fixture.members, useOrgRoster: () => fixture.members, refreshMembers: vi.fn() }))
 vi.mock('@/hooks/use-space-invocations', () => ({ useSpaceInvocations: () => fixture.map }))
 vi.mock('@/hooks/use-space-boards', () => ({ noteListingFromEntries: vi.fn() }))
+vi.mock('@/hooks/use-org-settings', () => ({ useOrgSettings: () => ({}), canInvite: () => false }))
 vi.mock('@/lib/spaces-read-state', () => ({
-    useStreamReadOffset: () => 0, useReadStateVersion: () => 0,
+    useStreamReadOffset: () => 0, useReadStateVersion: () => 0, useUnfollowedThreads: () => new Set(),
     streamBadge: () => ({ unread: 0, forYou: 0 }), threadsBadge: () => ({ unread: 0, forYou: 0 }), threadBadge: () => ({ unread: 0, forYou: 0 }),
 }))
 vi.mock('@/lib/spaces-stream-view', () => ({ useStreamView: () => fixture.inline ? 'inline' : 'threads', getStreamView: () => 'threads' }))
@@ -35,20 +36,22 @@ vi.mock('@/components/spaces/thread-pane', () => ({ ThreadPane: ({ rootMessageId
     <div data-testid="thread" data-visible={visible}>{rootMessageId}<button onClick={onBack}>Back to list</button></div>,
 }))
 vi.mock('@/components/spaces/member-directory', () => ({ MemberDirectory: () => null }))
+vi.mock('@/components/spaces/space-browser', () => ({ SpaceBrowser: () => null }))
 vi.mock('@/components/spaces/agents-view', () => ({ AgentsView: () => null }))
 vi.mock('@/components/spaces/bookmarks', () => ({ BookmarksPanel: () => null }))
 vi.mock('@/components/spaces/files-tab', () => ({ FileColumn: () => null, TrashDialog: () => null, UploadFilesDialog: () => null }))
 vi.mock('@/components/spaces/scheduled-dialog', () => ({ ScheduledDialog: () => null }))
 vi.mock('@/components/spaces/add-members-dialog', () => ({ AddMembersDialog: () => null }))
-vi.mock('@/components/spaces/space-admin-dialogs', () => ({ ArchiveSpaceDialog: () => null, DeleteSpaceDialog: () => null }))
+vi.mock('@/components/spaces/space-admin-dialogs', () => ({ ArchiveSpaceDialog: () => null, DeleteSpaceDialog: () => null, SpaceVisibilityDialog: () => null }))
 vi.mock('@/components/spaces/invite-link', () => ({ InviteLinkPanel: () => null }))
 vi.mock('@/components/spaces/selection-copy', () => ({ SelectionCopy: () => null }))
+vi.mock('@/components/spaces/server-switcher', () => ({ ServerSwitcher: () => null }))
 vi.mock('@/components/spaces/activity-view', () => ({ ActivityView: () => null }))
 vi.mock('@/components/spaces/space-rail', () => ({ SpaceRail: () => <div data-testid="rail" /> }))
 vi.mock('@/components/spaces/start-here', () => ({ StartHere: () => <div data-testid="start-here" /> }))
 vi.mock('@/components/spaces/space-files-view', () => ({ SpaceFilesView: () => null }))
 vi.mock('@/components/spaces/space-search', () => ({ SpaceSearch: () => null }))
-vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: () => null }))
+vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: () => null, OrgMonogram: () => null }))
 vi.mock('@/components/spaces/member-admin', () => ({ MemberAdminProvider: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/components/spaces/invocation-lines', () => ({ SpaceInvocationsProvider: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/components/spaces/member-text', () => ({ SpaceMembersProvider: ({ children }: { children: ReactNode }) => children, SpaceProfilesProvider: ({ children }: { children: ReactNode }) => children }))
@@ -80,11 +83,11 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unst
 // One server (2026-11-09): with no selection — the web app's "/" — the server is the place,
 // so the sidebar is there, and an account with nothing in it lands on Start here.
 describe('an empty account', () => {
-    it('gets the sidebar and Start here, never a dead end', () => {
+    it('can browse open spaces from an empty org', () => {
         fixture.orgs = [{ ...fixture.org, spaces: [], directs: [] } as typeof fixture.org]
         render(<SpacesView selection={null} railSelection={{ kind: 'general' }} onRailSelect={vi.fn()} onSelect={vi.fn()} onSwitchSpace={vi.fn()} />)
         expect(screen.getByTestId('rail')).toBeInTheDocument()
-        expect(screen.getByTestId('start-here')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Browse spaces' })).toBeInTheDocument()
         expect(screen.queryByText(/No chat to open/)).toBeNull()
     })
 })
@@ -116,6 +119,17 @@ describe('Threads list and pane navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Threads' }))
         expect(screen.getByRole('button', { name: 'By me' })).toHaveAttribute('aria-pressed', 'true')
         expect(screen.getByRole('region', { name: 'Threads' }).scrollTop).toBe(240)
+    })
+    it('opens a thread from the rail alone in the main pane, and beside the stream otherwise (2026-12-07)', () => {
+        fixture.inline = true
+        const view = (rail: RailSelection) => <SpacesView selection={{ orgId: 'org', spaceId: 'space' }} railSelection={rail} onRailSelect={vi.fn()} onSelect={vi.fn()} onSwitchSpace={vi.fn()} />
+        const { rerender } = render(view({ kind: 'thread', rootMessageId: 'one', focus: true }))
+        expect(screen.getByTestId('thread')).toHaveTextContent('one')
+        expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'false')
+        expect(screen.queryByRole('separator', { name: 'Resize thread pane' })).toBeNull()
+        rerender(view({ kind: 'thread', rootMessageId: 'one' }))
+        expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'true')
+        expect(screen.getByRole('separator', { name: 'Resize thread pane' })).toBeInTheDocument()
     })
     it('returns from a narrow thread pane to the same list', () => {
         width = 600

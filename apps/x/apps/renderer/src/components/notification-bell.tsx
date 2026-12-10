@@ -50,11 +50,11 @@ export function NotificationBell({ className, onOpenChat }: { className?: string
         <button
           type="button"
           aria-label="Notifications"
-          className={cn('titlebar-no-drag relative rounded-md p-1.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground', className)}
+          className={cn('titlebar-no-drag relative rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground', className)}
         >
           <Bell className="size-4" />
           {unread > 0 ? (
-            <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground" data-no-translate>
+            <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-2xs font-semibold leading-4 text-primary-foreground" data-no-translate>
               {unread > 9 ? '9+' : unread}
             </span>
           ) : null}
@@ -62,16 +62,16 @@ export function NotificationBell({ className, onOpenChat }: { className?: string
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[340px] p-0">
         <div className="flex items-center justify-between border-b border-border px-3 py-2">
-          <span className="text-[13px] font-semibold">Notifications</span>
+          <span className="text-sm font-semibold">Notifications</span>
           {unread > 0 ? (
-            <button type="button" onClick={() => readAllNotifications()} className="text-[12px] text-muted-foreground hover:text-foreground">
+            <button type="button" onClick={() => readAllNotifications()} className="text-sm text-muted-foreground hover:text-foreground">
               Mark all as read
             </button>
           ) : null}
         </div>
         <div className="max-h-[420px] overflow-y-auto">
           {list.length === 0 ? (
-            <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">No notifications yet</p>
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">No notifications yet</p>
           ) : (
             list.map((n) => (
               <div
@@ -80,19 +80,19 @@ export function NotificationBell({ className, onOpenChat }: { className?: string
                 tabIndex={0}
                 onClick={() => tap(n)}
                 onKeyDown={(e) => { if (e.key === 'Enter') tap(n) }}
-                className={cn('flex cursor-default gap-2.5 border-b border-border px-3 py-2.5 last:border-b-0 hover:bg-foreground/[0.03]', !n.read && 'bg-primary/[0.05]')}
+                className={cn('flex cursor-default gap-2.5 border-b border-border px-3 py-2.5 last:border-b-0 hover:bg-muted', !n.read && 'bg-selected')}
               >
                 <span className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-primary')} />
                 <div className="min-w-0 flex-1" data-no-translate>
-                  <div className="text-[13px] font-medium text-foreground">{n.title}</div>
-                  <div className="whitespace-pre-line text-[12.5px] leading-snug text-muted-foreground">{n.body}</div>
+                  <div className="text-sm font-medium text-foreground">{n.title}</div>
+                  <div className="whitespace-pre-line text-sm leading-snug text-muted-foreground">{n.body}</div>
                   <div className="mt-1 flex items-center gap-2">
-                    <span className="text-[11px] text-muted-foreground">{when.format(new Date(n.sentAt))}</span>
+                    <span className="text-xs text-muted-foreground">{when.format(new Date(n.sentAt))}</span>
                     {n.button && n.target !== 'none' ? (
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setOpen(false); follow(n, onOpenChat) }}
-                        className="ml-auto rounded-md bg-primary px-2 py-0.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/90"
+                        className="ml-auto rounded-md bg-primary px-2 py-0.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
                       >
                         {n.button}
                       </button>

@@ -12,7 +12,7 @@ Three pnpm workspaces, plus product docs and a marketing kit. Each area keeps it
 
 ## How the two apps relate
 
-`apps/x` consumes `@rowboat/spaces-protocol` and `@rowboat/harbor` from `apps/harbor` as **`link:` dependencies** — never `file:`, which pnpm copies at install time and which then goes stale during co-development. Build harbor before installing or testing x:
+`apps/x` consumes `@rowboat/spaces-protocol`, `@rowboat/agent-runtime` (the agent loop and its turn types, which Harbor's space agent shares; 2026-12-02) and `@rowboat/harbor` from `apps/harbor` as **`link:` dependencies** — never `file:`, which pnpm copies at install time and which then goes stale during co-development. Build harbor before installing or testing x:
 
 ```sh
 cd apps/harbor && pnpm install && pnpm -r build

@@ -2,16 +2,17 @@ import { StreamSkeleton } from '@/components/spaces/spaces-skeleton'
 import { EmptySpaceStart } from '@/components/spaces/empty-space-start'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { useSpaceAccess, ArchivedNotice } from '@/lib/spaces-access'
+import { useSpaceAccess, JoinSpacePrompt, canActInSpace } from '@/lib/spaces-access'
 import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { say } from '@/lib/say'
-import { ArrowDown, ArrowUp, CornerDownRight, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CornerDownRight, MessageSquare, X } from 'lucide-react'
 import type { autoRoute, spaces } from '@x/shared'
-import { mentionToken, mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
+import { isConnectionMember, mentionToken, mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
-import { DayDivider, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
+import { AgentActivity } from '@/components/spaces/invocation-lines'
+import { CardDayLine, DayDivider, InlineCardHeader, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
 import { MembershipLine } from '@/components/spaces/membership-line'
 import type { ChatMessage, SpacePresence, StreamState } from '@/hooks/use-space-chat'
 import {
@@ -22,14 +23,15 @@ import {
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { subscribeComposeInsert } from '@/lib/spaces-compose'
 import { applyReaction, dayKey, formatDayLabel, isContinuation, threadLabelOf } from '@/lib/spaces-conventions'
-import { useStreamView } from '@/lib/spaces-stream-view'
 import { requestJump } from '@/lib/spaces-jump'
+import { cn } from '@/lib/utils'
+import { useStreamView } from '@/lib/spaces-stream-view'
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
 import { PollDialogHost } from '@/components/spaces/poll-dialog'
 import { applyPollVote, myPollVotes, postPoll } from '@/lib/spaces-poll'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { formatScheduleTime, parseRemindArgs } from '@/lib/spaces-schedule'
-import { getSpaceReadState, getStreamReadOffset, getThreadReadState, isThreadUnread, markStreamRead, markThreadRead, noteThread } from '@/lib/spaces-read-state'
+import { getSpaceReadState, getStreamReadOffset, getThreadReadState, isThreadUnread, markStreamRead, markThreadRead, noteThread, useUnfollowedThreads } from '@/lib/spaces-read-state'
 import { toggleSaved, useSaved } from '@/lib/spaces-saved'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
 import { openResponseChat } from '@/lib/spaces-response-chat'
@@ -43,6 +45,7 @@ import { readThreadDraft, stageThreadDraft } from '@/lib/spaces-thread-draft'
 import { agentOptionsPayload, postInlineReply, postStreamMessage } from '@/lib/spaces-post'
 import { noteInvocations } from '@/hooks/use-space-invocations'
 import { useFollowUpAgent } from '@/hooks/use-follow-up-agent'
+import { FollowUpLine } from '@/components/spaces/follow-up-line'
 import { AutoBanner } from '@/components/spaces/auto-banner'
 import { ThreadPickerDialog } from '@/components/spaces/thread-picker-dialog'
 import { FindBanner } from '@/components/spaces/find-banner'
@@ -54,7 +57,7 @@ import { toast } from '@/lib/toast'
 import { toast as notify } from 'sonner'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
-import { answersOwnerOnly, directAvatarId, isSelfDirect } from '@/lib/spaces-direct'
+import { directAvatarId, isOthersPersonalAgent, isSelfDirect } from '@/lib/spaces-direct'
 import { useSpaceMembers } from '@/hooks/use-space-members'
 
 // The space's one stream: ROOT messages in order; each message's flat thread
@@ -101,6 +104,7 @@ function useLiveArrivals(messages: ChatMessage[], key: string, ready: boolean, d
     return next.live
 }
 const EMPTY_IDS: ReadonlySet<string> = new Set()
+const NO_THREAD: ReadonlyArray<Pick<spaces.Message, 'id' | 'author'>> = []
 
 /** The first frame renders a short tail — markdown is the paint cost; the full window follows right after. */
 const FIRST_PAINT_CAP = 16
@@ -114,6 +118,9 @@ const NEW_LINGER_MS = 5_000
 const NEW_FADE_MS = 800
 /** Auto in Post mode holds a routed reply this long, with Undo, before it goes out. */
 const AUTO_POST_HOLD_MS = 5_000
+/** The inline view's card for plain messages outside any thread (2026-12-05). */
+const STREAM_CARD = 'stream'
+
 /** A thread label fit for a button: labels run to 80 chars, a button should not. */
 const shortLabel = (label: string, max = 40): string => (label.length > max ? `${label.slice(0, max - 1)}…` : label)
 
@@ -149,11 +156,11 @@ export function GeneralStream({
     onAddPeople?: () => void
     onOpenFiles?: () => void
 }) {
-    const { writable } = useSpaceAccess()
+    const { member, writable } = useSpaceAccess()
     const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean } | null>(null)
     const scrollRef = useRef<HTMLDivElement | null>(null)
     const bottomRef = useRef<HTMLDivElement | null>(null)
-    const { onType } = usePresenceSender(org.id, space.id, undefined, visible)
+    const { onType } = usePresenceSender(org.id, space.id, undefined, visible && member)
     // The plain-text faces (quotes, titles, copies) name a space token by its current name.
     const spaceNames = useSpaceNames(org.id)
 
@@ -162,6 +169,7 @@ export function GeneralStream({
     // answers, Reply writes here, and no chip or pane exists.
     const inline = useStreamView(org.id, space.id) === 'inline'
     const [replyingTo, setReplyingTo] = useState<{ rootMessageId: string; label: string } | null>(null)
+    const [focusNonce, setFocusNonce] = useState(0)
     useEffect(() => {
         if (!inline) setReplyingTo(null)
     }, [inline, org.id, space.id])
@@ -171,7 +179,10 @@ export function GeneralStream({
     // The target locks at the first keystroke (a message landing mid-sentence
     // must not move the reply) and frees when the box empties. "New message
     // instead" (or Esc) dismisses it until a newer message lands at the bottom.
-    const bottom = stream.messages.at(-1)
+    // Threads I unfollowed are out of my world (2026-12-07, "follow and
+    // notify" in rowboat): neither view draws them, root or replies.
+    const unfollowed = useUnfollowedThreads(org.id, space.id)
+    const bottom = stream.messages.findLast((m) => !unfollowed.has(m.threadRoot ?? m.id))
     const bottomRoot = inline && !stream.hasMoreAfter && bottom && !bottom.failed ? (bottom.threadRoot ?? bottom.id) : undefined
     const [dismissedFor, setDismissedFor] = useState<string | null>(null)
     const [locked, setLocked] = useState<{ rootMessageId: string | null } | null>(null)
@@ -190,8 +201,38 @@ export function GeneralStream({
         return root && replies[0]?.id !== targetRoot ? [root, ...replies] : replies
     }, [targetRoot, stream.hasMoreAfter, stream.messages, stream.threadRoots])
     const followUp = useFollowUpAgent(org.id, space.id, targetRoot, org.memberId, followUpThread)
-    const implicitTo = !replyingTo && candidateRoot !== undefined && followUp !== undefined ? candidateRoot : undefined
+    // The thread open in the pane is replied to there, never implicitly here.
+    const implicitTo = !replyingTo && candidateRoot !== undefined && candidateRoot !== openThreadId && followUp !== undefined ? candidateRoot : undefined
     const replyRoot = replyingTo?.rootMessageId ?? implicitTo
+    // The box and its thread, linked (2026-12-07, "how do we show what it is
+    // linking to?" in rowboat): the thread's runs in the stream wear the box's
+    // blue band (spaces.css). When its latest run is off screen, the box's band
+    // also says what was said last there, with a jump back to it.
+    const [targetOffscreen, setTargetOffscreen] = useState(false)
+    useEffect(() => {
+        const root = scrollRef.current
+        if (!inline || replyRoot === undefined || !root || typeof IntersectionObserver === 'undefined') { setTargetOffscreen(false); return }
+        const card = root.querySelector('.spaces-inline-card[data-replying][data-latest]')
+        if (!card) { setTargetOffscreen(true); return }
+        const io = new IntersectionObserver(([entry]) => setTargetOffscreen(!entry!.isIntersecting), { root, threshold: 0.01 })
+        io.observe(card)
+        return () => io.disconnect()
+    }, [inline, replyRoot, stream.messages])
+    const targetLast = useMemo(() => {
+        if (replyRoot === undefined) return undefined
+        for (let i = stream.messages.length - 1; i >= 0; i--) {
+            const m = stream.messages[i]!
+            if (!m.pending && !m.failed && !m.deletedAt && (m.id === replyRoot || m.threadRoot === replyRoot)) return m
+        }
+        return stream.threadRoots.get(replyRoot)
+    }, [replyRoot, stream.messages, stream.threadRoots])
+    // Alone with the space's agent (2026-12-02, "agent onboarding" in
+    // rowboat): a new message in the stream goes to it, as in a DM, so a new
+    // org's founder talks to it before learning mentions. Harbor decides the
+    // same (Invocations.followedUp); the line above the box names it, and its
+    // × sends the next one to people only.
+    const streamAgent = useFollowUpAgent(org.id, space.id, undefined, org.memberId, NO_THREAD, space)
+    const toStreamAgent = replyRoot === undefined ? streamAgent : undefined
     const [peopleOnly, setPeopleOnly] = useState(false)
     const [draftMentions, setDraftMentions] = useState(false)
     useEffect(() => {
@@ -214,14 +255,14 @@ export function GeneralStream({
         const author = root ? memberNames.get(root.author.memberId) : undefined
         return { ...(author ? { author } : {}), label: resolveMentions(label, memberNames, spaceNames) }
     }
-    const threadLineFor = (rootMessageId: string): string => {
-        const quote = quoteFor(rootMessageId)
-        return quote.author ? `${quote.author}: ${quote.label}` : quote.label
-    }
-    /** Clicking a reply's quote lands on the message it answers, in this stream (a pane would be a thread). */
-    const jumpToQuoted = (rootMessageId: string) => {
-        const root = stream.messages.find((m) => m.id === rootMessageId) ?? stream.threadRoots.get(rootMessageId)
-        requestJump({ topicId: STREAM_READ_KEY, messageId: rootMessageId, ...(root ? { offset: root.offset } : {}) })
+    // A card's header opens its thread beside the stream, in the threaded
+    // view's own pane (2026-12-05, "click on a thread title… open the thread
+    // on the side" in rowboat): the whole conversation in one place. The
+    // pane is then where you reply, so the box here leaves the thread.
+    const openConversation = (rootMessageId: string) => {
+        setReplyingTo(null)
+        if (bottom) setDismissedFor(bottom.id)
+        onOpenThread(rootMessageId)
     }
 
     // "New" divider: snapshot the read mark when the stream opens; mark read
@@ -246,7 +287,7 @@ export function GeneralStream({
         setNewSince(markOrNull(getStreamReadOffset(org.id, space.id)))
     }, [visible, org.id, space.id])
     useEffect(() => {
-        if (!visible || !stream.ready) return
+        if (!member || !visible || !stream.ready) return
         // The newest root on screen, never head (Slack's rule).
         const newest = newestSettledOffset()
         // Inline (2026-10-25), replies are read where they show: each thread
@@ -262,7 +303,7 @@ export function GeneralStream({
         }
         if (newest > 0) markStreamRead(org.id, space.id, newest)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [org.id, space.id, stream.ready, stream.messages.length, visible, inline])
+    }, [org.id, space.id, stream.ready, stream.messages.length, visible, member, inline])
 
     // First paint: start at the bottom — the newest messages, always. After
     // that: keep the tail in view when new messages land, unless the reader
@@ -389,9 +430,9 @@ export function GeneralStream({
     // Enter lands, dimmed as pending; the org's write confirms — or fails,
     // leaving a retry/discard row — in the background. The composer never
     // waits on the round trip.
-    const postToStream = async (body: string, agent?: AgentOptions) => {
+    const postToStream = async (body: string, agent?: AgentOptions, toPeople?: boolean) => {
         if (detachedRef.current) await snapToLatest()
-        postStreamMessage(org, space, body, agent)
+        postStreamMessage(org, space, body, agent, toPeople)
     }
 
     // Auto (Jev, 2026-09-22): before any echo, ask where the draft belongs.
@@ -487,7 +528,7 @@ export function GeneralStream({
         return () => {
             for (const hold of holds.values()) {
                 window.clearTimeout(hold.timer)
-                hold.fire()
+                if (canActInSpace(org.id, space.id)) hold.fire()
             }
             holds.clear()
         }
@@ -524,9 +565,10 @@ export function GeneralStream({
     // stripped, so tagging never re-asks Jev. Every gesture is logged: Jev
     // learns nothing from them, but the threshold can.
     const tagSuggestions = useTagSuggestionsEnabled()
-    // A tag is a mention, so Auto never offers an agent whose seat here is someone else's alone (2026-11-09).
+    // A tag is a mention, so Auto never offers someone else's personal agent (2026-10-30), as Jev doesn't.
     const roster = useSpaceMembers(org.id, space.id)
-    const untaggable = useMemo(() => new Set(roster.filter((m) => answersOwnerOnly(m, org.memberId)).map((m) => m.id)), [roster, org.memberId])
+    // Nor a space connection's member (harbor spec §8 Space connections, 2026-11-28): nothing answers a mention of it.
+    const untaggable = useMemo(() => new Set(roster.filter((m) => isOthersPersonalAgent(m, org.memberId) || isConnectionMember(m)).map((m) => m.id)), [roster, org.memberId])
     const [currentDraft, setCurrentDraft] = useState('')
     const [declined, setDeclined] = useState<ReadonlySet<string>>(() => new Set())
     const HERE_TOKEN = mentionToken({ kind: 'here' })
@@ -586,8 +628,17 @@ export function GeneralStream({
             if (detachedRef.current) await snapToLatest()
             const thread = replyingTo ?? { rootMessageId: replyRoot, label: quoteFor(replyRoot).label }
             postInlineReply(org, space, thread, body, agent, peopleOnly && followUp !== undefined && !mentionsAnyone(body))
-            setReplyingTo(null)
+            // Sticky (2026-12-05, "zulip-style inline view" in rowboat): the
+            // box stays in the conversation after a send, as Zulip's stays in
+            // its topic, until × or Esc. The people-only × still holds for one.
+            setPeopleOnly(false)
             return
+        }
+        // To the space's agent: it is the conversation, so Auto has no thread to pick.
+        if (toStreamAgent) {
+            const toPeople = peopleOnly && !mentionsAnyone(body)
+            setPeopleOnly(false)
+            return postToStream(body, agent, toPeople)
         }
         if (autoRouteMode === 'off') return postToStream(body, agent)
         const confirmed =
@@ -650,9 +701,12 @@ export function GeneralStream({
     // "Replying to" line, and lands in the stream with the rest.
     const replyInThread = (parent: spaces.Message) => {
         const rootMessageId = parent.threadRoot ?? parent.id
-        if (inline) setReplyingTo({ rootMessageId, label: threadLineFor(rootMessageId) })
-        // (threadLineFor reads "Author: first line", what the bar above the box shows.)
+        if (inline) replyInConversation(rootMessageId)
         else onOpenThread(rootMessageId)
+    }
+    const replyInConversation = (rootMessageId: string) => {
+        setReplyingTo({ rootMessageId, label: quoteFor(rootMessageId).label })
+        setFocusNonce((n) => n + 1)
     }
 
     // The working strip's "Open chat": the thread's agent session, one click.
@@ -1053,9 +1107,63 @@ export function GeneralStream({
     const lineFloor = hiddenCount > 0 ? streamMessages[hiddenCount - 1]!.offset : 0
     const lines = space.kind === 'direct' ? [] : stream.events.filter((e) => e.offset > lineFloor)
     let lineAt = 0
+    // Inline cards (2026-12-05, "zulip-style inline view" in rowboat): a run
+    // of messages in one conversation sits in one card under a header naming
+    // it (the topic, else the root's first line) and its day, the way Zulip
+    // draws a topic's messages. Plain messages outside any thread share a
+    // card headed with the space's name in italics — Zulip's "general chat".
+    // The header replaces the per-reply quote line and the day dividers;
+    // a day turning inside a card draws a hairline there instead.
+    let card: { conversation: string; key: string; header: ReactNode; rows: ReactNode[]; latest: boolean } | null = null
+    const closeCard = () => {
+        if (!card) return
+        const conversation = card.conversation
+        rows.push(
+            <div key={`card:${card.key}`} className="spaces-inline-card"
+                data-replying={writable && conversation === replyRoot ? '' : undefined} data-latest={card.latest ? '' : undefined}>
+                {card.header}
+                {card.rows}
+                {/* Always there (2026-12-05, "reply link subtle and always
+                    visible" in rowboat): the thread's Reply at the foot of its
+                    latest card on screen, one per conversation as Zulip has one
+                    reply target. The space's card has no one thread. */}
+                {/* Not for the thread the box is already in (2026-12-07): its blue band says so. */}
+                {writable && card.latest && card.conversation !== STREAM_CARD && conversation !== replyRoot && (
+                    <div className="spaces-inline-card-foot">
+                        <button type="button" onClick={() => replyInConversation(conversation)}
+                            className="spaces-soft-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium text-foreground/80 hover:text-[var(--stream-link)]">
+                            <MessageSquare className="size-3.5" aria-hidden />
+                            Reply
+                        </button>
+                    </div>
+                )}
+            </div>,
+        )
+        card = null
+    }
+    const cardKeyOf = (m: spaces.Message): string =>
+        m.threadRoot ?? ((m.replyCount ?? 0) > 0 || stream.topicsByRoot.has(m.id) ? m.id : STREAM_CARD)
+    const openCard = (m: spaces.Message, conversation: string) => {
+        const label = conversation === STREAM_CARD ? null : quoteFor(conversation).label
+        card = {
+            conversation,
+            key: `${conversation}/${m.id}`,
+            rows: [],
+            latest: false,
+            header: (
+                <InlineCardHeader
+                    label={label ?? (space.kind === 'direct' ? 'chat' : space.name)}
+                    general={label === null}
+                    day={formatDayLabel(m.postedAt)}
+                    {...(label !== null ? { onClick: () => openConversation(conversation) } : {})}
+                />
+            ),
+        }
+    }
     const drawLinesBefore = (offset: number) => {
         while (lineAt < lines.length && lines[lineAt]!.offset < offset) {
             const line = lines[lineAt++]!
+            closeCard()
             const day = dayKey(line.at)
             if (day !== prevDay) {
                 rows.push(<DayDivider key={`day:${day}`} label={formatDayLabel(line.at)} />)
@@ -1072,7 +1180,7 @@ export function GeneralStream({
                     type="button"
                     onClick={loadEarlier}
                     disabled={stream.loadingOlder}
-                    className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground hover:border-foreground/30 hover:text-foreground disabled:opacity-60"
+                    className="rounded-md border border-border bg-background px-2.5 py-1 text-sm text-muted-foreground hover:border-foreground/30 hover:text-foreground disabled:opacity-60"
                 >
                     {stream.loadingOlder
                         ? 'Loading earlier messages…'
@@ -1083,6 +1191,18 @@ export function GeneralStream({
             </div>,
         )
     }
+    // Each conversation's last message on screen: its card carries the Reply.
+    const lastOfConversation = new Map<string, string>()
+    if (inline) for (const m of visibleMessages) {
+        if (m.deletedAt && !((m.replyCount ?? 0) > 0)) continue
+        lastOfConversation.set(cardKeyOf(m), m.id)
+    }
+    // Each thread's last message on screen: the agents at work in it show under it (2026-12-07).
+    const lastOfThread = new Map<string, string>()
+    for (const m of visibleMessages) {
+        if (m.deletedAt && !((m.replyCount ?? 0) > 0)) continue
+        lastOfThread.set(m.threadRoot ?? m.id, m.id)
+    }
     visibleMessages.forEach((message) => {
         drawLinesBefore(message.offset)
         // Deleted messages disappear — unless a thread grew from one, which
@@ -1090,21 +1210,34 @@ export function GeneralStream({
         // replies quoting it have somewhere to land).
         const thread = inline ? null : threadRowFor(message)
         if (message.deletedAt && !thread && !(inline && (message.replyCount ?? 0) > 0)) return
+        if (unfollowed.has(message.threadRoot ?? message.id)) return
         const day = dayKey(message.postedAt)
-        if (day !== prevDay) {
-            rows.push(<DayDivider key={`day:${day}`} label={formatDayLabel(message.postedAt)} />)
-            prevDay = day
-            prev = undefined
-        }
         if (!newShown && newSince && message.offset > newSince && message.author.memberId !== org.memberId) {
+            closeCard()
             rows.push(<NewDivider key="new" fading={newFading} />)
             newShown = true
             prev = undefined
         }
+        if (inline) {
+            const conversation = cardKeyOf(message)
+            if (card && card.conversation !== conversation) closeCard()
+            if (!card) {
+                openCard(message, conversation)
+                prev = undefined
+            } else if (day !== prevDay) {
+                card.rows.push(<CardDayLine key={`day:${day}`} label={formatDayLabel(message.postedAt)} />)
+                prev = undefined
+            }
+            prevDay = day
+        } else if (day !== prevDay) {
+            rows.push(<DayDivider key={`day:${day}`} label={formatDayLabel(message.postedAt)} />)
+            prevDay = day
+            prev = undefined
+        }
         // Inline (2026-10-25): a run continues only within one thread (or the
-        // stream), so every switch of thread draws its header and thread line.
+        // stream); the card (2026-12-05) already breaks on a switch of thread.
         const continuation = prev?.threadRoot === message.threadRoot && isContinuation(prev, message)
-        rows.push(
+        ;(card ? card.rows : rows).push(
             <MessageRow
                 orgId={org.id}
                 visible={visible}
@@ -1115,7 +1248,7 @@ export function GeneralStream({
                 continuation={continuation}
                 thread={thread}
                 inline={inline}
-                inThread={message.threadRoot !== undefined && !continuation ? { ...quoteFor(message.threadRoot), onClick: () => jumpToQuoted(message.threadRoot!) } : null}
+                timeAside={inline}
                 threadOpen={!!thread && thread.rootMessageId === openThreadId}
                 arriving={arrivingIds.has(message.id)}
                 selfMemberId={org.memberId}
@@ -1141,19 +1274,25 @@ export function GeneralStream({
                 onEndPoll={(m) => void endPoll(m)}
             />,
         )
+        const threadRootId = message.threadRoot ?? message.id
+        if (lastOfThread.get(threadRootId) === message.id) {
+            ;(card ? card.rows : rows).push(<AgentActivity key={`at-work:${threadRootId}`} threadRootId={threadRootId} />)
+        }
+        if (card && lastOfConversation.get(card.conversation) === message.id) card.latest = true
         messageRows++
         prev = message
     })
     drawLinesBefore(Infinity)
+    closeCard()
 
     const typingNames = (presence.typing.get('') ?? []).map((id) => memberNames.get(id) ?? id)
 
     return (
         <section className="flex-1 min-w-0 min-h-0 flex flex-col">
             {showHeader && <div className="spaces-pane-header flex items-center gap-2.5 shrink-0 border-b border-border">
-                <span className="text-[15px] font-semibold">Messages</span>
+                <span className="text-base font-semibold">Messages</span>
                 <span className="flex-1" />
-                {stream.error && <span className="text-xs text-destructive truncate" title={stream.error}>messages unavailable</span>}
+                {stream.error && <span className="text-sm text-destructive truncate" title={stream.error}>messages unavailable</span>}
                 {onClose && (
                     <button
                         type="button"
@@ -1221,7 +1360,7 @@ export function GeneralStream({
                     <EmptySpaceStart orgId={org.id} space={space} onAddPeople={onAddPeople} onOpenFiles={onOpenFiles} />
                 )}
                 {stream.ready && !snapping && messageRows === 0 && !(space.kind === 'shared' && !space.archived) && (
-                    <div className="px-2 py-6 text-sm text-muted-foreground">
+                    <div className="px-2 py-6 text-base text-muted-foreground">
                         {space.kind === 'direct' && (space.participants ?? []).length === 1
                             ? `Your notes to self — drafts, links, files for later. Only you can see this${LOCAL_RUNTIME ? ', and @rowboat works here too' : ''}.`
                             : space.kind === 'direct'
@@ -1238,7 +1377,7 @@ export function GeneralStream({
                 <button
                     type="button"
                     onClick={jumpToNew}
-                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-orange-500/40 bg-background/95 px-3 py-1 text-xs font-medium text-orange-600 shadow-md hover:bg-accent"
+                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-warning/40 bg-background/95 px-3 py-1 text-sm font-medium text-warning shadow-md hover:bg-accent"
                 >
                     <ArrowUp className="size-3" />
                     {newCount} new — jump to unread
@@ -1251,7 +1390,7 @@ export function GeneralStream({
                     type="button"
                     onClick={() => void snapToLatest()}
                     disabled={snapping}
-                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-[var(--rowboat-raised)] px-3 py-1 text-xs font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent disabled:opacity-60"
+                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-md hover:bg-accent disabled:opacity-60"
                 >
                     {stream.newerSince ? `Jump to latest · ${stream.newerSince} new` : 'Jump to latest'}
                     <ArrowDown className="size-3" />
@@ -1264,7 +1403,7 @@ export function GeneralStream({
                     <button
                         type="button"
                         onClick={scrollToBottom}
-                        className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-[var(--rowboat-raised)] px-3 py-1 text-xs font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent"
+                        className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-md hover:bg-accent"
                     >
                         {unseen > 0 ? `${unseen} new ${unseen === 1 ? 'message' : 'messages'}` : 'Latest'}
                         <ArrowDown className="size-3" />
@@ -1312,9 +1451,23 @@ export function GeneralStream({
                 />
             )}
             {writable && replyRoot !== undefined && (
-                <div className="mx-4 mb-1 flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-xs text-muted-foreground">
-                    <CornerDownRight className="size-3 shrink-0" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">Replying to <span className="font-medium text-foreground">{replyingTo ? replyingTo.label : threadLineFor(replyRoot)}</span></span>
+                // The box takes on the conversation's card (2026-12-05): the
+                // header the card wears in the stream sits on the box, which
+                // joins it below (spaces.css), so you type at the card's foot.
+                <div className="spaces-reply-header flex items-center gap-2 text-sm text-muted-foreground">
+                    <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
+                    <span className={cn('min-w-0 truncate text-base font-semibold text-foreground', !(targetOffscreen && targetLast) && 'flex-1')}><span className="sr-only">Replying to </span>{replyingTo ? replyingTo.label : quoteFor(replyRoot).label}</span>
+                    {targetOffscreen && targetLast && (
+                        <button type="button" title="Go to the thread's latest message"
+                            onClick={() => requestJump({ topicId: STREAM_READ_KEY, messageId: targetLast.id, offset: targetLast.offset })}
+                            className="spaces-reply-jump flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left hover:bg-background/70">
+                            <span className="min-w-0 truncate">
+                                <span className="font-medium text-foreground/80">{memberNames.get(targetLast.author.memberId) ?? targetLast.author.memberId}:</span>{' '}
+                                {resolveMentions(threadLabelOf(targetLast.body), memberNames, spaceNames)}
+                            </span>
+                            <ArrowUp className="size-3.5 shrink-0" aria-hidden />
+                        </button>
+                    )}
                     {followUp && !draftMentions && (
                         <span role="status" className="flex shrink-0 items-center gap-1">
                             <span aria-hidden className="text-muted-foreground/60">·</span>
@@ -1332,7 +1485,7 @@ export function GeneralStream({
                                         type="button"
                                         aria-label={`Send to people only, not ${followUp.displayName}`}
                                         title="Send to people only"
-                                        className="rounded p-0.5 hover:bg-background hover:text-foreground"
+                                        className="rounded-xs p-0.5 hover:bg-background hover:text-foreground"
                                         onClick={() => setPeopleOnly(true)}
                                     >
                                         <X className="size-3" />
@@ -1343,7 +1496,7 @@ export function GeneralStream({
                         </span>
                     )}
                     {replyingTo ? (
-                        <button type="button" aria-label="Cancel reply" className="shrink-0 rounded p-0.5 hover:bg-background hover:text-foreground" onClick={cancelReply}>
+                        <button type="button" aria-label="Cancel reply" className="shrink-0 rounded-xs p-0.5 hover:bg-background hover:text-foreground" onClick={cancelReply}>
                             <X className="size-3.5" />
                         </button>
                     ) : (
@@ -1354,13 +1507,22 @@ export function GeneralStream({
                 </div>
             )}
             {writable ? <Composer
+                {...(toStreamAgent && !peopleOnly ? { followUpAgentId: toStreamAgent.id } : {})}
+                above={toStreamAgent && !draftMentions
+                    ? <FollowUpLine verb="To" agentId={toStreamAgent.id} agentName={toStreamAgent.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
+                    : undefined}
+                // An inline reply goes into its thread, whose agents' last settings their carets show.
+                {...(replyRoot !== undefined ? { threadRootId: replyRoot } : {})}
                 // Spaces redesign (2026-10-21): the @rowboat hint moved to the composer's
                 // Ask Rowboat chip, so the placeholder just names where you're writing.
                 // DJAZZI(03/10/2026): through say(): the editor shows it by CSS, out of the translation layer's sight.
-                placeholder={say(space.kind === 'direct'
-                    ? (isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
-                    : `Message #${space.name}`)}
+                placeholder={say(replyRoot !== undefined
+                    ? `Message ${shortLabel(replyingTo ? replyingTo.label : quoteFor(replyRoot).label)}`
+                    : space.kind === 'direct'
+                      ? (isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
+                      : `Message #${space.name}`)}
                 busy={routing}
+                focusNonce={focusNonce}
                 draftKey={memoryKey}
                 onSend={post}
                 submit={submit}
@@ -1407,7 +1569,7 @@ export function GeneralStream({
                         hint: 'Copy an invite link to this space',
                         run: async () => {
                             try {
-                                const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceId: space.id })
+                                const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
                                 await navigator.clipboard.writeText(result.link)
                                 analytics.spacesInviteLinkCopied()
                                 toast('Invite link copied to clipboard', 'success')
@@ -1483,7 +1645,7 @@ export function GeneralStream({
                         },
                     },
                 ]}
-            /> : <ArchivedNotice />}
+            /> : <JoinSpacePrompt />}
         </section>
     )
 }

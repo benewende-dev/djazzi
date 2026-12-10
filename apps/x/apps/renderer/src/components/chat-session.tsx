@@ -201,8 +201,8 @@ export function ChatSessionPane({
           {!tabHasConversation && baarasseur ? (
             <div className="mx-auto flex w-full max-w-4xl flex-col items-start gap-3 px-4 py-6">
               <Avatar b={baarasseur} size="lg" />
-              <div className="text-2xl font-semibold tracking-tight"><span>Write to</span> <span data-no-translate>{baarasseur.name}</span></div>
-              {baarasseur.mission && <p className="line-clamp-3 max-w-2xl text-[15px] text-muted-foreground" data-no-translate>{baarasseur.mission}</p>}
+              <div className="text-3xl font-semibold tracking-tight"><span>Write to</span> <span data-no-translate>{baarasseur.name}</span></div>
+              {baarasseur.mission && <p className="line-clamp-3 max-w-2xl text-base text-muted-foreground" data-no-translate>{baarasseur.mission}</p>}
             </div>
           ) : !tabHasConversation && !(isActive && activeIsProcessing) ? (
             // DJAZZI(08/11/2026): not while the first message's run starts (« How can I help? » flashed back).
@@ -411,7 +411,7 @@ export function ChatSessionComposer({
           {queued.map((entry) => (
             <div
               key={entry.queueId}
-              className="group flex items-center gap-2 rounded-lg border border-border/50 bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground"
+              className="group flex items-center gap-2 rounded-lg border border-border/50 bg-muted/60 px-2.5 py-1.5 text-sm text-muted-foreground"
             >
               <Clock className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
               <button
@@ -422,7 +422,7 @@ export function ChatSessionComposer({
               >
                 {queuedMessageText(entry.message) || 'Attachment'}
               </button>
-              <span className="shrink-0 text-[13px] text-muted-foreground">Queued</span>
+              <span className="shrink-0 text-sm text-muted-foreground">Queued</span>
               <button
                 type="button"
                 onClick={() => onRemoveQueued?.(entry.queueId)}

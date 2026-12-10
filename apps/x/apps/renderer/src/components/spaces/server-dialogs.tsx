@@ -1,29 +1,30 @@
-import { avatarColorClass, initials } from '@/lib/spaces-presentation'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cn } from '@/lib/utils'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Loader2, MoreHorizontal, Hash, Link as LinkIcon } from 'lucide-react'
+import { Loader2, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { refreshSpacesOrgs, useSpacesAccountState } from '@/hooks/use-spaces'
+import { refreshSpacesAccountState, refreshSpacesOrgs, useSpacesAccountState } from '@/hooks/use-spaces'
 import { consumeServerDialog, subscribeServerDialog, type ServerDialogRequest } from '@/lib/server-dialog'
 import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { listNames } from '@/lib/spaces-invites'
 
 // The server dialogs, one host for the whole app (lib/server-dialog.ts is
-// how anything opens one). One intent: JOIN a group (or a person's DM) you
-// were sent a link to. Two rarer ways in — a self-hosted server by address,
-// a dev server — are their own small screens reached from Join's ··· menu,
-// with a way back. Creating a server went with the orgs (2026-11-09).
+// how anything opens one). Two intents, two dialogs: CREATE a server, or
+// JOIN one you were invited to — each focused on its own single act, each
+// carrying a small link to the other in its footer. Two rarer ways in — a
+// server by address, a dev server — are their own small screens reached
+// from Join's ··· menu, with a way back.
 //
-// Sign-in (one session, two uses) is folded in rather than a door of its
-// own: Join needs none up front — the join itself signs the person in, and
-// the dialog just says so.
+// Sign-in (one session, two uses) is folded into the intent rather than a
+// door of its own: Create needs a Rowboat session first, so without one it
+// offers the sign-in in place of the form; Join needs none up front — the
+// join itself signs the person in, and the dialog just says so.
 
-/** What a finished dialog hands back: the server, and the space (or DM) to land in when one is known. */
+/** What a finished dialog hands back: the org, and the space to land in when one is known. */
 export type ServerDialogDone = (orgId: string, spaceId?: string) => void
 
 export function ServerDialogs({ onDone }: { onDone: ServerDialogDone }) {
@@ -56,6 +57,8 @@ export function ServerDialogs({ onDone }: { onDone: ServerDialogDone }) {
     }
     const key = `${request.kind}-${seq}`
     switch (request.kind) {
+        case 'create':
+            return <CreateServerDialog key={key} onClose={close} onDone={done} onJoinInstead={() => swap({ kind: 'join' })} />
         case 'join':
             return (
                 <JoinServerDialog
@@ -64,6 +67,7 @@ export function ServerDialogs({ onDone }: { onDone: ServerDialogDone }) {
                     autoJoin={request.autoJoin === true}
                     onClose={close}
                     onDone={done}
+                    onCreateInstead={() => swap({ kind: 'create' })}
                     onByAddress={() => swap({ kind: 'address' })}
                     onDev={() => swap({ kind: 'dev' })}
                 />
@@ -99,7 +103,7 @@ function Shell({ title, description, children, footerLeft, footerRight, onClose 
                 </DialogHeader>
                 <div className="space-y-3">{children}</div>
                 <div className="flex items-center justify-between gap-3 pt-1">
-                    <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">{footerLeft}</div>
+                    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">{footerLeft}</div>
                     <div className="flex shrink-0 gap-2">{footerRight}</div>
                 </div>
             </DialogContent>
@@ -109,7 +113,7 @@ function Shell({ title, description, children, footerLeft, footerRight, onClose 
 
 function FooterLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
     return (
-        <button type="button" onClick={onClick} className="truncate text-xs text-muted-foreground hover:text-foreground hover:underline">
+        <button type="button" onClick={onClick} className="truncate text-sm text-muted-foreground hover:text-foreground hover:underline">
             {children}
         </button>
     )
@@ -120,7 +124,7 @@ function FooterLink({ onClick, children }: { onClick: () => void; children: Reac
 // the page, and comes back to it.
 function BrowserWait() {
     return (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <Loader2 className="size-3 animate-spin" /> {LOCAL_RUNTIME ? 'Waiting for the browser sign-in…' : 'Taking you to sign in…'}
         </div>
     )
@@ -130,14 +134,119 @@ function BrowserWait() {
 // Create
 // ---------------------------------------------------------------------------
 
-/** What the card says: the group the link joins, or the person it opens a DM with (2026-11-09). */
-type InvitePreview = { space?: string; person?: string; invitedBy?: string }
+function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
+    onClose: () => void
+    onDone: ServerDialogDone
+    onJoinInstead: () => void
+}) {
+    const account = useSpacesAccountState()
+    const [name, setName] = useState('')
+    // The apex (/v1/config via core) gates Create. null = no spaces fleet for
+    // this environment; undefined = loading.
+    const [apexDomain, setApexDomain] = useState<string | null | undefined>(undefined)
+    const [busy, setBusy] = useState<'create' | 'signin' | null>(null)
 
-function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, onDone, onByAddress, onDev }: {
+    useEffect(() => {
+        void window.ipc.invoke('spaces:apexInfo', null)
+            .then(({ apexDomain: domain }) => setApexDomain(domain))
+            .catch(() => setApexDomain(null))
+    }, [])
+
+    const signIn = async () => {
+        setBusy('signin')
+        try {
+            const { orgs } = await window.ipc.invoke('spaces:signInRowboat', null)
+            refreshSpacesAccountState()
+            if (orgs.length > 0) {
+                // Signing in surfaced the servers they already belong to — that
+                // is the outcome; creating another can wait.
+                toast(`Signed in — ${orgs.length} ${orgs.length === 1 ? 'server' : 'servers'} ready`, 'success')
+                onDone(orgs[0].id)
+            } else {
+                toast('Signed in to Rowboat', 'success')
+            }
+        } catch (err) {
+            toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
+        } finally {
+            setBusy(null)
+        }
+    }
+
+    const create = async () => {
+        if (!name.trim() || !apexDomain) return
+        setBusy('create')
+        try {
+            const { org } = await window.ipc.invoke('spaces:createOrg', { name: name.trim() })
+            analytics.spacesServerCreated()
+            toast(`Created ${org.name} — you're the admin`, 'success')
+            onDone(org.id)
+        } catch (err) {
+            toast(err instanceof Error ? err.message : 'Could not create the server', 'error')
+        } finally {
+            setBusy(null)
+        }
+    }
+
+    const needsSignIn = account !== null && !account.hasSession
+    return (
+        <Shell
+            title="Create an organization"
+            description="Invite your team to general and create spaces for projects."
+            onClose={onClose}
+            footerLeft={<FooterLink onClick={onJoinInstead}>Have an invite? Join a server</FooterLink>}
+            footerRight={
+                <>
+                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    {needsSignIn ? (
+                        <Button onClick={() => void signIn()} disabled={busy !== null}>
+                            {busy === 'signin' && <Loader2 className="size-3.5 mr-1 animate-spin" />} Sign in with Rowboat
+                        </Button>
+                    ) : (
+                        <Button onClick={() => void create()} disabled={busy !== null || !name.trim() || !apexDomain}>
+                            {busy === 'create' && <Loader2 className="size-3.5 mr-1 animate-spin" />} Create
+                        </Button>
+                    )}
+                </>
+            }
+        >
+            {needsSignIn ? (
+                <p className="text-base text-muted-foreground">
+                    Sign in with your Rowboat account first — the chat is yours, so it needs to know who you are. Any servers you already belong to appear right after.
+                </p>
+            ) : (
+                <div>
+                    <label htmlFor="server-name" className="text-sm font-medium text-muted-foreground">Organization name</label>
+                    <Input
+                        id="server-name"
+                        autoFocus
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Family, book club, Acme…"
+                        onKeyDown={(e) => e.key === 'Enter' && void create()}
+                    />
+                    {apexDomain === null && (
+                        <p className="mt-1.5 text-sm text-muted-foreground">Spaces isn’t available for this environment yet.</p>
+                    )}
+                </div>
+            )}
+            {busy === 'signin' && <BrowserWait />}
+        </Shell>
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Join
+// ---------------------------------------------------------------------------
+
+/** An invite is to the org (2026-10-19): the org, and every space accepting joins. */
+interface InvitePreview { org: string; spaces: string[]; invitedBy?: string }
+
+function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, onDone, onCreateInstead, onByAddress, onDev }: {
     inviteUrl?: string
     autoJoin?: boolean
     onClose: () => void
     onDone: ServerDialogDone
+    onCreateInstead: () => void
     onByAddress: () => void
     onDev: () => void
 }) {
@@ -159,11 +268,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
         try {
             const { resolved } = await window.ipc.invoke('spaces:resolveInviteLink', { url: next.trim() })
             if (resolved.state === 'ok') {
-                setPreview({
-                    ...(resolved.space ? { space: resolved.space.name } : {}),
-                    ...(resolved.direct ? { person: resolved.direct.displayName } : {}),
-                    ...(resolved.invitedBy ? { invitedBy: resolved.invitedBy } : {}),
-                })
+                setPreview({ org: resolved.org.name, spaces: (resolved.spaces ?? []).map((s) => s.name), ...(resolved.invitedBy ? { invitedBy: resolved.invitedBy } : {}) })
                 return true
             }
             toast(`This invite is ${resolved.state}`, 'error')
@@ -208,7 +313,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
     const signedOut = account !== null && !account.hasSession
     return (
         <Shell
-            title={preview?.person ? "You're invited to chat" : "You're invited"}
+            title={initialUrl || preview ? "You're invited" : 'Join a server'}
             onClose={onClose}
             footerLeft={
                 <>
@@ -219,7 +324,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                                 <button
                                     type="button"
                                     aria-label="More ways to join"
-                                    className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
+                                    className="flex size-6 shrink-0 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
                                 >
                                     <MoreHorizontal className="size-3.5" />
                                 </button>
@@ -230,6 +335,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )}
+                    <FooterLink onClick={onCreateInstead}>New here? Create a server</FooterLink>
                 </>
             }
             footerRight={
@@ -237,41 +343,35 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                     <Button variant="ghost" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void join()} disabled={busy || resolving || !url.trim()}>
                         {busy && <Loader2 className="size-3.5 mr-1 animate-spin" />}
-                        {preview?.space ? `Join #${preview.space}` : preview?.person ? `Message ${preview.person}` : 'Join'}
+                        {preview ? `Join ${preview.org}` : 'Join'}
                     </Button>
                 </>
             }
         >
             {editing ? (
                 <div>
-                    <label htmlFor="invite-link" className="text-xs font-medium text-muted-foreground">Invite link</label>
+                    <label htmlFor="invite-link" className="text-sm font-medium text-muted-foreground">Invite link</label>
                     <Input
                         id="invite-link"
                         autoFocus
                         value={url}
                         onChange={(e) => void resolve(e.target.value)}
-                        placeholder="https://spaces.example/join/…"
+                        placeholder="https://org.example/join/…"
                         onKeyDown={(e) => e.key === 'Enter' && void join()}
                     />
-                    <p className="mt-1 text-xs text-muted-foreground">Paste the link someone sent you.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Paste the link someone sent you.</p>
                 </div>
             ) : null}
             {/* The card (2026-11-09, the web app's look): the space or the person as the headline, who sent it beneath. */}
             {preview ? (
-                <div className="flex items-center gap-3.5 rounded-xl border border-border bg-accent/30 p-4">
-                    <span aria-hidden="true" className={cn('flex size-11 shrink-0 items-center justify-center rounded-lg text-lg font-semibold', preview.person ? avatarColorClass(preview.person) : 'bg-primary/10 text-primary')}>
-                        {preview.space ? <Hash className="size-5" /> : preview.person ? initials(preview.person) : <LinkIcon className="size-5" />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                        <div className="truncate text-base font-semibold">
-                            {preview.space ? `#${preview.space}` : preview.person ?? 'This invite no longer leads anywhere'}
-                        </div>
-                        <div className="mt-0.5 text-xs text-muted-foreground">
-                            {preview.space
-                                ? preview.invitedBy ? `${preview.invitedBy} invited you to this space` : 'You\u2019re invited to this space'
-                                : preview.person ? 'Opens a direct message with them' : 'Ask whoever sent it for a new link.'}
-                        </div>
+                <div className="rounded-md border px-3 py-2.5 text-base">
+                    <div>
+                        You’re invited to <span className="font-medium">{preview.org}</span>
                     </div>
+                    {preview.spaces.length > 0 && (
+                        <div className="text-sm text-muted-foreground">You’ll join {listNames(preview.spaces)}</div>
+                    )}
+                    {preview.invitedBy && <div className="text-sm text-muted-foreground">Invited by {preview.invitedBy}</div>}
                 </div>
             ) : resolving ? (
                 <div className="flex items-center gap-3.5 rounded-xl border border-border bg-accent/30 p-4" aria-busy="true" aria-label="Checking the invite">
@@ -283,7 +383,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                 <FooterLink onClick={() => setEditing(true)}>Use a different link</FooterLink>
             )}
             {signedOut && url.trim() && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                     {LOCAL_RUNTIME ? 'Joining signs you in with your Rowboat account in the browser.' : 'Joining signs you in with your Rowboat account first.'}
                 </p>
             )}
@@ -329,7 +429,7 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
             }
         >
             <div>
-                <label htmlFor="server-address" className="text-xs font-medium text-muted-foreground">Server address</label>
+                <label htmlFor="server-address" className="text-sm font-medium text-muted-foreground">Server address</label>
                 <Input
                     id="server-address"
                     autoFocus
@@ -338,7 +438,7 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
                     placeholder="acme.spaces.example or just the slug"
                     onKeyDown={(e) => e.key === 'Enter' && void add()}
                 />
-                <p className="mt-1 text-xs text-muted-foreground">A URL, a host, or a Rowboat server’s slug. You need to already be a member — otherwise ask for an invite link.</p>
+                <p className="mt-1 text-sm text-muted-foreground">A URL, a host, or a Rowboat server’s slug. You need to already be a member — otherwise ask for an invite link.</p>
             </div>
             {busy && <BrowserWait />}
         </Shell>
@@ -379,11 +479,11 @@ function DevServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onD
             }
         >
             <div>
-                <label htmlFor="dev-server-url" className="text-xs font-medium text-muted-foreground">Server URL</label>
+                <label htmlFor="dev-server-url" className="text-sm font-medium text-muted-foreground">Server URL</label>
                 <Input id="dev-server-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://localhost:4272" />
             </div>
             <div>
-                <label htmlFor="dev-member-id" className="text-xs font-medium text-muted-foreground">Member id</label>
+                <label htmlFor="dev-member-id" className="text-sm font-medium text-muted-foreground">Member id</label>
                 <Input
                     id="dev-member-id"
                     value={memberId}

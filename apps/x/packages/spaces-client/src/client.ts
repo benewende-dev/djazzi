@@ -19,6 +19,7 @@ import {
   HostingSize,
   LlmProvider,
   type HostingConsole,
+  type HostingDeviceSignIn,
   type HostingExecution,
   type HostingFileEntry,
   type HostingLogLine,
@@ -35,11 +36,12 @@ import {
   type InvocationUpdate,
   type ApprovalRequest,
   type ApprovalClose,
+  type InvitePolicy,
   type Member,
   type SuperAgent,
   type PlatformInstance,
   type MemberRole,
-  type SpaceMember,
+  type OrgSettings,
   type Membership,
   type StreamEvent,
   type Message,
@@ -50,10 +52,32 @@ import {
   type ResolveInviteResult,
   type RestoreAssetResult,
   type Routes,
+  type CalendarEntry,
+  type CalendarEntryPatch,
+  type CalendarOccurrence,
+  type NewCalendarEntry,
+  type Chart,
+  type ChartOp,
+  type ChartProposal,
+  type ProposeChart,
+  type NewTask,
+  type Task,
+  type TaskPatch,
+  type TaskRefInfo,
+  type TaskStatus,
   type SearchKind,
   type SearchResults,
   type Space,
   type SpaceGraph,
+  type SpaceConnection,
+  type ConnectionApp,
+  type ConnectionTriggerType,
+  type ConnectionTriggerInput,
+  type ConnectionEvent,
+  type ConnectionEventOutcome,
+  type ConnectionAgentAccess,
+  type ConnectionTool,
+  type ConnectionCall,
   type Topic,
   type TopicListing,
   type UnreadSnapshot,
@@ -61,7 +85,7 @@ import {
 } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 
-// Typed client for the server's render face. Thin by design: every method is one
+// Typed client for one org's render face. Thin by design: every method is one
 // route from the protocol's api.ts, request/response validated with the
 // contract schemas — the same drift tripwire the stub server runs, from the
 // other side of the wire.
@@ -163,6 +187,11 @@ type ReactInput = z.infer<Routes['reactToMessage']['request']>;
 type DeleteMessageInput = z.infer<Routes['deleteMessage']['request']>;
 type EditMessageInput = z.infer<Routes['editMessage']['request']>;
 type VotePollInput = z.infer<Routes['votePoll']['request']>;
+type CalendarWriteResult = z.infer<Routes['createCalendarEntry']['response']>;
+type TaskWriteResult = z.infer<Routes['createTask']['response']>;
+type TaskTakeResult = z.infer<Routes['takeTask']['response']>;
+type ChartApplyResult = z.infer<Routes['applyChart']['response']>;
+type ChartProposeResult = z.infer<Routes['proposeChart']['response']>;
 type EndPollInput = z.infer<Routes['endPoll']['request']>;
 type DecideApprovalInput = z.infer<Routes['decideApproval']['request']>;
 
@@ -283,28 +312,18 @@ export class SpacesClient {
 
   // --- health ---------------------------------------------------------------
 
-  /** Also the connectivity probe for "server unreachable" states. `server` since 2026-11-09 (`org` before). */
-  async health(): Promise<{ ok: boolean; server: { name: string; address: string } }> {
+  /** Also the connectivity probe for "org unreachable" states. */
+  async health(): Promise<{ ok: boolean; org: { name: string; address: string } }> {
     const res = await this.transport(`${this.baseUrl}/v1/health`);
     if (!res.ok) throw new SpacesRequestError(res.status, { code: 'internal', message: 'health check failed', retryable: true });
-    return (await res.json()) as { ok: boolean; server: { name: string; address: string } };
+    return (await res.json()) as { ok: boolean; org: { name: string; address: string } };
   }
 
   // --- identity -------------------------------------------------------------
 
-  /** Who this token is on the server — the only client-side source of our memberId under OAuth. */
+  /** Who this token is on the org — the only client-side source of our memberId under OAuth. */
   async me(): Promise<{ member: Member }> {
     return this.request('GET', routes.me.path, routes.me.response);
-  }
-
-  /** Become a member on first contact (api.ts enroll, 2026-11-09): the row is made if the account has none, else returned. */
-  async enroll(): Promise<{ member: Member; created: boolean }> {
-    return this.request('POST', routes.enroll.path, routes.enroll.response, {});
-  }
-
-  /** Leave the server for good (api.ts deleteMe): out of every space, agents deactivated. Idempotent. */
-  async deleteMe(): Promise<void> {
-    await this.request('DELETE', routes.deleteMe.path, routes.deleteMe.response);
   }
 
   /** Your name and title on this org (CONTRACT.md, 2026-10-19). Leave a field out to keep it; an empty title removes it. */
@@ -332,6 +351,20 @@ export class SpacesClient {
     return (await this.request('DELETE', routes.clearAvatar.path, routes.clearAvatar.response)).member;
   }
 
+  /** The org's logo URL, or undefined when none is set. */
+  async getOrgLogo(): Promise<string | undefined> {
+    return (await this.request('GET', routes.getOrgLogo.path, routes.getOrgLogo.response)).logoUrl;
+  }
+
+  /** Admins only (the org refuses anyone else). */
+  async setOrgLogo(image: { bytes: Uint8Array; mime: string }): Promise<string> {
+    return (await this.putBytes(routes.setOrgLogo.path, routes.setOrgLogo.response, image.bytes, { 'content-type': image.mime })).logoUrl;
+  }
+
+  async clearOrgLogo(): Promise<void> {
+    await this.request('DELETE', routes.clearOrgLogo.path, routes.clearOrgLogo.response);
+  }
+
   // --- push (CONTRACT.md, the push bullet) -----------------------------------
 
   /** Register this device's push token and the member's level. */
@@ -350,8 +383,8 @@ export class SpacesClient {
     return (await this.listing(opts)).spaces;
   }
 
-  /** The listing whole (api.ts listSpaces). */
-  async listing(opts: { includeDirect?: boolean } = {}): Promise<{ spaces: Space[] }> {
+  /** The listing whole: the spaces, and whether the org is a group chat (absent from older servers). */
+  async listing(opts: { includeDirect?: boolean } = {}): Promise<{ spaces: Space[]; groupChat?: boolean }> {
     const qs = opts.includeDirect ? '?includeDirect=true' : '';
     return this.request('GET', `${routes.listSpaces.path}${qs}`, routes.listSpaces.response);
   }
@@ -361,9 +394,29 @@ export class SpacesClient {
     return this.request('POST', routes.openDirect.path, routes.openDirect.response, { memberId });
   }
 
-  /** A new group; its creator is its admin (api.ts createSpace; spec §4 Roles, 2026-11-09). */
-  async createSpace(name: string): Promise<Space> {
-    return (await this.request('POST', routes.createSpace.path, routes.createSpace.response, { name })).space;
+  async browseSpaces() {
+    try {
+      const result = await this.request('GET', routes.browseSpaces.path, routes.browseSpaces.response);
+      return { supported: true as const, ...result };
+    } catch (error) {
+      if (error instanceof SpacesRequestError && error.status === 404) {
+        return { supported: false as const, spaces: [] };
+      }
+      throw error;
+    }
+  }
+
+  async joinSpace(spaceId: string) {
+    return this.request('POST', this.space(spaceId, '/join'), routes.joinSpace.response);
+  }
+
+  async createSpace(name: string, visibility?: Space['visibility'], autonomous?: { dri?: string; charter?: string }): Promise<Space> {
+    return (await this.request('POST', routes.createSpace.path, routes.createSpace.response, { name, ...(visibility ? { visibility } : {}), ...(autonomous ? { autonomous } : {}) })).space;
+  }
+
+  /** Turn the space's own agent on or off (api.ts setSpaceAgent, 2026-12-02): an org admin's act. An unchanged value is a no-op. */
+  async setSpaceAgent(spaceId: string, enabled: boolean, name?: string): Promise<Space> {
+    return (await this.request('POST', this.space(spaceId, '/agent'), routes.setSpaceAgent.response, { enabled, ...(name ? { name } : {}), actingMode: 'direct' })).space;
   }
 
   /** Turn the space graph on or off (api.ts setSpaceGraph): an admin act. An unchanged value is a no-op. */
@@ -378,6 +431,84 @@ export class SpacesClient {
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
     const query = qs.toString();
     return this.request('GET', this.space(spaceId, `/graph${query ? `?${query}` : ''}`), routes.getSpaceGraph.response);
+  }
+
+  // --- space connections (spec §8 Space connections, 2026-11-28) ---------------
+  // An app connected to a shared space posts its events there. The client is
+  // one method per route; what each means is api.ts's doc comment.
+
+  /** The apps a space can connect (api.ts listConnectionApps). `available` false = this server connects none; `truncated` = more matched than came back (2026-12-01). */
+  async listConnectionApps(opts: { search?: string; limit?: number } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
+    const qs = new URLSearchParams();
+    if (opts.search) qs.set('search', opts.search);
+    if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
+    const query = qs.toString();
+    const { truncated, ...listed } = await this.request('GET', `${routes.listConnectionApps.path}${query ? `?${query}` : ''}`, routes.listConnectionApps.response);
+    return { ...listed, ...(truncated !== undefined ? { truncated } : {}) };
+  }
+
+  /** The kinds of event one app can send, each with the config its setup needs (api.ts listConnectionTriggers). */
+  async listConnectionTriggers(app: string): Promise<ConnectionTriggerType[]> {
+    return (await this.request('GET', `/v1/connections/apps/${encodeURIComponent(app)}/triggers`, routes.listConnectionTriggers.response)).triggers;
+  }
+
+  /** A space's connections (api.ts listSpaceConnections). The read itself moves a `pending` one to `active` once its app is authorised. */
+  async listSpaceConnections(spaceId: string): Promise<{ connections: SpaceConnection[]; available: boolean; filterAvailable: boolean }> {
+    return this.request('GET', this.space(spaceId, '/connections'), routes.listSpaceConnections.response);
+  }
+
+  /** Connect an app (api.ts createSpaceConnection): `pending` until the person authorises it at `authorizeUrl`. */
+  async createSpaceConnection(spaceId: string, input: { app: string; name?: string }): Promise<{ connection: SpaceConnection; authorizeUrl: string }> {
+    return this.request('POST', this.space(spaceId, '/connections'), routes.createSpaceConnection.response, { ...input, actingMode: 'direct' });
+  }
+
+  /** A new address to authorise a connection's app (api.ts authorizeSpaceConnection). */
+  async authorizeSpaceConnection(spaceId: string, connectionId: string): Promise<{ connection: SpaceConnection; authorizeUrl: string }> {
+    return this.request('POST', this.connection(spaceId, connectionId, '/authorize'), routes.authorizeSpaceConnection.response, { actingMode: 'direct' });
+  }
+
+  /** Change a connection (api.ts updateSpaceConnection): a field left out is left alone; `triggers` replaces the whole set. */
+  async updateSpaceConnection(
+    spaceId: string,
+    connectionId: string,
+    input: { name?: string; triggers?: ConnectionTriggerInput[]; filter?: boolean; paused?: boolean; agentAccess?: ConnectionAgentAccess },
+  ): Promise<SpaceConnection> {
+    return (await this.request('POST', this.connection(spaceId, connectionId, ''), routes.updateSpaceConnection.response, { ...input, actingMode: 'direct' })).connection;
+  }
+
+  /** Disconnect (api.ts deleteSpaceConnection). Idempotent. */
+  async deleteSpaceConnection(spaceId: string, connectionId: string): Promise<void> {
+    await this.request('DELETE', this.connection(spaceId, connectionId, ''), routes.deleteSpaceConnection.response);
+  }
+
+  /** What a connection received, newest first (api.ts listConnectionEvents). */
+  async listConnectionEvents(spaceId: string, connectionId: string, opts: { outcome?: ConnectionEventOutcome; limit?: number } = {}): Promise<ConnectionEvent[]> {
+    const qs = new URLSearchParams();
+    if (opts.outcome !== undefined) qs.set('outcome', opts.outcome);
+    if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
+    const query = qs.toString();
+    return (await this.request('GET', this.connection(spaceId, connectionId, `/events${query ? `?${query}` : ''}`), routes.listConnectionEvents.response)).events;
+  }
+
+  // Tools (spec §8 Space connections, tools, 2026-12-01). Running one is not
+  // here: callConnectionTool is an agent's, through the org's MCP face.
+
+  /** The actions a connection's app offers (api.ts listConnectionTools). Refused while the connection's `agentAccess` is `off`. */
+  async listConnectionTools(spaceId: string, connectionId: string, opts: { search?: string; limit?: number } = {}): Promise<ConnectionTool[]> {
+    const qs = new URLSearchParams();
+    if (opts.search) qs.set('search', opts.search);
+    if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
+    const query = qs.toString();
+    return (await this.request('GET', this.connection(spaceId, connectionId, `/tools${query ? `?${query}` : ''}`), routes.listConnectionTools.response)).tools;
+  }
+
+  /** How a connection's tools were used, newest first (api.ts listConnectionCalls): an org admin's. */
+  async listConnectionCalls(spaceId: string, connectionId: string, opts: { limit?: number } = {}): Promise<ConnectionCall[]> {
+    return (await this.request('GET', this.connection(spaceId, connectionId, `/calls${opts.limit !== undefined ? `?limit=${opts.limit}` : ''}`), routes.listConnectionCalls.response)).calls;
+  }
+
+  private connection(spaceId: string, connectionId: string, rest: string): string {
+    return this.space(spaceId, `/connections/${encodeURIComponent(connectionId)}${rest}`);
   }
 
   /** Rename a shared space (api.ts renameSpace). Identical name = idempotent no-op. */
@@ -399,9 +530,19 @@ export class SpacesClient {
     return (await this.request('POST', this.space(spaceId, '/unarchive'), routes.unarchiveSpace.response, { actingMode: 'direct' })).space;
   }
 
+  /** Open or close a shared space, admin only (api.ts setSpaceVisibility, 2026-10-19). Same value = no-op. */
+  async setSpaceVisibility(spaceId: string, visibility: Space['visibility']): Promise<Space> {
+    return (await this.request('POST', this.space(spaceId, '/visibility'), routes.setSpaceVisibility.response, { visibility, actingMode: 'direct' })).space;
+  }
+
   /** Remove someone from a shared space, admin only (api.ts removeMember, 2026-10-19). Not in it = `false`. */
   async removeMember(spaceId: string, memberId: string): Promise<boolean> {
     return (await this.request('POST', this.space(spaceId, `/members/${encodeURIComponent(memberId)}/remove`), routes.removeMember.response, { actingMode: 'direct' })).removed;
+  }
+
+  /** Make a shared open space a default space, or take it off, admin only (api.ts setDefaultSpace, 2026-10-19). */
+  async setDefaultSpace(spaceId: string, isDefault: boolean): Promise<Space> {
+    return (await this.request('POST', this.space(spaceId, '/default'), routes.setDefaultSpace.response, { isDefault, actingMode: 'direct' })).space;
   }
 
   /** Delete a shared space and everything in it, admin only (api.ts deleteSpace, 2026-10-14). No undo. */
@@ -419,15 +560,15 @@ export class SpacesClient {
    * secret, the only time it is shown. `kind`/`connection` say what it is and
    * how Harbor reaches it (2026-09-30); a platform agent (Replicas) also
    * brings the platform's `credential`, which Harbor checks and seals, and an
-   * Agent37 agent its `instance` (2026-10-05). Who may ask it is set per
-   * space when it is added there (addMembers, 2026-11-09).
+   * Agent37 agent its `instance` (2026-10-05). `personal` makes it usable
+   * by this member only (2026-10-26).
    */
-  async addAgent(input: { displayName: string; kind?: string; connection?: string; credential?: string; instance?: string; request?: string }): Promise<{ agent: Member; key: AgentKeySecret }> {
+  async addAgent(input: { displayName: string; kind?: string; connection?: string; credential?: string; instance?: string; personal?: boolean }): Promise<{ agent: Member; key: AgentKeySecret }> {
     return this.request('POST', routes.createAgent.path, routes.createAgent.response, input);
   }
 
   /**
-   * The kinds of agent this server creates on Rowboat's own platform account (api.ts managedAgentKinds,
+   * The kinds of agent this org's Harbor creates on Rowboat's own platform account (api.ts managedAgentKinds,
    * 2026-10-26); none = no managed hosting. `billed` (2026-11-04): they bill to their creator's Rowboat plan.
    */
   async managedAgentKinds(): Promise<{ kinds: string[]; billed?: true; upgradeUrl?: string }> {
@@ -440,7 +581,7 @@ export class SpacesClient {
     kind: string;
     anthropicApiKey?: string;
     env?: Array<{ key: string; value: string; secret?: boolean }>;
-    request?: string;
+    personal?: boolean;
   }): Promise<{ agent: Member; key: AgentKeySecret; hosting: AgentHosting }> {
     return this.request('POST', routes.createManagedAgent.path, routes.createManagedAgent.response, input);
   }
@@ -491,6 +632,10 @@ export class SpacesClient {
   }
   async cancelHostingCommand(agentId: string, executionId: string): Promise<HostingExecution> {
     return (await this.request('DELETE', this.hostingPath(agentId, `/commands/${encodeURIComponent(executionId)}`), routes.cancelHostingCommand.response)).execution;
+  }
+  /** One-click sign-in (2026-12-05): Harbor starts the runtime's device login on the VM and answers its page and code. */
+  async startHostingSignIn(agentId: string): Promise<HostingDeviceSignIn> {
+    return (await this.request('POST', this.hostingPath(agentId, '/sign-in/device'), routes.startHostingSignIn.response)).signIn;
   }
   /** A sign-in to a plan made from the Terminal (2026-10-30): asked, Harbor has the VM say whether one is there; the agent runs on it from then on. */
   async checkHostingSignIn(agentId: string): Promise<{ hosting: AgentHosting; signedIn: boolean }> {
@@ -591,45 +736,60 @@ export class SpacesClient {
     return (await this.request('PUT', `/v1/agents/${encodeURIComponent(agentId)}/super`, routes.setAgentSuper.response, { superAgent })).agent;
   }
 
+  /** Switch an agent this member owns between channel and personal (api.ts setAgentPersonal, 2026-10-27). */
+  async setAgentPersonal(agentId: string, personal: boolean): Promise<Member> {
+    return (await this.request('PUT', `/v1/agents/${encodeURIComponent(agentId)}/personal`, routes.setAgentPersonal.response, { personal })).agent;
+  }
+
   async revokeAgentKey(agentId: string, keyId: string): Promise<AgentKey> {
     return (
       await this.request('POST', `/v1/agents/${encodeURIComponent(agentId)}/keys/${encodeURIComponent(keyId)}/revoke`, routes.revokeAgentKey.response)
     ).key;
   }
 
-  /**
-   * Add your contacts, people or your own agents, to a space the caller is in
-   * (api.ts addMembers). `invocableBy` is an agent's seat there — who may ask
-   * it, default everyone (2026-11-09).
-   */
-  async addMembers(spaceId: string, memberIds: string[], invocableBy?: 'owner' | 'members'): Promise<Membership[]> {
+  /** Add existing org members, people or agents, to a space the caller is in (api.ts addMembers). */
+  async addMembers(spaceId: string, memberIds: string[]): Promise<Membership[]> {
     return (
       await this.request('POST', this.space(spaceId, '/members'), routes.addMembers.response, {
         memberIds,
-        ...(invocableBy ? { invocableBy } : {}),
         actingMode: 'direct',
       })
     ).memberships;
   }
 
-  /** A space's members with their role, join time and, for agents, their seat (api.ts listMembers, 2026-11-09). */
-  async listMembers(spaceId: string): Promise<SpaceMember[]> {
+  async listMembers(spaceId: string): Promise<Member[]> {
     return (await this.request('GET', this.space(spaceId, '/members'), routes.listMembers.response)).members;
   }
 
-  /** Promote or demote an admin of a space, admins only (api.ts setSpaceRole, 2026-11-09). The space keeps at least one. */
-  async setSpaceRole(spaceId: string, memberId: string, role: MemberRole): Promise<Membership> {
-    return (await this.request('POST', this.space(spaceId, `/members/${encodeURIComponent(memberId)}/role`), routes.setSpaceRole.response, { role, actingMode: 'direct' })).membership;
+  /** Remove someone from the org, admin only (api.ts removeOrgMember, 2026-10-19). A later invite brings them back. */
+  async removeOrgMember(memberId: string): Promise<Member> {
+    return (await this.request('POST', `/v1/members/${encodeURIComponent(memberId)}/remove`, routes.removeOrgMember.response, { actingMode: 'direct' })).member;
   }
 
-  /** Who may ask an agent in a space, its owner only (api.ts setAgentAccess, 2026-11-09). */
-  async setAgentAccess(spaceId: string, agentId: string, invocableBy: 'owner' | 'members'): Promise<Membership> {
-    return (await this.request('PUT', this.space(spaceId, `/members/${encodeURIComponent(agentId)}/access`), routes.setAgentAccess.response, { invocableBy, actingMode: 'direct' })).membership;
+  /** Promote or demote an admin (api.ts setMemberRole, 2026-10-19). The org keeps at least one. */
+  async setMemberRole(memberId: string, role: MemberRole): Promise<Member> {
+    return (await this.request('POST', `/v1/members/${encodeURIComponent(memberId)}/role`, routes.setMemberRole.response, { role, actingMode: 'direct' })).member;
   }
 
-  /** Your contacts: the people you share a space with and the agents you own, A–Z (api.ts listContacts, 2026-11-09). */
-  async listContacts(): Promise<{ members: Member[]; online?: string[]; onlinePeople?: string[] }> {
-    return this.request('GET', routes.listContacts.path, routes.listContacts.response);
+  /** The org's settings any member reads (api.ts getOrgSettings, 2026-10-19). */
+  async getOrgSettings(): Promise<OrgSettings> {
+    return (await this.request('GET', routes.getOrgSettings.path, routes.getOrgSettings.response)).settings;
+  }
+
+  /** Set who may invite, admin only (api.ts updateOrgSettings, 2026-10-19). */
+  async setInvitePolicy(invitePolicy: InvitePolicy): Promise<OrgSettings> {
+    return (await this.request('PATCH', routes.updateOrgSettings.path, routes.updateOrgSettings.response, { invitePolicy })).settings;
+  }
+
+
+  /** The org roster: every member, people and agents, sorted by displayName (api.ts listOrgMembers; org-wide since 2026-09-29). */
+  async listOrgMembers(): Promise<Member[]> {
+    return (await this.orgRoster()).members;
+  }
+
+  /** The roster with the agents connected now (`online`, local agents 2026-10-28; absent from older servers). */
+  async orgRoster(): Promise<{ members: Member[]; online?: string[]; onlinePeople?: string[] }> {
+    return this.request('GET', routes.listOrgMembers.path, routes.listOrgMembers.response);
   }
 
   // --- the connector's side (spec §8 Invoking agent members), on an agent's own key ---
@@ -672,16 +832,15 @@ export class SpacesClient {
 
   // --- invites --------------------------------------------------------------
 
-  /** An invite to one space, or your personal link (`direct`) whose target is a DM with you (api.ts createInvite, 2026-11-09). */
-  async createInvite(opts: { spaceId?: string; direct?: true; expiresInHours?: number }): Promise<CreateInviteResult> {
+  /** An invite to the org, listing spaces the caller is in (api.ts createInvite, 2026-10-19). None = the org's default spaces only. */
+  async createInvite(opts: { spaceIds?: string[]; expiresInHours?: number } = {}): Promise<CreateInviteResult> {
     return this.request('POST', routes.createInvite.path, routes.createInvite.response, {
-      ...(opts.spaceId ? { spaceId: opts.spaceId } : {}),
-      ...(opts.direct ? { direct: true } : {}),
+      ...(opts.spaceIds ? { spaceIds: opts.spaceIds } : {}),
       ...(opts.expiresInHours !== undefined ? { expiresInHours: opts.expiresInHours } : {}),
     });
   }
 
-  /** Pre-auth: works before this install has signed in to the server. */
+  /** Pre-auth: works before the org has been added. */
   async resolveInvite(token: string): Promise<ResolveInviteResult> {
     return this.request('POST', routes.resolveInvite.path, routes.resolveInvite.response, { token }, false);
   }
@@ -798,19 +957,14 @@ export class SpacesClient {
     return (await this.request('GET', this.space(spaceId, `/topics${qs}`), routes.listTopics.response)).topics;
   }
 
-  /**
-   * Categorized search (protocol search.ts): messages / topics / assets, top-N
-   * each, in one space or — `spaceId` undefined — across every space the
-   * caller is in (api.ts searchAll, 2026-11-09).
-   */
+  /** Categorized space search (protocol search.ts): messages / topics / assets, top-N each. */
   async search(
-    spaceId: string | undefined,
+    spaceId: string,
     opts: { q: string; kinds?: SearchKind[]; limit?: number },
   ): Promise<SearchResults> {
     const qs = new URLSearchParams({ q: opts.q });
     if (opts.kinds !== undefined) qs.set('kinds', opts.kinds.join(','));
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
-    if (spaceId === undefined) return this.request('GET', `${routes.searchAll.path}?${qs.toString()}`, routes.searchAll.response);
     return this.request('GET', this.space(spaceId, `/search?${qs.toString()}`), routes.search.response);
   }
 
@@ -874,16 +1028,20 @@ export class SpacesClient {
     return this.request('POST', this.space(spaceId, '/read'), routes.markRead.response, input);
   }
 
+  /**
+   * Follow and the bell (2026-12-07): a state sets both in one write; a
+   * boolean is the bell alone, as before. An older org answers no `state`.
+   */
   async followThread(
     spaceId: string,
     rootMessageId: string,
-    following: boolean,
-  ): Promise<{ following: boolean; readOffset: number }> {
+    change: boolean | { state: 'unfollowed' | 'followed' | 'notify' },
+  ): Promise<{ following: boolean; state?: 'unfollowed' | 'followed' | 'notify'; readOffset: number }> {
     return this.request(
       'POST',
       this.space(spaceId, `/threads/${encodeURIComponent(rootMessageId)}/follow`),
-      routes.followThread.response,
-      { following },
+      routes.followThread.response.partial({ state: true }),
+      typeof change === 'boolean' ? { following: change } : change,
     );
   }
 
@@ -1011,6 +1169,98 @@ export class SpacesClient {
         input,
       )
     ).message;
+  }
+
+  // --- the space calendar (api.ts, 2026-11-28) ---
+
+  /** The entries that happen in [from, to) and each time they do (api.ts listCalendarEntries). */
+  async listCalendarEntries(spaceId: string, from: string, to: string): Promise<{ entries: CalendarEntry[]; occurrences: CalendarOccurrence[] }> {
+    const qs = new URLSearchParams({ from, to });
+    return this.request('GET', this.space(spaceId, `/calendar?${qs.toString()}`), routes.listCalendarEntries.response);
+  }
+
+  /** Put an entry on the calendar (api.ts createCalendarEntry): `message` is the card Harbor posted, when the entry tags someone else. */
+  async createCalendarEntry(spaceId: string, input: Omit<NewCalendarEntry, 'actingMode' | 'agentName'>): Promise<CalendarWriteResult> {
+    return this.request('POST', this.space(spaceId, '/calendar'), routes.createCalendarEntry.response, { ...input, actingMode: 'direct' });
+  }
+
+  /** Change the fields present (api.ts updateCalendarEntry); null clears the description or the repeat. */
+  async updateCalendarEntry(spaceId: string, entryId: string, patch: Omit<CalendarEntryPatch, 'actingMode' | 'agentName'>): Promise<CalendarWriteResult> {
+    return this.request('POST', this.space(spaceId, `/calendar/${encodeURIComponent(entryId)}`), routes.updateCalendarEntry.response, { ...patch, actingMode: 'direct' });
+  }
+
+  async deleteCalendarEntry(spaceId: string, entryId: string): Promise<CalendarWriteResult> {
+    return this.request('POST', this.space(spaceId, `/calendar/${encodeURIComponent(entryId)}/delete`), routes.deleteCalendarEntry.response, { actingMode: 'direct' });
+  }
+
+  // --- tasks (api.ts, 2026-12-01, "pods, org charts and tasks") ---
+
+  /** A space's tasks, newest first, narrowed by status or assignee when given, with what this reader may know of the tasks they name (api.ts listTasks). */
+  async listTasks(spaceId: string, filter: { status?: TaskStatus[]; assignee?: string } = {}): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    const qs = new URLSearchParams();
+    if (filter.status?.length) qs.set('status', filter.status.join(','));
+    if (filter.assignee) qs.set('assignee', filter.assignee);
+    const query = qs.toString();
+    return this.request('GET', this.space(spaceId, `/tasks${query ? `?${query}` : ''}`), routes.listTasks.response);
+  }
+
+  /** One task, the tasks it names (`refs`) and the tasks that are part of it (`children`) (api.ts getTask). */
+  async getTask(spaceId: string, taskId: string): Promise<{ task: Task; refs: TaskRefInfo[]; children: TaskRefInfo[] }> {
+    return this.request('GET', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}`), routes.getTask.response);
+  }
+
+  /** Open a task (api.ts createTask): `message` is the card Harbor posted, when it is for someone else. */
+  async createTask(spaceId: string, input: Omit<NewTask, 'actingMode' | 'agentName'>): Promise<TaskWriteResult> {
+    return this.request('POST', this.space(spaceId, '/tasks'), routes.createTask.response, { ...input, actingMode: 'direct' });
+  }
+
+  /** Change the fields present (api.ts updateTask); null clears the description, assignee, reviewer, parent or due date. */
+  async updateTask(spaceId: string, taskId: string, patch: Omit<TaskPatch, 'actingMode' | 'agentName'>): Promise<TaskWriteResult> {
+    return this.request('POST', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}`), routes.updateTask.response, { ...patch, actingMode: 'direct' });
+  }
+
+  /** Take a task no one has (api.ts takeTask): `taken` false means another member has it, which is an outcome and not an error. */
+  async takeTask(spaceId: string, taskId: string): Promise<TaskTakeResult> {
+    return this.request('POST', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}/take`), routes.takeTask.response, { actingMode: 'direct' });
+  }
+
+  /** The member's own live tasks, and the ones waiting for their review, in every space they are in (api.ts myTasks). */
+  async myTasks(): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    return this.request('GET', routes.myTasks.path, routes.myTasks.response);
+  }
+
+  // --- the org chart (api.ts, 2026-12-01, "pods, org charts and tasks"; positions and named teams since 2026-12-02) ---
+
+  /** The org chart as this member may see it: the positions and named teams whose channels they can read (api.ts getChart). Read it again on a `chart_changed` frame. */
+  async getChart(): Promise<Chart> {
+    return this.request('GET', routes.getChart.path, routes.getChart.response);
+  }
+
+  /**
+   * Apply a batch of chart changes, in order, all or none (api.ts applyChart).
+   * A person's direct act: Harbor refuses it from an agent, and from a member
+   * who manages none of the positions it changes, with why. `proposal` names the
+   * proposal these changes came from, which is then marked applied.
+   */
+  async applyChart(ops: ChartOp[], proposal?: { spaceId: string; id: string }): Promise<ChartApplyResult> {
+    return this.request('POST', routes.applyChart.path, routes.applyChart.response, { ops, ...(proposal ? { proposal } : {}), actingMode: 'direct' });
+  }
+
+  /** Propose chart changes for a person to apply (api.ts proposeChart): `ops`, or a `template` with `leads`. Its card is posted in the space; nothing on the chart changes. */
+  async proposeChart(spaceId: string, input: Omit<ProposeChart, 'actingMode' | 'agentName'>): Promise<ChartProposeResult> {
+    return this.request('POST', this.space(spaceId, '/chart-proposals'), routes.proposeChart.response, { ...input, actingMode: 'direct' });
+  }
+
+  /** Dismiss an open proposal (api.ts dismissChartProposal); one already applied or dismissed answers as it stands. */
+  async dismissChartProposal(spaceId: string, proposalId: string): Promise<ChartProposal> {
+    return (await this.request('POST', this.space(spaceId, `/chart-proposals/${encodeURIComponent(proposalId)}/dismiss`), routes.dismissChartProposal.response, { actingMode: 'direct' })).proposal;
+  }
+
+  // --- autonomous spaces (api.ts, 2026-12-02, "autonomous channels") ---
+
+  /** Make a space autonomous with `dri` as its DRI, give it another, or (`null`) make it regular (api.ts setAutonomy). `charter` writes CHARTER.md when there is none. */
+  async setAutonomy(spaceId: string, dri: string | null, charter?: string): Promise<Space> {
+    return (await this.request('PUT', this.space(spaceId, '/autonomy'), routes.setAutonomy.response, { dri, ...(charter ? { charter } : {}), actingMode: 'direct' })).space;
   }
 
   async archiveThread(spaceId: string, rootMessageId: string, archived: boolean): Promise<Message> {

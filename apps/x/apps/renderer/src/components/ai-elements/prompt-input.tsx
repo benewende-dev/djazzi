@@ -474,14 +474,14 @@ export function PromptInputAttachment({
       <HoverCardTrigger asChild>
         <div
           className={cn(
-            "group relative flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-md border border-border px-1.5 font-medium text-sm transition-all hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+            "group relative flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-md border border-border px-1.5 font-medium text-base transition-all hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
             className
           )}
           key={data.id}
           {...props}
         >
           <div className="relative size-5 shrink-0">
-            <div className="absolute inset-0 flex size-5 items-center justify-center overflow-hidden rounded bg-background transition-opacity group-hover:opacity-0">
+            <div className="absolute inset-0 flex size-5 items-center justify-center overflow-hidden rounded-xs bg-background transition-opacity group-hover:opacity-0">
               {isImage ? (
                 <img
                   alt={filename || "attachment"}
@@ -498,7 +498,7 @@ export function PromptInputAttachment({
             </div>
             <Button
               aria-label="Remove attachment"
-              className="absolute inset-0 size-5 cursor-pointer rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 [&>svg]:size-2.5"
+              className="absolute inset-0 size-5 cursor-pointer rounded-xs p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 [&>svg]:size-2.5"
               onClick={(e) => {
                 e.stopPropagation();
                 attachments.remove(data.id);
@@ -529,11 +529,11 @@ export function PromptInputAttachment({
           )}
           <div className="flex items-center gap-2.5">
             <div className="min-w-0 flex-1 space-y-1 px-0.5">
-              <h4 className="truncate font-semibold text-sm leading-none">
+              <h4 className="truncate font-semibold text-base leading-none">
                 {filename || (isImage ? "Image" : "Attachment")}
               </h4>
               {data.mediaType && (
-                <p className="truncate font-mono text-muted-foreground text-xs">
+                <p className="truncate font-mono text-muted-foreground text-sm">
                   {data.mediaType}
                 </p>
               )}
@@ -1308,13 +1308,13 @@ export const PromptInputTextarea = ({
           ref={highlightRef}
           aria-hidden="true"
           dir="auto"
-          className="pointer-events-none absolute inset-0 z-0 overflow-hidden whitespace-pre-wrap break-words text-[15px] leading-6 text-transparent"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden whitespace-pre-wrap break-words text-base leading-6 text-transparent"
         >
           {mentionHighlights.segments.map((segment, index) =>
             segment.highlighted ? (
               <span
                 key={`mention-${index}`}
-                className="rounded bg-primary/20 text-transparent [box-decoration-break:clone] shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15),-3px_0_0_hsl(var(--primary)/0.2),3px_0_0_hsl(var(--primary)/0.2),0_-2px_0_hsl(var(--primary)/0.2),0_2px_0_hsl(var(--primary)/0.2)]"
+                className="rounded-xs bg-primary/20 text-transparent [box-decoration-break:clone] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_15%,transparent),-3px_0_0_color-mix(in_srgb,var(--primary)_20%,transparent),3px_0_0_color-mix(in_srgb,var(--primary)_20%,transparent),0_-2px_0_color-mix(in_srgb,var(--primary)_20%,transparent),0_2px_0_color-mix(in_srgb,var(--primary)_20%,transparent)]"
               >
                 {segment.text}
               </span>
@@ -1331,7 +1331,7 @@ export const PromptInputTextarea = ({
           // composer text matches message prose (15px). The highlight
           // overlay above must keep identical font metrics or mention boxes
           // drift from the caret.
-          "relative z-10 !p-0 field-sizing-content max-h-48 min-h-10 text-[15px] leading-6",
+          "relative z-10 !p-0 field-sizing-content max-h-48 min-h-10 text-base leading-6",
           className
         )}
         name="message"
@@ -1763,7 +1763,7 @@ export const PromptInputTabLabel = ({
 }: PromptInputTabLabelProps) => (
   <h3
     className={cn(
-      "mb-2 px-3 font-medium text-muted-foreground text-xs",
+      "mb-2 px-3 font-medium text-muted-foreground text-sm",
       className
     )}
     {...props}
@@ -1787,7 +1787,7 @@ export const PromptInputTabItem = ({
 }: PromptInputTabItemProps) => (
   <div
     className={cn(
-      "flex items-center gap-2 px-3 py-2 text-xs hover:bg-accent",
+      "flex items-center gap-2 px-3 py-2 text-sm hover:bg-accent",
       className
     )}
     {...props}

@@ -8,8 +8,8 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { CheckIcon, ChevronDownIcon, ShieldQuestionIcon, XIcon } from "lucide-react";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { CheckIcon, ChevronDownIcon, Loader2Icon, ShieldQuestionIcon, XIcon } from "lucide-react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { quietRowContainerClass, quietRowGlyphSlotClass, quietRowTriggerClass } from "@/components/ai-elements/tool";
 import { ToolCallPart } from "@x/shared/dist/message.js";
 import { ToolPermissionMetadata } from "@x/shared/dist/runs.js";
@@ -17,10 +17,13 @@ import z from "zod";
 
 export type PermissionRequestProps = ComponentProps<"div"> & {
   toolCall: z.infer<typeof ToolCallPart>;
-  onApprove?: () => void;
+  // A promise makes the card show the answer on its way (02/12/2026,
+  // validated mockup « Accord : état Envoi »): it settles when the answer
+  // is delivered, or rejects once every retry failed.
+  onApprove?: () => void | Promise<unknown>;
   onApproveSession?: () => void;
   onApproveAlways?: () => void;
-  onDeny?: () => void;
+  onDeny?: () => void | Promise<unknown>;
   isProcessing?: boolean;
   response?: 'approve' | 'deny' | null;
   permission?: z.infer<typeof ToolPermissionMetadata>;
@@ -42,14 +45,17 @@ const truncateMiddle = (value: string, max = 64): string => {
 
 const DetailSection = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="min-w-0">
-    <p className="mb-0.5 text-[13px] text-muted-foreground">
+    <p className="mb-0.5 text-sm text-muted-foreground">
       {label}
     </p>
-    <pre className="whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">
+    <pre className="whitespace-pre-wrap break-all font-mono text-sm text-muted-foreground">
       {children}
     </pre>
   </div>
 );
+
+/** How long an answer may be on its way before the card says it keeps sending. */
+const SLOW_MS = 2_000;
 
 export const PermissionRequest = ({
   className,
@@ -82,6 +88,41 @@ export const PermissionRequest = ({
           }
         : null;
 
+  // DJAZZI(02/12/2026, validated mockup « Accord : état Envoi »): the card
+  // answered nothing until the instance did, and a second click came back
+  // as an error. Now the clicked button shows « Sending… » at once and both
+  // are disabled; past SLOW_MS a line says the app keeps sending
+  // (session-chat/answer-delivery.ts retries); if every retry failed the
+  // buttons come back with the reason. The card folds into « Allowed » when
+  // the turn's own event arrives.
+  const [sending, setSending] = useState<'approve' | 'deny' | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // Delivered, waiting for the turn's event to fold the card: the instance
+  // is no longer busy with it, so the « keeps sending » line goes.
+  const [delivered, setDelivered] = useState(false);
+  useEffect(() => {
+    if (!sending) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [sending]);
+  const send = (which: 'approve' | 'deny', fn?: () => void | Promise<unknown>) => () => {
+    if (!fn || sending) return;
+    const result = fn();
+    if (!(result instanceof Promise)) return;
+    setSending(which);
+    setSlow(false);
+    setFailed(false);
+    setDelivered(false);
+    // Delivered: stay on « Sending… » until the turn's event folds the card.
+    result.then(() => setDelivered(true), () => {
+      setSending(null);
+      setSlow(false);
+      setFailed(true);
+    });
+  };
+  const busy = isProcessing || sending !== null;
+
   const isResponded = response !== null;
   const isApproved = response === 'approve';
 
@@ -98,19 +139,19 @@ export const PermissionRequest = ({
 
   // One-line ask: "Run `npm test`?" / "Write to `~/notes/plan.md`?"
   const summary: ReactNode = command ? (
-    <>Run <code className="rounded bg-muted px-1 py-px font-mono text-xs">{truncateMiddle(command)}</code>?</>
+    <>Run <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{truncateMiddle(command)}</code>?</>
   ) : filePermission ? (
     <>
       {fileActionLabels[filePermission.operation] ?? filePermission.operation}{" "}
-      <code className="rounded bg-muted px-1 py-px font-mono text-xs">
+      <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">
         {truncateMiddle(filePermission.paths[0] ?? filePermission.pathPrefix)}
       </code>
       {filePermission.paths.length > 1 && ` +${filePermission.paths.length - 1} more`}?
     </>
   ) : externalAction ? (
-    <>Use <code className="rounded bg-muted px-1 py-px font-mono text-xs">{truncateMiddle(externalAction.detail)}</code>?</>
+    <>Use <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{truncateMiddle(externalAction.detail)}</code>?</>
   ) : (
-    <>Run <code className="rounded bg-muted px-1 py-px font-mono text-xs">{toolCall.toolName}</code>?</>
+    <>Run <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{toolCall.toolName}</code>?</>
   );
 
   const details = (
@@ -140,7 +181,7 @@ export const PermissionRequest = ({
           className={quietRowTriggerClass}
         >
           <span className={quietRowGlyphSlotClass}>
-            {!isApproved && <span className="size-1.5 rounded-full bg-red-600 dark:bg-red-500" />}
+            {!isApproved && <span className="size-1.5 rounded-full bg-destructive" />}
           </span>
           <span className="shrink-0 font-medium text-muted-foreground">
             {isApproved ? "Allowed" : "Denied"}
@@ -161,13 +202,13 @@ export const PermissionRequest = ({
   return (
     <div
       className={cn(
-        "not-prose my-1 w-full rounded-[10px] border border-l-2 border-l-amber-500/70 px-3 py-2 text-[13px]",
+        "not-prose my-1 w-full rounded-lg border border-l-2 border-l-warning/70 px-3 py-2 text-sm",
         className
       )}
       {...props}
     >
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-500" />
+        <ShieldQuestionIcon className="size-3.5 shrink-0 text-warning" />
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
@@ -181,12 +222,12 @@ export const PermissionRequest = ({
             <Button
               variant="default"
               size="sm"
-              onClick={onApprove}
-              disabled={isProcessing}
-              className={cn("h-7 rounded-full px-3 text-xs", hasScopeActions && "rounded-r-none")}
+              onClick={send("approve", onApprove)}
+              disabled={busy}
+              className={cn("h-7 rounded-full px-3 text-sm", hasScopeActions && "rounded-r-none")}
             >
-              <CheckIcon className="size-3.5" />
-              Allow
+              {sending === "approve" ? <Loader2Icon className="size-3.5 animate-spin" /> : <CheckIcon className="size-3.5" />}
+              {sending === "approve" ? "Sending…" : "Allow"}
             </Button>
             {hasScopeActions && (
               <DropdownMenu>
@@ -194,7 +235,7 @@ export const PermissionRequest = ({
                   <Button
                     variant="default"
                     size="sm"
-                    disabled={isProcessing}
+                    disabled={busy}
                     className="h-7 rounded-l-none rounded-r-full border-l border-l-primary-foreground/20 px-1.5"
                   >
                     <ChevronDownIcon className="size-3" />
@@ -214,15 +255,25 @@ export const PermissionRequest = ({
           <Button
             variant="outline"
             size="sm"
-            onClick={onDeny}
-            disabled={isProcessing}
-            className="h-7 rounded-full px-3 text-xs text-red-600 hover:bg-red-500/10 hover:text-red-600 dark:text-red-500"
+            onClick={send("deny", onDeny)}
+            disabled={busy}
+            className="h-7 rounded-full px-3 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
-            <XIcon className="size-3.5" />
-            Deny
+            {sending === "deny" ? <Loader2Icon className="size-3.5 animate-spin" /> : <XIcon className="size-3.5" />}
+            {sending === "deny" ? "Sending…" : "Deny"}
           </Button>
         </div>
       </div>
+      {slow && sending && !delivered && (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
+          The instance is busy. Sending again in a few seconds, your answer is not lost.
+        </p>
+      )}
+      {failed && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          Answer not sent: the instance is not responding. Click again.
+        </p>
+      )}
       {expanded && <div className="mt-2 border-t pt-2">{details}</div>}
     </div>
   );

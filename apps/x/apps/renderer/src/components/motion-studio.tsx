@@ -119,8 +119,8 @@ export function MotionStudio({ path }: { path: string }) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-6 text-center text-muted-foreground">
         <AlertCircleIcon className="size-6 text-destructive" />
-        <p className="text-sm font-medium text-foreground">Could not read the project</p>
-        <p className="max-w-md text-xs" data-no-translate>{loadError}</p>
+        <p className="text-base font-medium text-foreground">Could not read the project</p>
+        <p className="max-w-md text-sm" data-no-translate>{loadError}</p>
       </div>
     )
   }
@@ -128,7 +128,7 @@ export function MotionStudio({ path }: { path: string }) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
         <Loader2Icon className="size-6 animate-spin" />
-        <p className="text-sm">Loading the studio…</p>
+        <p className="text-base">Loading the studio…</p>
       </div>
     )
   }
@@ -199,21 +199,21 @@ function Studio({ project, html, comp, captions, exports, siblings, onProject, o
     <div className="flex h-full w-full min-w-0 flex-col bg-background text-foreground">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2.5">
         <div className="min-w-0">
-          <div className="truncate text-sm font-semibold" data-no-translate>{comp.title || project.replace(/^motion\//, '')}</div>
-          <div className="truncate text-xs text-muted-foreground"><span data-no-translate>{project}</span> · {formatSeconds(D)}</div>
+          <div className="truncate text-base font-semibold" data-no-translate>{comp.title || project.replace(/^motion\//, '')}</div>
+          <div className="truncate text-sm text-muted-foreground"><span data-no-translate>{project}</span> · {formatSeconds(D)}</div>
         </div>
         <div className="flex-1" />
         {siblings.length > 1 && (
           <div className="flex overflow-hidden rounded-md border border-border">
             {siblings.map((s) => (
               <button key={s.project} type="button" onClick={() => { setWatching(null); onProject(s.project) }}
-                className={`border-r border-border px-2.5 py-1 text-xs last:border-r-0 ${s.project === project ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
+                className={`border-r border-border px-2.5 py-1 text-sm last:border-r-0 ${s.project === project ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
                 {s.ratio}
               </button>
             ))}
           </div>
         )}
-        <button type="button" onClick={onReload} className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground">
+        <button type="button" onClick={onReload} className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground">
           <RefreshCwIcon className="size-3.5" />Reload
         </button>
       </div>
@@ -222,13 +222,13 @@ function Studio({ project, html, comp, captions, exports, siblings, onProject, o
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1 flex-col items-center gap-2 bg-muted/30 p-4">
             <div ref={stageRef} className="flex min-h-0 w-full flex-1 items-center justify-center">
-              <div className="relative overflow-hidden rounded-lg bg-black" style={{ width: size.width, height: size.height }}>
+              <div className="relative overflow-hidden rounded-lg bg-scrim-strong" style={{ width: size.width, height: size.height }}>
                 <div ref={holderRef} className="absolute inset-0" />
                 {safeZones && vertical && !watching && (
                   <div className="pointer-events-none absolute inset-0">
-                    <div className="absolute inset-x-0 bottom-0 h-[15%] border-t border-dashed border-red-400/80 bg-red-500/15" />
-                    <div className="absolute bottom-[15%] right-0 top-0 w-[15%] border-l border-dashed border-red-400/80 bg-red-500/15" />
-                    <span className="absolute bottom-1 left-2 text-[10px] text-red-200">TikTok and Reels buttons</span>
+                    <div className="absolute inset-x-0 bottom-0 h-[15%] border-t border-dashed border-destructive/80 bg-destructive/15" />
+                    <div className="absolute bottom-[15%] right-0 top-0 w-[15%] border-l border-dashed border-destructive/80 bg-destructive/15" />
+                    <span className="absolute bottom-1 left-2 text-2xs text-destructive">TikTok and Reels buttons</span>
                   </div>
                 )}
               </div>
@@ -236,7 +236,7 @@ function Studio({ project, html, comp, captions, exports, siblings, onProject, o
             <div className="flex items-center gap-2">
               {watching ? (
                 <>
-                  <span className="text-xs text-muted-foreground">Export preview</span>
+                  <span className="text-sm text-muted-foreground">Export preview</span>
                   <Chip on={false} onClick={() => setWatching(null)}>Back to the project</Chip>
                 </>
               ) : vertical && (
@@ -251,7 +251,7 @@ function Studio({ project, html, comp, captions, exports, siblings, onProject, o
               <Lane onClick={laneClick} head={pct(time)}>
                 {comp.scenes.map((s, i) => (
                   <button key={s.id} type="button" onClick={(e) => { e.stopPropagation(); seek(s.start + 0.01) }}
-                    className="absolute inset-y-1 overflow-hidden rounded bg-accent px-1.5 text-left text-[11px] text-muted-foreground hover:text-foreground"
+                    className="absolute inset-y-1 overflow-hidden rounded-xs bg-accent px-1.5 text-left text-xs text-muted-foreground hover:text-foreground"
                     style={{ left: pct(s.start), width: `calc(${pct(s.end)} - ${pct(s.start)} - 2px)` }}>
                     {sceneLabel(i + 1)}
                   </button>
@@ -262,7 +262,7 @@ function Studio({ project, html, comp, captions, exports, siblings, onProject, o
                   <LaneName>Captions</LaneName>
                   <Lane onClick={laneClick} head={pct(time)}>
                     {captions.pages.map((p, i) => (
-                      <div key={i} className="absolute inset-y-1 overflow-hidden whitespace-nowrap rounded bg-accent px-1 text-[10px] leading-[18px] text-muted-foreground"
+                      <div key={i} className="absolute inset-y-1 overflow-hidden whitespace-nowrap rounded-xs bg-accent px-1 text-2xs leading-[18px] text-muted-foreground"
                         style={{ left: pct(p.start), width: `calc(${pct(p.end)} - ${pct(p.start)})` }} data-no-translate>{p.text}</div>
                     ))}
                   </Lane>
@@ -292,14 +292,14 @@ function Studio({ project, html, comp, captions, exports, siblings, onProject, o
           <ExportPanel project={project} duration={D} onDone={(file) => { onFiles(); setWatching(file) }} />
           {comp.music && !watching && <MixPanel project={project} comp={comp} onMixed={onReload} />}
           <section className="flex flex-col gap-1">
-            <h3 className="text-xs font-semibold text-muted-foreground">Exported files</h3>
-            {exports.length === 0 && <p className="text-xs text-muted-foreground">No export yet</p>}
+            <h3 className="text-sm font-semibold text-muted-foreground">Exported files</h3>
+            {exports.length === 0 && <p className="text-sm text-muted-foreground">No export yet</p>}
             {exports.map((f) => (
-              <div key={f.path} className="flex items-center gap-2 border-t border-border py-1.5 text-xs">
+              <div key={f.path} className="flex items-center gap-2 border-t border-border py-1.5 text-sm">
                 <span className="min-w-0 flex-1 truncate" data-no-translate>{f.name}</span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">{formatBytes(f.size)}</span>
-                <button type="button" aria-label="Play" onClick={() => setWatching(f.path)} className="rounded border border-border p-1 text-muted-foreground hover:text-foreground"><PlayIcon className="size-3" /></button>
-                <button type="button" onClick={() => { void window.ipc.invoke('workspace:exportCopy', { path: f.path }) }} className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">Save…</button>
+                <span className="shrink-0 text-xs text-muted-foreground">{formatBytes(f.size)}</span>
+                <button type="button" aria-label="Play" onClick={() => setWatching(f.path)} className="rounded-xs border border-border p-1 text-muted-foreground hover:text-foreground"><PlayIcon className="size-3" /></button>
+                <button type="button" onClick={() => { void window.ipc.invoke('workspace:exportCopy', { path: f.path }) }} className="rounded-xs border border-border px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground">Save…</button>
               </div>
             ))}
           </section>
@@ -351,35 +351,35 @@ function ExportPanel({ project, duration, onDone }: { project: string; duration:
   const left = allowance ? Math.max(0, allowance.totalSeconds - allowance.usedSeconds) : null
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-xs font-semibold text-muted-foreground">Export</h3>
+      <h3 className="text-sm font-semibold text-muted-foreground">Export</h3>
       <div className="flex flex-col gap-1.5">
         {FORMATS.map((f) => (
           <button key={f.id} type="button" onClick={() => setFormat(f.id)}
             className={`flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-left ${format === f.id ? 'border-primary' : 'border-border hover:bg-accent/50'}`}>
             <span className={`size-3 shrink-0 rounded-full border-2 ${format === f.id ? 'border-primary bg-primary shadow-[inset_0_0_0_2px_var(--background)]' : 'border-muted-foreground/50'}`} />
             <span className="min-w-0">
-              <span className="block text-xs font-semibold">{f.name}</span>
-              <span className="block truncate text-[11px] text-muted-foreground">{f.use}</span>
+              <span className="block text-sm font-semibold">{f.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">{f.use}</span>
             </span>
           </button>
         ))}
       </div>
       <button type="button" disabled={state.kind === 'running'} onClick={() => void start()}
-        className="rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-60">
+        className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60">
         {exportLabel(duration)}
       </button>
       {state.kind === 'running' && (
-        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <div className="flex flex-col gap-1 text-sm text-muted-foreground">
           <span>{state.state.status === 'queued' ? 'Waiting for a free machine…' : renderingLabel(Math.round((state.state.progress ?? 0) * 100))}</span>
-          <div className="h-1 overflow-hidden rounded bg-accent"><div className="h-full bg-primary transition-all" style={{ width: `${Math.round((state.state.progress ?? 0) * 100)}%` }} /></div>
+          <div className="h-1 overflow-hidden rounded-xs bg-accent"><div className="h-full bg-primary transition-all" style={{ width: `${Math.round((state.state.progress ?? 0) * 100)}%` }} /></div>
         </div>
       )}
-      {state.kind === 'done' && <p className="text-xs text-muted-foreground">Exported</p>}
-      {state.kind === 'error' && <p className="text-xs text-destructive">{state.message}</p>}
+      {state.kind === 'done' && <p className="text-sm text-muted-foreground">Exported</p>}
+      {state.kind === 'error' && <p className="text-sm text-destructive">{state.message}</p>}
       {left !== null && allowance && (
         <div className="flex flex-col gap-1">
-          <p className="text-xs text-muted-foreground">{minutesLeft(left, allowance)}</p>
-          <div className="h-1 overflow-hidden rounded bg-accent"><div className="h-full bg-primary" style={{ width: `${allowance.totalSeconds ? (left / allowance.totalSeconds) * 100 : 0}%` }} /></div>
+          <p className="text-sm text-muted-foreground">{minutesLeft(left, allowance)}</p>
+          <div className="h-1 overflow-hidden rounded-xs bg-accent"><div className="h-full bg-primary" style={{ width: `${allowance.totalSeconds ? (left / allowance.totalSeconds) * 100 : 0}%` }} /></div>
         </div>
       )}
     </section>
@@ -402,7 +402,7 @@ function MixPanel({ project, comp, onMixed }: { project: string; comp: Compositi
   }
   const db = under > 0 ? `${Math.round(20 * Math.log10(under / 100))} dB`.replace('-', '−') : null
   return (
-    <section className="flex flex-col gap-2 text-xs">
+    <section className="flex flex-col gap-2 text-sm">
       <h3 className="font-semibold text-muted-foreground">Mix</h3>
       <label className="flex flex-col gap-1">
         <span className="flex justify-between"><span className="text-muted-foreground">Music level</span><span>{level} %</span></span>
@@ -431,8 +431,8 @@ function MusicCurve({ comp }: { comp: Composition }) {
   const d = points.map(([t, v], i) => `${i ? 'L' : 'M'}${((Math.min(t, D) / D) * 1000).toFixed(1)} ${(24 - Math.min(1, v) * 21).toFixed(1)}`).join(' ')
   return (
     <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1000 26" preserveAspectRatio="none" aria-hidden>
-      <path d={`${d} L${((Math.min(m.end, D) / D) * 1000).toFixed(1)} 26 L${((m.start / D) * 1000).toFixed(1)} 26 Z`} fill="rgb(201 162 39 / 0.22)" />
-      <path d={d} fill="none" stroke="rgb(201 162 39)" strokeWidth={1.6} vectorEffect="non-scaling-stroke" />
+      <path d={`${d} L${((Math.min(m.end, D) / D) * 1000).toFixed(1)} 26 L${((m.start / D) * 1000).toFixed(1)} 26 Z`} fill="color-mix(in srgb, var(--warning) 22%, transparent)" />
+      <path d={d} fill="none" stroke="var(--warning)" strokeWidth={1.6} vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }
@@ -440,19 +440,19 @@ function MusicCurve({ comp }: { comp: Composition }) {
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick}
-      className={`rounded-full border px-2.5 py-0.5 text-[11px] ${on ? 'border-foreground/40 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'}`}>
+      className={`rounded-full border px-2.5 py-0.5 text-xs ${on ? 'border-foreground/40 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'}`}>
       {children}
     </button>
   )
 }
 
 function LaneName({ children }: { children: React.ReactNode }) {
-  return <span className="text-right text-[11px] text-muted-foreground">{children}</span>
+  return <span className="text-right text-xs text-muted-foreground">{children}</span>
 }
 
 function Lane({ children, onClick, head }: { children: React.ReactNode; onClick: (e: React.MouseEvent<HTMLDivElement>) => void; head: string }) {
   return (
-    <div className="relative h-[26px] cursor-pointer overflow-hidden rounded bg-muted/50" onClick={onClick}>
+    <div className="relative h-[26px] cursor-pointer overflow-hidden rounded-xs bg-muted/50" onClick={onClick}>
       {children}
       <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-foreground" style={{ left: head }} />
     </div>

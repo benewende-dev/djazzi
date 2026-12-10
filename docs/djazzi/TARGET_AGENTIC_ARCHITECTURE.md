@@ -244,7 +244,7 @@ Les vrais envois (agrégateur SMS, service d'email) et les applications OAuth ch
 | Pro | 100 € | 65 000 F | mois | 9,96 $ | 2,49 $ |
 | Pro | 200 € | 130 000 F | mois | 19,96 $ | 4,99 $ |
 
-- **Semaine** est l'Essentiel d'une seule semaine, payé d'avance : LigdiCash ne sait pas prélever de façon récurrente, et le marché connaît le prépayé (crédit téléphonique).
+- **Semaine** est l'Essentiel d'une seule semaine, payé d'avance : le mobile money ne se prélève pas de façon récurrente sans le code du client, et le marché connaît le prépayé (crédit téléphonique).
 - **Pro** existe en deux niveaux d'utilisation, environ 5 et 10 fois l'Essentiel.
 **Accès Chat et Work (13/10/2026, validé par le fondateur).** Découverte ouvre Chat, la recherche web avec sources, l’analyse de fichiers, la rédaction, la traduction, la dictée et la conversation vocale, dans ses quotas existants. Work regroupe les projets, agents personnalisés, tâches, routines, code et Studio et nécessite un forfait payant actif ou un essai payant valide. Les médias restent accessibles à tous les forfaits avec des crédits médias séparés : ce droit n’ouvre pas Work. Les prix et les fenêtres d’utilisation ne changent pas. `desktop/assets/mobile/work-policy.ts` et `assets/work-runtime.ts` appliquent le contrôle au build du serveur et du bureau : requêtes Work avant invocation, agents personnalisés, outils Work même depuis Chat, tâches autonomes et écritures dans les dossiers réservés. Une vérification échouée refuse l’action ; aucune autorisation ne survit à un changement de compte. Les arrêts restent disponibles. Le plan de contrôle refuse les nouveaux rendus, aperçus et revues Studio à Découverte, même avec des crédits médias ; les exports existants restent lisibles. Les textes communs aux offres du site, du bureau et du mobile sont dans `control/src/plan-access-copy.ts` ; les clients le copient au build et conservent les prix et les quotas servis par le compte.
 
@@ -253,7 +253,7 @@ Les vrais envois (agrégateur SMS, service d'email) et les applications OAuth ch
 Le budget d'une offre payante se déduit de son prix, dans cet ordre (`apps/djazzi/packages/control/src/pricing.ts`) :
 
 1. le prix converti en dollars, la monnaie des modèles, au taux de référence BCE du jour de la décision (parité fixe pour le franc CFA) ;
-2. moins une **réserve de change** de 5 % (si l'euro baisse face au dollar) et une **réserve de frais de paiement** de 5 % plus 0,35 $ par paiement, à vérifier contre la réponse écrite de LigdiCash (fournisseurs §8) : c'est le revenu net ;
+2. moins une **réserve de change** de 5 % (si l'euro baisse face au dollar) et une **réserve de frais de paiement** de 5 % plus 0,35 $ par paiement, à vérifier contre les frais de Wave et d'Orange Money en Côte d'Ivoire et ceux de LigdiCash ailleurs (fournisseurs §4.7, décidé 29/11/2026) : c'est le revenu net ;
 3. 45 % du revenu net au plus pour les modèles, **divisé par 1,055**, la commission d'OpenRouter sur l'achat de crédits ;
 4. on garde **la devise la moins favorable**, pour que toutes tiennent la marge ; un mois se répartit sur 52/12 semaines.
 
@@ -271,13 +271,15 @@ Décidé le 30/09/2026, réglable depuis la console d'admin depuis le 03/10/2026
 
 **Ce que voit chaque forfait** (`GET /v1/llm/models`) : un modèle masqué n'apparaît pas ; un modèle d'un forfait au-dessus reste visible, **avec un cadenas et le forfait qui l'ouvre** (« dès Pro max »), choix du propriétaire du 03/10/2026, et ne s'appelle pas. Chaque modèle porte `djazzi` : son éditeur, son point fort, « Conseillé », et `unlock` s'il est verrouillé. Le défaut du forfait vient en premier, puisque le cœur choisit le premier modèle listé pour une installation neuve. Découverte voit sa liste, et en cadenas les seuls modèles réglés : les centaines d'autres noieraient la liste gratuite.
 
-**Un appel vers un modèle que le forfait n'ouvre pas est remplacé, pas refusé** : par le premier modèle « Conseillé » ouvert au forfait, dans l'ordre des éditeurs, sinon par le défaut de Découverte. Même raison que pour Découverte ci-dessous.
+**Un appel vers un modèle que le forfait n'ouvre pas est remplacé, pas refusé** : par le premier modèle « Conseillé » ouvert au forfait, dans l'ordre des éditeurs, sinon par le défaut de Découverte. Même raison que pour Découverte ci-dessous. Un appel qui ne nomme aucun modèle reçoit aussi ce défaut, et la liste de secours `models` qu'OpenRouter essaie si le premier échoue ne garde que les modèles ouverts au forfait, jamais « Automatique » (04/12/2026).
+
+**Le relais ne sert que les routes des apps** (04/12/2026) : `POST /v1/llm/chat/completions`, `POST /v1/llm/systemone`, `POST /v1/llm/images` (l'outil d'images du cœur, seulement avec un modèle ouvert au forfait, sinon 403 ; jamais remplacé) et `GET /v1/llm/models` (avec sa requête, et ses sous-chemins). Toute autre route répond 404 avant le quota, sans rien envoyer à OpenRouter : notre clé ouvre tout son compte (`/key` et `/credits` montreraient notre solde), et les autres appels (`/completions`, `/responses`…) échapperaient au contrôle des modèles.
 
 **Découverte** n'appelle que sa liste, réglée dans la console (l'ordre compte : le premier est le défaut). Tant qu'aucune n'est enregistrée, c'est celle du code (`DISCOVERY_MODELS`, `catalog.ts`), testée en français le 30/09/2026 : **DeepSeek V4.1 Flash** par défaut, au choix du propriétaire, puis **GPT-6 Luna** si le premier échoue. Le plan de contrôle applique la liste :
 
 - un modèle hors liste est **remplacé** par le défaut, pas refusé : le travail de fond du cœur (notes, titres, connaissances) demande ses propres modèles et doit continuer de tourner ;
 - chaque appel part avec la liste entière dans `models`, pour qu'OpenRouter passe au suivant si l'un tombe, et avec la **réflexion coupée** : sans elle, DeepSeek dépense les jetons de la réponse à réfléchir et ne rend rien ;
-- la génération d'images et les autres routes que `/chat/completions` sont **refusées** (403 `not_in_plan`) avant le quota, sans ouvrir de session ;
+- la génération d'images est **refusée** (403 `not_in_plan`) avant le quota, sans ouvrir de session ;
 - le catalogue `GET /v1/llm/models` ne montre que la liste ouverte, pour que le sélecteur ne propose rien qui serait remplacé ;
 - l'enregistrement d'usage garde le modèle demandé à côté du modèle servi.
 

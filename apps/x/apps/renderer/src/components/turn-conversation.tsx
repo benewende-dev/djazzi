@@ -23,9 +23,13 @@ import { ChatMessageAttachments } from '@/components/chat-message-attachments'
 import { BillingErrorNotice } from '@/components/billing-error-notice'
 import { TokenUsageMenu } from '@/components/token-usage-menu'
 import { BUSY_MODEL_TEXT, isBusyModelError, matchBillingError } from '@/lib/billing-error'
+import { QuotaReachedNotice } from '@/components/quota-reached-notice'
+import { quotaReached } from '@/lib/usage-reset'
 import { shownSteps } from '@/lib/chat-steps'
 import { segmentTurns } from '@/lib/work-steps'
 import { WorkBlock } from '@/components/work-steps'
+import { ImageDraft } from '@/components/djazzi-image-draft/image-draft'
+import { IMAGE_TOOL, imageAspect } from '@/components/djazzi-image-draft/progress'
 import { wikiLabel } from '@/lib/wiki-links'
 import { streamdownComponents, userMessageRemarkPlugins } from '@/lib/markdown-render'
 import { useSmoothedText } from '@/hooks/useSmoothedText'
@@ -51,6 +55,7 @@ import {
   parseAttachedFiles,
   REASONING_EFFORT_LABELS,
   toToolState,
+  type ToolCall,
 } from '@/lib/chat-conversation'
 
 /**
@@ -156,6 +161,16 @@ export function TurnConversation({
   // Set) so "never toggled" stays distinct from an explicit collapse — the
   // per-tool default below only applies while there's no explicit choice.
   const [localOpenTools, setLocalOpenTools] = React.useState<ReadonlyMap<string, boolean>>(() => new Map())
+  // Answers on their way (tool call ids): dropped again if every retry failed.
+  const [sent, setSent] = React.useState<ReadonlySet<string>>(() => new Set())
+  const answering = (id: string, result: void | Promise<void>): void | Promise<void> => {
+    if (!(result instanceof Promise)) return result
+    setSent((prev) => new Set(prev).add(id))
+    return result.catch((error: unknown) => {
+      setSent((prev) => { const next = new Set(prev); next.delete(id); return next })
+      throw error
+    })
+  }
   const isToolOpenExplicit = isToolOpenProp ?? ((toolId: string) => localOpenTools.get(toolId))
   // Explicit user choice wins; otherwise coding-run cards default open (the
   // run card is the primary output surface) and everything else stays closed.
@@ -211,7 +226,7 @@ export function TurnConversation({
                       {files.map((filePath, index) => (
                         <span
                           key={index}
-                          className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary"
+                          className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm text-foreground"
                         >
                           @{wikiLabel(filePath)}
                         </span>
@@ -351,7 +366,7 @@ export function TurnConversation({
           />
           <ToolContent>
             {item.streamingOutput ? (
-              <AutoScrollPre className="max-h-80 overflow-auto py-1 font-mono text-xs whitespace-pre-wrap text-foreground/90">
+              <AutoScrollPre className="max-h-80 overflow-auto py-1 font-mono text-sm whitespace-pre-wrap text-foreground/90">
                 <TerminalOutput raw={item.streamingOutput} />
               </AutoScrollPre>
             ) : (
@@ -392,7 +407,7 @@ export function TurnConversation({
             align="start"
           />
           {item.reasoningEffort && (
-            <span className="ml-1 text-xs text-muted-foreground/70">
+            <span className="ml-1 text-sm text-muted-foreground/70">
               {REASONING_EFFORT_LABELS[item.reasoningEffort]}
             </span>
           )}
@@ -401,6 +416,9 @@ export function TurnConversation({
     }
 
     if (isErrorMessage(item)) {
+      // DJAZZI(29/11/2026): the plan's limit, before the billing and busy cases (QuotaReachedNotice).
+      const quota = quotaReached(item.message)
+      if (quota) return <QuotaReachedNotice key={item.id} id={item.id} quota={quota} />
       const billingMatch = matchBillingError(item.message)
       if (billingMatch) {
         return <BillingErrorNotice key={item.id} id={item.id} match={billingMatch} />
@@ -409,8 +427,8 @@ export function TurnConversation({
         return (
           <Message key={item.id} from="assistant" data-message-id={item.id}>
             <MessageContent className="rounded-lg border border-border bg-muted/40 px-4 py-3">
-              <p className="text-sm">{BUSY_MODEL_TEXT}</p>
-              <details className="mt-2 text-xs text-muted-foreground">
+              <p className="text-base">{BUSY_MODEL_TEXT}</p>
+              <details className="mt-2 text-sm text-muted-foreground">
                 <summary className="cursor-pointer select-none">Details</summary>
                 <pre className="mt-1 whitespace-pre-wrap font-mono" data-no-translate>{item.message}</pre>
               </details>
@@ -421,7 +439,7 @@ export function TurnConversation({
       return (
         <Message key={item.id} from="assistant" data-message-id={item.id}>
           <MessageContent className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-destructive">
-            <pre className="whitespace-pre-wrap font-mono text-xs">{item.message}</pre>
+            <pre className="whitespace-pre-wrap font-mono text-sm">{item.message}</pre>
           </MessageContent>
         </Message>
       )
@@ -482,8 +500,8 @@ export function TurnConversation({
                   <PermissionRequest
                     toolCall={permRequest.toolCall}
                     permission={permRequest.permission}
-                    onApprove={() => onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'approve')}
-                    onDeny={() => onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'deny')}
+                    onApprove={() => answering(permRequest.toolCall.toolCallId, onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'approve'))}
+                    onDeny={() => answering(permRequest.toolCall.toolCallId, onPermissionResponse(permRequest.toolCall.toolCallId, permRequest.subflow, 'deny'))}
                     isProcessing={permissionIsProcessing}
                     response={response}
                   />
@@ -498,21 +516,29 @@ export function TurnConversation({
 
   // DJAZZI(05/10/2026): the agent's backstage stays out of the chat (lib/chat-steps.ts);
   // DJAZZI(09/10/2026): its work is folded into steps, the answer in the open (lib/work-steps.ts).
+  // DJAZZI(02/12/2026, maquette « Accord : état Envoi »): once the person
+  // answered, the work says « Working… » again, not « Waiting for your
+  // approval », while the answer is on its way.
   const waitsForPerson = (list: ConversationItem[]) =>
-    list.some((it) => isToolCall(it) && !!permissionRequests.get(it.id) && !permissionResponses.get(it.id))
+    list.some((it) => isToolCall(it) && !!permissionRequests.get(it.id) && !permissionResponses.get(it.id) && !sent.has(it.id))
   return (
     <div className={cn('flex w-full flex-col gap-8', className)}>
       {segmentTurns(shownSteps(items), working).map((seg) =>
         seg.kind === 'work' ? (
-          <WorkBlock
-            key={seg.id}
-            steps={seg.steps}
-            active={seg.active}
-            startedAt={seg.startedAt}
-            endedAt={seg.endedAt}
-            renderItems={renderItems}
-            forceOpen={seg.steps.some((step) => waitsForPerson(step.items))}
-          />
+          <React.Fragment key={seg.id}>
+            <WorkBlock
+              steps={seg.steps}
+              active={seg.active}
+              startedAt={seg.startedAt}
+              endedAt={seg.endedAt}
+              renderItems={renderItems}
+              forceOpen={seg.steps.some((step) => waitsForPerson(step.items))}
+            />
+            {/* DJAZZI(09/12/2026): while an image is being made, its draft stands where the picture will appear. */}
+            {seg.active && seg.steps.flatMap((step) => step.items).filter((it): it is ToolCall => isToolCall(it) && it.name === IMAGE_TOOL && (it.status === 'running' || it.status === 'pending')).map((it) => (
+              <ImageDraft key={`draft-${it.id}`} aspect={imageAspect(it.input)} startedAt={it.timestamp} />
+            ))}
+          </React.Fragment>
         ) : (
           <React.Fragment key={seg.item.id}>{renderItems([seg.item])}</React.Fragment>
         ),

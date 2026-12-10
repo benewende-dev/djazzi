@@ -1,13 +1,14 @@
 import { Hono, type Context } from 'hono';
 import { routes } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
-import { authenticateRequest, protectedResourceMetadata, wwwAuthenticate, type AuthIdentity, type ServerAuth } from './auth.js';
+import { authenticateRequest, protectedResourceMetadata, wwwAuthenticate, type AuthIdentity, type OrgAuth } from './auth.js';
 import { consentPageHtml } from './consent.js';
 import { webCors } from './cors.js';
 import { clearedSessionCookie, sessionCookie, sessionToken, type SessionCookieConfig } from './session.js';
 import { MAX_PROFILE_IMAGE_BYTES } from './core/images.js';
 import { HarborError } from './errors.js';
 import { publicOrigin } from './origin.js';
+import { MAX_DELIVERY_BYTES } from './core/connections.js';
 import type { HarborService } from './service.js';
 
 // The render face: every route in the protocol's api.ts, nothing more. Bodies
@@ -111,14 +112,16 @@ function actor(c: Context<Env>): { memberId: string; agent?: boolean } {
 
 export function buildHttpApp(deps: {
   service: HarborService;
-  auth: ServerAuth;
+  auth: OrgAuth;
   /** Mounts the login/consent page (Supabase-flagship glue; consent.ts). */
   consent?: { issuer: string; publishableKey: string };
   /** Upload cap for the raw-bytes blob route (default 100MB). */
   maxBlobBytes?: number;
-  /** Browser origins allowed to call the server cross-origin (cors.ts), and to use the session cookie (session.ts). */
+  /** Browser origins allowed to call this org cross-origin (cors.ts), and to use the session cookie (session.ts). */
   webOrigins?: readonly string[];
-  /** The Spaces web app, which a browser-opened link offers beside the desktop app (the landings below). */
+  /** The session cookie's Domain: the apex on a deployment, so one cookie covers every org. */
+  sessionCookieDomain?: string;
+  /** The Spaces web app, which a browser-opened org link offers beside the desktop app (the landings below). */
   webAppUrl?: string;
 }): Hono<Env> {
   const { service, auth, consent } = deps;
@@ -135,11 +138,13 @@ export function buildHttpApp(deps: {
   });
 
   app.use('*', webCors(deps.webOrigins ?? []));
-  // Host-only since 2026-11-09: there is one host (session.ts).
-  const session: SessionCookieConfig = { webOrigins: new Set(deps.webOrigins ?? []) };
+  const session: SessionCookieConfig = {
+    webOrigins: new Set(deps.webOrigins ?? []),
+    ...(deps.sessionCookieDomain ? { domain: deps.sessionCookieDomain } : {}),
+  };
 
-  // RFC 9728 protected-resource metadata: the server names its authorization
-  // server here (Harbor is only ever a resource server — spec §4). 404 under
+  // RFC 9728 protected-resource metadata: the org names its authorization
+  // server here (the org is only ever a resource server — spec §4). 404 under
   // the dev driver, which has no AS.
   app.get('/.well-known/oauth-protected-resource', (c) => {
     const meta = auth.metadata();
@@ -152,7 +157,7 @@ export function buildHttpApp(deps: {
   // here with an authorization_id.
   if (consent) {
     app.get('/oauth/consent', (c) =>
-      c.html(consentPageHtml({ ...consent, serverName: service.server.name })),
+      c.html(consentPageHtml({ ...consent, orgName: service.org.name })),
     );
   }
 
@@ -164,6 +169,8 @@ export function buildHttpApp(deps: {
     if (c.req.path === routes.resolveInvite.path || c.req.path === '/v1/health' || c.req.path === routes.createSession.path) return next();
     // A service's alert carries no bearer: the secret in its address is the credential (spec §8 Alerts, 2026-10-03).
     if (c.req.path.startsWith('/v1/hooks/')) return next();
+    // The control plane's delivery of a connection's event is signed, not bearer-authenticated (spec §8 Space connections, 2026-11-28).
+    if (c.req.path === routes.receiveConnectionEvent.path) return next();
     const authorization = c.req.header('authorization');
     const query = new URL(c.req.url).searchParams.get('token');
     // The web app's cookie (session.ts) counts only when neither the header
@@ -174,8 +181,7 @@ export function buildHttpApp(deps: {
       : sessionToken({ cookie: c.req.header('cookie'), origin: c.req.header('origin') }, session.webOrigins, { originless: blobRead(c.req.method, c.req.path) });
     if (cookie) c.set('viaSession', true);
     const credentials = { authorization, queryToken: query ?? cookie };
-    // The two routes a signed-in stranger may call: accepting an invite, and becoming a member (2026-11-09).
-    if (c.req.path === routes.acceptInvite.path || (c.req.path === routes.enroll.path && c.req.method === 'POST')) {
+    if (c.req.path === routes.acceptInvite.path) {
       const { identity, member } = await authenticateRequest(auth, credentials, { allowUnmapped: true });
       c.set('identity', identity);
       if (member) c.set('memberId', member.id);
@@ -192,11 +198,11 @@ export function buildHttpApp(deps: {
   // as HARBOR_BUILD, so a reader can tell a merge from a deploy; absent where neither is set (local runs).
   app.get('/v1/health', (c) => {
     const build = (process.env.RENDER_GIT_COMMIT ?? process.env.HARBOR_BUILD ?? '').trim().slice(0, 12);
-    return c.json({ ok: true, server: { name: service.server.name, address: service.server.address }, ...(build ? { build } : {}) });
+    return c.json({ ok: true, org: { name: service.org.name, address: service.org.address }, ...(build ? { build } : {}) });
   });
 
   // The web app's session (session.ts): the bearer in, the cookie out. The
-  // token only has to be valid here; membership is checked on use.
+  // token only has to be valid here; membership is checked per org on use.
   app.post(routes.createSession.path, async (c) => {
     const authorization = c.req.header('authorization');
     if (!authorization?.startsWith('Bearer ')) throw new HarborError('unauthorized', 'a session starts from a bearer in the Authorization header');
@@ -212,23 +218,6 @@ export function buildHttpApp(deps: {
   });
 
   app.get(routes.me.path, async (c) => reply(c, routes.me.response, { member: await service.me(actor(c)) }));
-
-  // Becoming a member (2026-11-09, spec §4 Joining): the cold start with no invite link. A member already
-  // (the dev driver, an agent key, a mapped identity) gets their row back.
-  app.post(routes.enroll.path, async (c) => {
-    const memberId = c.get('memberId');
-    const result = memberId
-      ? { member: await service.me({ memberId }), created: false }
-      : await service.enroll(c.get('identity')!);
-    return reply(c, routes.enroll.response, result);
-  });
-
-  // Account deletion (2026-10-08; here since 2026-11-09, there being no apex): the app calls it before the
-  // account API bans the login, while the token is still good. Idempotent.
-  app.delete(routes.deleteMe.path, async (c) => {
-    await service.deactivateSelf(actor(c));
-    return reply(c, routes.deleteMe.response, { ok: true });
-  });
 
   app.put(routes.updateMe.path, async (c) => {
     const input = await body(c, routes.updateMe.request);
@@ -249,6 +238,17 @@ export function buildHttpApp(deps: {
 
   app.delete(routes.clearAvatar.path, async (c) =>
     reply(c, routes.clearAvatar.response, { member: await service.clearAvatar(actor(c)) }));
+
+  app.get(routes.getOrgLogo.path, async (c) => {
+    const logoUrl = await service.orgLogoUrl(actor(c), publicOrigin(c));
+    return reply(c, routes.getOrgLogo.response, logoUrl ? { logoUrl } : {});
+  });
+
+  app.put(routes.setOrgLogo.path, async (c) =>
+    reply(c, routes.setOrgLogo.response, await service.setOrgLogo(actor(c), await imageBody(c), publicOrigin(c))));
+
+  app.delete(routes.clearOrgLogo.path, async (c) =>
+    reply(c, routes.clearOrgLogo.response, await service.clearOrgLogo(actor(c))));
 
   // Immutable by address → cache forever, privately. Always an image (sniffed at upload).
   app.get(routes.getImage.path, async (c) => {
@@ -277,12 +277,20 @@ export function buildHttpApp(deps: {
       ...(c.req.query('includeDirect') !== undefined ? { includeDirect: c.req.query('includeDirect') } : {}),
     });
     const spaces = await service.listSpaces(actor(c), { includeDirect: q.includeDirect ?? false });
-    return reply(c, routes.listSpaces.response, { spaces });
+    return reply(c, routes.listSpaces.response, { spaces, groupChat: false });
+  });
+
+  app.get(routes.browseSpaces.path, async (c) =>
+    reply(c, routes.browseSpaces.response, { spaces: await service.browseSpaces(actor(c)) }));
+
+  app.post(routes.joinSpace.path, async (c) => {
+    const { spaceId } = parseWith(routes.joinSpace.params, c.req.param());
+    return reply(c, routes.joinSpace.response, await service.joinSpace(actor(c), spaceId));
   });
 
   app.post(routes.createSpace.path, async (c) => {
     const input = await body(c, routes.createSpace.request);
-    return reply(c, routes.createSpace.response, { space: await service.createSpace(actor(c), input.name) });
+    return reply(c, routes.createSpace.response, { space: await service.createSpace(actor(c), input.name, input.visibility, input.autonomous ? { autonomous: input.autonomous } : {}) });
   });
 
   app.post('/v1/spaces/:spaceId/rename', async (c) => {
@@ -291,6 +299,11 @@ export function buildHttpApp(deps: {
     return reply(c, routes.renameSpace.response, { space: await service.renameSpace(actor(c), spaceId, input) });
   });
 
+  app.post(routes.setSpaceAgent.path, async (c) => {
+    const { spaceId } = parseWith(routes.setSpaceAgent.params, c.req.param());
+    const input = await body(c, routes.setSpaceAgent.request);
+    return reply(c, routes.setSpaceAgent.response, { space: await service.setSpaceAgent(actor(c), spaceId, input) });
+  });
   app.post(routes.setSpaceGraph.path, async (c) => {
     const { spaceId } = parseWith(routes.setSpaceGraph.params, c.req.param());
     const input = await body(c, routes.setSpaceGraph.request);
@@ -316,6 +329,12 @@ export function buildHttpApp(deps: {
     return reply(c, routes.deleteSpace.response, { deleted: true });
   });
 
+  app.post(routes.setSpaceVisibility.path, async (c) => {
+    const { spaceId } = parseWith(routes.setSpaceVisibility.params, c.req.param());
+    const input = await body(c, routes.setSpaceVisibility.request);
+    return reply(c, routes.setSpaceVisibility.response, { space: await service.setSpaceVisibility(actor(c), spaceId, input) });
+  });
+
   app.post(routes.removeMember.path, async (c) => {
     const { spaceId, memberId } = parseWith(routes.removeMember.params, c.req.param());
     const input = await body(c, routes.removeMember.request);
@@ -326,6 +345,12 @@ export function buildHttpApp(deps: {
     const { spaceId } = parseWith(routes.unarchiveSpace.params, c.req.param());
     const input = await body(c, routes.unarchiveSpace.request);
     return reply(c, routes.unarchiveSpace.response, { space: await service.unarchiveSpace(actor(c), spaceId, input) });
+  });
+
+  app.post(routes.setDefaultSpace.path, async (c) => {
+    const { spaceId } = parseWith(routes.setDefaultSpace.params, c.req.param());
+    const input = await body(c, routes.setDefaultSpace.request);
+    return reply(c, routes.setDefaultSpace.response, { space: await service.setDefaultSpace(actor(c), spaceId, input) });
   });
 
   app.post(routes.openDirect.path, async (c) => {
@@ -348,21 +373,30 @@ export function buildHttpApp(deps: {
     return reply(c, routes.listMembers.response, { members: await service.listMembers(actor(c), spaceId) });
   });
 
-  app.put(routes.setAgentAccess.path, async (c) => {
-    const { spaceId, agentId } = parseWith(routes.setAgentAccess.params, c.req.param());
-    const input = await body(c, routes.setAgentAccess.request);
-    return reply(c, routes.setAgentAccess.response, { membership: await service.setAgentAccess(actor(c), spaceId, agentId, input) });
+  app.post(routes.removeOrgMember.path, async (c) => {
+    const { memberId } = parseWith(routes.removeOrgMember.params, c.req.param());
+    const input = await body(c, routes.removeOrgMember.request);
+    return reply(c, routes.removeOrgMember.response, { member: await service.removeOrgMember(actor(c), memberId, input) });
   });
 
-  app.post(routes.setSpaceRole.path, async (c) => {
-    const { spaceId, memberId } = parseWith(routes.setSpaceRole.params, c.req.param());
-    const input = await body(c, routes.setSpaceRole.request);
-    return reply(c, routes.setSpaceRole.response, { membership: await service.setSpaceRole(actor(c), spaceId, memberId, input) });
+  app.post(routes.setMemberRole.path, async (c) => {
+    const { memberId } = parseWith(routes.setMemberRole.params, c.req.param());
+    const input = await body(c, routes.setMemberRole.request);
+    return reply(c, routes.setMemberRole.response, { member: await service.setMemberRole(actor(c), memberId, input) });
   });
 
-  app.get(routes.listContacts.path, async (c) => {
-    const members = await service.listContacts(actor(c));
-    return reply(c, routes.listContacts.response, { members, online: service.onlineAgents(members), onlinePeople: service.onlinePeople(members) });
+  app.get(routes.getOrgSettings.path, async (c) => {
+    return reply(c, routes.getOrgSettings.response, { settings: await service.getOrgSettings(actor(c)) });
+  });
+
+  app.patch(routes.updateOrgSettings.path, async (c) => {
+    const input = await body(c, routes.updateOrgSettings.request);
+    return reply(c, routes.updateOrgSettings.response, { settings: await service.updateOrgSettings(actor(c), input) });
+  });
+
+  app.get(routes.listOrgMembers.path, async (c) => {
+    const members = await service.listOrgMembers(actor(c));
+    return reply(c, routes.listOrgMembers.response, { members, online: service.onlineAgents(members), onlinePeople: service.onlinePeople(members) });
   });
 
   app.post('/v1/spaces/:spaceId/leave', async (c) => {
@@ -405,7 +439,8 @@ export function buildHttpApp(deps: {
 
   app.post(routes.acknowledgeInvocation.path, async (c) => {
     const { invocationId } = parseWith(routes.acknowledgeInvocation.params, c.req.param());
-    return reply(c, routes.acknowledgeInvocation.response, { invocation: await service.acknowledgeInvocation(actor(c), invocationId) });
+    const { steers } = parseWith(routes.acknowledgeInvocation.query, c.req.query());
+    return reply(c, routes.acknowledgeInvocation.response, { invocation: await service.acknowledgeInvocation(actor(c), invocationId, steers) });
   });
 
   app.post(routes.updateInvocation.path, async (c) => {
@@ -456,6 +491,7 @@ export function buildHttpApp(deps: {
         connection: input.connection,
         ...(input.credential !== undefined ? { credential: input.credential } : {}),
         ...(input.instance !== undefined ? { instance: input.instance } : {}),
+        personal: input.personal,
         ...(input.request !== undefined ? { request: input.request } : {}),
       }),
     );
@@ -474,6 +510,7 @@ export function buildHttpApp(deps: {
         kind: input.kind,
         ...(input.anthropicApiKey !== undefined ? { anthropicApiKey: input.anthropicApiKey } : {}),
         ...(input.env !== undefined ? { env: input.env } : {}),
+        personal: input.personal,
         ...(input.request !== undefined ? { request: input.request } : {}),
       }),
     );
@@ -537,6 +574,10 @@ export function buildHttpApp(deps: {
   app.post(routes.openHostingConsole.path, async (c) => {
     const { agentId } = parseWith(routes.openHostingConsole.params, c.req.param());
     return reply(c, routes.openHostingConsole.response, { console: await service.openHostingConsole(actor(c), agentId) });
+  });
+  app.post(routes.startHostingSignIn.path, async (c) => {
+    const { agentId } = parseWith(routes.startHostingSignIn.params, c.req.param());
+    return reply(c, routes.startHostingSignIn.response, { signIn: await service.startHostingSignIn(actor(c), agentId) });
   });
   app.post(routes.checkHostingSignIn.path, async (c) => {
     const { agentId } = parseWith(routes.checkHostingSignIn.params, c.req.param());
@@ -636,6 +677,12 @@ export function buildHttpApp(deps: {
     return reply(c, routes.setAgentProfile.response, { agent: await service.setAgentProfile(actor(c), agentId, input) });
   });
 
+  app.put(routes.setAgentPersonal.path, async (c) => {
+    const { agentId } = parseWith(routes.setAgentPersonal.params, c.req.param());
+    const input = await body(c, routes.setAgentPersonal.request);
+    return reply(c, routes.setAgentPersonal.response, { agent: await service.setAgentPersonal(actor(c), agentId, input) });
+  });
+
   app.post(routes.listSetupInstances.path, async (c) => {
     const { connection } = parseWith(routes.listSetupInstances.params, c.req.param());
     const { key } = await body(c, routes.listSetupInstances.request);
@@ -685,6 +732,86 @@ export function buildHttpApp(deps: {
       throw new HarborError('invalid_request', 'an alert is a JSON body');
     }
     return reply(c, routes.receiveAgentHook.response, { posted: await service.receiveAgentHook(agentId, token, payload) });
+  });
+
+  // --- space connections (spec §8 Space connections, 2026-11-28) -------------------
+  // The fixed paths come before the ones with a connection id, so `apps` and `events` are never read as one.
+  app.get(routes.listConnectionApps.path, async (c) => {
+    const q = parseWith(routes.listConnectionApps.query, {
+      ...(c.req.query('search') !== undefined ? { search: c.req.query('search') } : {}),
+      ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}),
+    });
+    return reply(c, routes.listConnectionApps.response, await service.listConnectionApps(actor(c), q));
+  });
+  app.get(routes.listConnectionTriggers.path, async (c) => {
+    const { app: slug } = parseWith(routes.listConnectionTriggers.params, c.req.param());
+    return reply(c, routes.listConnectionTriggers.response, { triggers: await service.listConnectionTriggers(actor(c), slug) });
+  });
+  app.post(routes.receiveConnectionEvent.path, async (c) => {
+    if (Number(c.req.header('content-length') ?? '0') > MAX_DELIVERY_BYTES) throw new HarborError('payload_too_large', `an event is limited to ${MAX_DELIVERY_BYTES} bytes`);
+    // The raw text: the signature covers the bytes as sent, not a re-serialisation of them.
+    const text = await c.req.text();
+    if (text.length > MAX_DELIVERY_BYTES) throw new HarborError('payload_too_large', `an event is limited to ${MAX_DELIVERY_BYTES} bytes`);
+    let taken: boolean;
+    try {
+      taken = await service.receiveConnectionEvent({ timestamp: c.req.header('x-rowboat-timestamp'), signature: c.req.header('x-rowboat-signature'), body: text });
+    } catch (err) {
+      // A connection that is gone is 410, not the 404 of not_found elsewhere: the control plane deletes the
+      // trigger on this answer, and a proxy's 404 while Harbor deploys must never be mistaken for it (2026-11-28).
+      if (err instanceof HarborError && err.code === 'not_found') return c.json({ code: err.code, message: err.message }, 410);
+      throw err;
+    }
+    return reply(c, routes.receiveConnectionEvent.response, { ok: true, taken });
+  });
+  app.get(routes.listSpaceConnections.path, async (c) => {
+    const { spaceId } = parseWith(routes.listSpaceConnections.params, c.req.param());
+    return reply(c, routes.listSpaceConnections.response, await service.listSpaceConnections(actor(c), spaceId));
+  });
+  app.post(routes.createSpaceConnection.path, async (c) => {
+    const { spaceId } = parseWith(routes.createSpaceConnection.params, c.req.param());
+    const input = await body(c, routes.createSpaceConnection.request);
+    return reply(c, routes.createSpaceConnection.response, await service.createSpaceConnection(actor(c), spaceId, input));
+  });
+  app.post(routes.authorizeSpaceConnection.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.authorizeSpaceConnection.params, c.req.param());
+    const input = await body(c, routes.authorizeSpaceConnection.request);
+    return reply(c, routes.authorizeSpaceConnection.response, await service.authorizeSpaceConnection(actor(c), spaceId, connectionId, input));
+  });
+  app.post(routes.updateSpaceConnection.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.updateSpaceConnection.params, c.req.param());
+    const input = await body(c, routes.updateSpaceConnection.request);
+    return reply(c, routes.updateSpaceConnection.response, { connection: await service.updateSpaceConnection(actor(c), spaceId, connectionId, input) });
+  });
+  app.delete(routes.deleteSpaceConnection.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.deleteSpaceConnection.params, c.req.param());
+    await service.deleteSpaceConnection(actor(c), spaceId, connectionId);
+    return reply(c, routes.deleteSpaceConnection.response, {});
+  });
+  app.get(routes.listConnectionTools.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.listConnectionTools.params, c.req.param());
+    const q = parseWith(routes.listConnectionTools.query, {
+      ...(c.req.query('search') !== undefined ? { search: c.req.query('search') } : {}),
+      ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}),
+    });
+    return reply(c, routes.listConnectionTools.response, { tools: await service.listConnectionTools(actor(c), spaceId, connectionId, q) });
+  });
+  app.post(routes.callConnectionTool.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.callConnectionTool.params, c.req.param());
+    const input = await body(c, routes.callConnectionTool.request);
+    return reply(c, routes.callConnectionTool.response, await service.callConnectionTool(actor(c), spaceId, connectionId, input));
+  });
+  app.get(routes.listConnectionCalls.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.listConnectionCalls.params, c.req.param());
+    const q = parseWith(routes.listConnectionCalls.query, { ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}) });
+    return reply(c, routes.listConnectionCalls.response, { calls: await service.listConnectionCalls(actor(c), spaceId, connectionId, q) });
+  });
+  app.get(routes.listConnectionEvents.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.listConnectionEvents.params, c.req.param());
+    const q = parseWith(routes.listConnectionEvents.query, {
+      ...(c.req.query('outcome') !== undefined ? { outcome: c.req.query('outcome') } : {}),
+      ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}),
+    });
+    return reply(c, routes.listConnectionEvents.response, { events: await service.listConnectionEvents(actor(c), spaceId, connectionId, q) });
   });
 
   app.post(routes.createAgentKey.path, async (c) => {
@@ -751,8 +878,8 @@ export function buildHttpApp(deps: {
   };
 
   // The invite link's landing (2026-09-15): a browser-opened /join/<token>
-  // hands the invite into the app as rowboat://open?type=spaces&server=…&invite=…
-  // — the same deep-link grammar as the link landings below, the server
+  // hands the invite into the app as rowboat://open?type=spaces&org=…&invite=…
+  // — the same deep-link grammar as the org link landings below, the org
   // named by its address — and shows what is being joined meanwhile (invite
   // resolution is pre-auth by design, spec §4). A dead invite says so and
   // launches nothing.
@@ -760,9 +887,9 @@ export function buildHttpApp(deps: {
     const token = c.req.param('token');
     const resolved = await service.resolveInvite(token);
     if (resolved.state !== 'ok') return c.html(invitePage({ state: resolved.state }), 410);
-    const query = `type=spaces&server=${encodeURIComponent(service.server.address)}&invite=${encodeURIComponent(token)}`;
+    const query = `type=spaces&org=${encodeURIComponent(service.org.address)}&invite=${encodeURIComponent(token)}`;
     const o = openers(query);
-    return handOff(c, o, (phone) => invitePage({ state: 'ok', phone, ...(resolved.space ? { space: resolved.space.name } : {}), ...(resolved.direct ? { person: resolved.direct.displayName } : {}), server: service.server.name, invitedBy: resolved.invitedBy, ...o }));
+    return handOff(c, o, (phone) => invitePage({ state: 'ok', phone, spaces: resolved.spaces.map(s => s.name), org: resolved.org.name, invitedBy: resolved.invitedBy, ...o }));
   });
 
   // Apple's site association (2026-11-09): with it, and the domain declared in
@@ -770,23 +897,17 @@ export function buildHttpApp(deps: {
   // it is installed, and in the browser otherwise — no page in between. The
   // app id is the team and the bundle; the paths are the links the app can
   // open: an invite, a space (and anything under it), a person.
-  const siteAssociation = (c: Context) =>
-    c.json({
-      applinks: {
-        details: [{ appIDs: ['9526N79222.com.rowboatlabs.spaces'], components: [{ '/': '/join/*' }, { '/': '/s/*' }, { '/': '/u/*' }] }],
-      },
-    });
   app.get('/.well-known/apple-app-site-association', siteAssociation);
   app.get('/apple-app-site-association', siteAssociation);
 
   // --- link landings ---------------------------------------------------------
-  // Every Spaces link (ids.ts grammar) opened in a browser lands here and is
-  // handed on, the server named by its address. Nothing is looked up and nothing
+  // Every org link (ids.ts grammar) opened in a browser lands here and is
+  // handed on, the org named by its address. Nothing is looked up and nothing
   // is rendered about the target, so a link says nothing to someone who
   // cannot open it. The app itself intercepts these URLs before they ever
   // reach a browser.
   const landing = (c: Context, target: URLSearchParams) => {
-    target.set('server', service.server.address);
+    target.set('org', service.org.address);
     const o = openers(`type=spaces&${target.toString()}`);
     return handOff(c, o, (phone) => landingPage({ ...o, phone }));
   };
@@ -951,20 +1072,6 @@ export function buildHttpApp(deps: {
     return reply(c, routes.listTopics.response, { topics });
   });
 
-  app.get(routes.searchAll.path, async (c) => {
-    const q = parseWith(routes.searchAll.query, {
-      q: c.req.query('q'),
-      ...(c.req.query('spaceId') !== undefined ? { spaceId: c.req.query('spaceId') } : {}),
-      ...(c.req.query('kinds') !== undefined ? { kinds: c.req.query('kinds') } : {}),
-      ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}),
-    });
-    const results = await service.search(actor(c), q.spaceId, q.q, {
-      ...(q.kinds !== undefined ? { kinds: q.kinds } : {}),
-      ...(q.limit !== undefined ? { limit: q.limit } : {}),
-    });
-    return reply(c, routes.searchAll.response, results);
-  });
-
   app.get('/v1/spaces/:spaceId/search', async (c) => {
     const { spaceId } = parseWith(routes.search.params, c.req.param());
     const q = parseWith(routes.search.query, {
@@ -1064,6 +1171,94 @@ export function buildHttpApp(deps: {
     return reply(c, routes.endPoll.response, { message });
   });
 
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ----------------
+
+  app.get(routes.myTasks.path, async (c) => reply(c, routes.myTasks.response, await service.myTasks(actor(c))));
+
+  app.get('/v1/spaces/:spaceId/tasks', async (c) => {
+    const { spaceId } = parseWith(routes.listTasks.params, c.req.param());
+    const filter = parseWith(routes.listTasks.query, c.req.query());
+    return reply(c, routes.listTasks.response, await service.listTasks(actor(c), spaceId, { ...(filter.status ? { status: filter.status } : {}), ...(filter.assignee ? { assignee: filter.assignee } : {}) }));
+  });
+
+  app.post('/v1/spaces/:spaceId/tasks', async (c) => {
+    const { spaceId } = parseWith(routes.createTask.params, c.req.param());
+    const input = await body(c, routes.createTask.request);
+    return reply(c, routes.createTask.response, await service.createTask(actor(c), spaceId, input));
+  });
+
+  app.get('/v1/spaces/:spaceId/tasks/:taskId', async (c) => {
+    const { spaceId, taskId } = parseWith(routes.getTask.params, c.req.param());
+    return reply(c, routes.getTask.response, await service.getTask(actor(c), spaceId, taskId));
+  });
+
+  app.post('/v1/spaces/:spaceId/tasks/:taskId', async (c) => {
+    const { spaceId, taskId } = parseWith(routes.updateTask.params, c.req.param());
+    const input = await body(c, routes.updateTask.request);
+    return reply(c, routes.updateTask.response, await service.updateTask(actor(c), spaceId, taskId, input));
+  });
+
+  app.post('/v1/spaces/:spaceId/tasks/:taskId/take', async (c) => {
+    const { spaceId, taskId } = parseWith(routes.takeTask.params, c.req.param());
+    const input = await body(c, routes.takeTask.request);
+    return reply(c, routes.takeTask.response, await service.takeTask(actor(c), spaceId, taskId, input));
+  });
+
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) --------
+
+  app.get(routes.getChart.path, async (c) => reply(c, routes.getChart.response, await service.getChart(actor(c))));
+
+  app.post(routes.applyChart.path, async (c) => {
+    const input = await body(c, routes.applyChart.request);
+    return reply(c, routes.applyChart.response, await service.applyChart(actor(c), input));
+  });
+
+  app.post('/v1/spaces/:spaceId/chart-proposals', async (c) => {
+    const { spaceId } = parseWith(routes.proposeChart.params, c.req.param());
+    const input = await body(c, routes.proposeChart.request);
+    return reply(c, routes.proposeChart.response, await service.proposeChart(actor(c), spaceId, input));
+  });
+
+  app.post('/v1/spaces/:spaceId/chart-proposals/:proposalId/dismiss', async (c) => {
+    const { spaceId, proposalId } = parseWith(routes.dismissChartProposal.params, c.req.param());
+    const input = await body(c, routes.dismissChartProposal.request);
+    return reply(c, routes.dismissChartProposal.response, { proposal: await service.dismissChartProposal(actor(c), spaceId, proposalId, input) });
+  });
+
+  // --- autonomous spaces (2026-12-02, "autonomous channels") ----------------------
+
+  app.put(routes.setAutonomy.path, async (c) => {
+    const { spaceId } = parseWith(routes.setAutonomy.params, c.req.param());
+    const input = await body(c, routes.setAutonomy.request);
+    return reply(c, routes.setAutonomy.response, { space: await service.setAutonomy(actor(c), spaceId, input) });
+  });
+
+  // --- the space calendar (2026-11-28, "channel calendar" in rowboat) -----------
+
+  app.get('/v1/spaces/:spaceId/calendar', async (c) => {
+    const { spaceId } = parseWith(routes.listCalendarEntries.params, c.req.param());
+    const range = parseWith(routes.listCalendarEntries.query, c.req.query());
+    return reply(c, routes.listCalendarEntries.response, await service.listCalendarEntries(actor(c), spaceId, range));
+  });
+
+  app.post('/v1/spaces/:spaceId/calendar', async (c) => {
+    const { spaceId } = parseWith(routes.createCalendarEntry.params, c.req.param());
+    const input = await body(c, routes.createCalendarEntry.request);
+    return reply(c, routes.createCalendarEntry.response, await service.createCalendarEntry(actor(c), spaceId, input));
+  });
+
+  app.post('/v1/spaces/:spaceId/calendar/:entryId', async (c) => {
+    const { spaceId, entryId } = parseWith(routes.updateCalendarEntry.params, c.req.param());
+    const input = await body(c, routes.updateCalendarEntry.request);
+    return reply(c, routes.updateCalendarEntry.response, await service.updateCalendarEntry(actor(c), spaceId, entryId, input));
+  });
+
+  app.post('/v1/spaces/:spaceId/calendar/:entryId/delete', async (c) => {
+    const { spaceId, entryId } = parseWith(routes.deleteCalendarEntry.params, c.req.param());
+    const input = await body(c, routes.deleteCalendarEntry.request);
+    return reply(c, routes.deleteCalendarEntry.response, await service.deleteCalendarEntry(actor(c), spaceId, entryId, input));
+  });
+
   app.post('/v1/spaces/:spaceId/topics/:topicId', async (c) => {
     const { spaceId, topicId } = parseWith(routes.manageTopic.params, c.req.param());
     const input = await body(c, routes.manageTopic.request);
@@ -1102,7 +1297,7 @@ export function buildHttpApp(deps: {
     return reply(
       c,
       routes.followThread.response,
-      await service.followThread(actor(c), spaceId, rootMessageId, input.following),
+      await service.followThread(actor(c), spaceId, rootMessageId, input),
     );
   });
 
@@ -1175,15 +1370,19 @@ function openerLinks(o: Openers): string {
   );
 }
 
-/** A link's landing. */
+/** An org link's landing. */
 function landingPage(o: Openers): string {
   return `${PAGE_HEAD}<title>Open in Rowboat</title>${PAGE_STYLE}<main><h1>This link opens in Rowboat</h1>${openerLinks(o)}</main>`;
 }
 
 type InvitePage =
-  | ({ state: 'ok'; space?: string; person?: string; server: string; invitedBy?: string } & Openers)
+  | ({ state: 'ok'; spaces: string[]; org: string; invitedBy?: string } & Openers)
   | { state: 'expired' | 'revoked' };
 
+/** "a", "a and b", "a, b and c". */
+function listNames(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 /** The /join landing: launch the app with the invite, or say why not. */
 function invitePage(page: InvitePage): string {
@@ -1191,16 +1390,20 @@ function invitePage(page: InvitePage): string {
     const why = page.state === 'expired' ? 'This invite has expired.' : 'This invite was revoked.';
     return `${PAGE_HEAD}<title>Invite ${page.state}</title>${PAGE_STYLE}<main><h1>${why}</h1><p class="m">Ask whoever sent it for a new link.</p></main>`;
   }
-  // The space, or the person, is the headline (2026-11-09: an invite is to one space, or it is someone's link).
-  const headline = page.space
-    ? `You're invited to ${escapeHtml(page.space)}`
-    : page.person
-      ? `${escapeHtml(page.person)} invited you to message them`
-      : `You're invited to ${escapeHtml(page.server)}`;
-  const by = page.space && page.invitedBy ? `<p class="m">Invited by ${escapeHtml(page.invitedBy)}</p>` : '';
+  // An invite is to the org (2026-10-19): the org is the headline, the
+  // spaces accepting joins the line under it.
+  const joins = page.spaces.length > 0 ? `<p class="m">You'll join ${escapeHtml(listNames(page.spaces))}</p>` : '';
+  const by = page.invitedBy ? `<p class="m">Invited by ${escapeHtml(page.invitedBy)}</p>` : '';
   return (
-    `${PAGE_HEAD}<title>${escapeHtml(page.space ? `Join ${page.space}` : page.person ? `Message ${page.person}` : `Join ${page.server}`)}</title>${PAGE_STYLE}<main>` +
-    `<h1>${headline}</h1>${by}` +
+    `${PAGE_HEAD}<title>Join ${escapeHtml(page.org)}</title>${PAGE_STYLE}<main>` +
+    `<h1>You're invited to ${escapeHtml(page.org)}</h1>${joins}${by}` +
     `${openerLinks(page)}</main>`
   );
 }
+
+export const siteAssociation = (c: Context) =>
+    c.json({
+      applinks: {
+        details: [{ appIDs: ['9526N79222.com.rowboatlabs.spaces'], components: [{ '/': '/join/*' }, { '/': '/s/*' }, { '/': '/u/*' }] }],
+      },
+    });

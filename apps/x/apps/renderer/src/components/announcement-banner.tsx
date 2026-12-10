@@ -32,8 +32,8 @@ export function AnnouncementBanner({ className }: { className?: string }) {
     <div
       role="status"
       className={cn(
-        'mx-auto flex w-full max-w-[820px] items-center gap-3 rounded-xl border px-3.5 py-2 text-[13px] text-foreground',
-        important ? 'border-amber-500/50 bg-amber-500/10' : 'border-primary/40 bg-primary/10',
+        'mx-auto flex w-full max-w-[820px] items-center gap-3 rounded-xl border px-3.5 py-2 text-sm text-foreground',
+        important ? 'border-warning/50 bg-warning/10' : 'border-primary/40 bg-selected',
         className,
       )}
     >
@@ -42,7 +42,7 @@ export function AnnouncementBanner({ className }: { className?: string }) {
         <button
           type="button"
           onClick={() => follow(announcement)}
-          className="shrink-0 rounded-md bg-primary px-2.5 py-1 text-[12.5px] font-medium text-primary-foreground hover:bg-primary/90"
+          className="shrink-0 rounded-md bg-primary px-2.5 py-1 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           data-no-translate
         >
           {announcement.button}
@@ -52,7 +52,7 @@ export function AnnouncementBanner({ className }: { className?: string }) {
         type="button"
         aria-label="Close"
         onClick={() => dismissAnnouncement(announcement.id)}
-        className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+        className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         <X className="size-3.5" />
       </button>

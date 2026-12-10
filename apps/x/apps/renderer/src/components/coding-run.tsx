@@ -107,8 +107,8 @@ function toolKindIcon(kind?: string, title?: string) {
 }
 
 function planMarker(status?: string) {
-  if (status === 'completed') return <CheckCircle2 className="size-3.5 shrink-0 text-[var(--rowboat-success)]" />
-  if (status === 'in_progress') return <CircleDot className="size-3.5 shrink-0 text-[var(--rowboat-git)]" />
+  if (status === 'completed') return <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+  if (status === 'in_progress') return <CircleDot className="size-3.5 shrink-0 text-progress" />
   return <Circle className="size-3.5 shrink-0 text-muted-foreground" />
 }
 
@@ -129,14 +129,14 @@ export function CodingRunTimeline({
     if (error) {
       return (
         <div className="py-1">
-          <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-base text-destructive">
             <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
             <span className="min-w-0 whitespace-pre-wrap break-words">{error}</span>
           </div>
         </div>
       )
     }
-    return <div className="py-1 text-xs text-muted-foreground">Starting the agent…</div>
+    return <div className="py-1 text-sm text-muted-foreground">Starting the agent…</div>
   }
   return (
     <div className="flex flex-col gap-2 py-1">
@@ -145,7 +145,7 @@ export function CodingRunTimeline({
           // Streamdown handles partial markdown, so this renders cleanly both
           // while the agent streams and for the durable settled timeline.
           return (
-            <div key={row.id} className="min-w-0 break-words text-sm leading-relaxed text-foreground/90">
+            <div key={row.id} className="min-w-0 break-words text-base leading-relaxed text-foreground/90">
               <MessageResponse components={streamdownComponents}>{row.text}</MessageResponse>
             </div>
           )
@@ -155,13 +155,13 @@ export function CodingRunTimeline({
           const failed = row.status === 'failed'
           return (
             <div key={row.id} className="flex flex-col gap-1">
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex items-center gap-2 text-base">
                 {running ? (
                   <Loader className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
                 ) : failed ? (
                   <AlertCircle className="size-3.5 shrink-0 text-destructive" />
                 ) : (
-                  <CheckCircle2 className="size-3.5 shrink-0 text-[var(--rowboat-success)]" />
+                  <CheckCircle2 className="size-3.5 shrink-0 text-success" />
                 )}
                 {toolKindIcon(row.toolKind, row.title)}
                 <span className="truncate text-foreground/90">{row.title ?? row.toolKind ?? 'Tool call'}</span>
@@ -174,13 +174,13 @@ export function CodingRunTimeline({
                         key={d}
                         type="button"
                         onClick={() => onOpenDiff(d)}
-                        className="truncate text-left font-mono text-xs text-muted-foreground hover:text-foreground hover:underline"
+                        className="truncate text-left font-mono text-sm text-muted-foreground hover:text-foreground hover:underline"
                         title={d}
                       >
                         {basename(d)}
                       </button>
                     ) : (
-                      <span key={d} className="truncate font-mono text-xs text-muted-foreground" title={d}>
+                      <span key={d} className="truncate font-mono text-sm text-muted-foreground" title={d}>
                         {basename(d)}
                       </span>
                     )
@@ -194,7 +194,7 @@ export function CodingRunTimeline({
           return (
             <div key={row.id} className="flex flex-col gap-1 rounded-lg border bg-muted/30 p-2">
               {row.entries.map((entry, idx) => (
-                <div key={idx} className="flex items-center gap-2 text-sm text-foreground/90">
+                <div key={idx} className="flex items-center gap-2 text-base text-foreground/90">
                   {planMarker(entry.status)}
                   <span className={cn('truncate', entry.status === 'completed' && 'text-muted-foreground line-through')}>
                     {entry.content}
@@ -207,14 +207,14 @@ export function CodingRunTimeline({
         // resolved permission
         const denied = row.decision === 'reject' || row.decision === 'cancelled'
         return (
-          <div key={row.id} className={cn('flex items-center gap-2 text-xs', denied ? 'text-red-600' : 'text-[var(--rowboat-success)]')}>
+          <div key={row.id} className={cn('flex items-center gap-2 text-sm', denied ? 'text-destructive' : 'text-success')}>
             {denied ? '✕' : '✓'}
             <span className="truncate">{denied ? 'Denied' : 'Allowed'}: {row.title}</span>
           </div>
         )
       })}
       {error && (
-        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-base text-destructive">
           <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           <span className="min-w-0 whitespace-pre-wrap break-words">{error}</span>
         </div>
@@ -238,16 +238,16 @@ export function CodeRunPermissionRequest({
     setBusy(true)
     onDecide(d)
   }
-  const btn = 'rounded-full px-3 py-1 text-xs font-medium transition-colors disabled:opacity-50'
+  const btn = 'rounded-full px-3 py-1 text-sm font-medium transition-colors disabled:opacity-50'
   return (
-    <div className="my-1 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[10px] border border-l-2 border-l-amber-500/70 px-3 py-2 text-[13px]">
-      <ShieldQuestion className="size-3.5 shrink-0 text-amber-600 dark:text-amber-500" />
+    <div className="my-1 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-lg border border-l-2 border-l-warning/70 px-3 py-2 text-sm">
+      <ShieldQuestion className="size-3.5 shrink-0 text-warning" />
       <span className="min-w-0 flex-1 truncate" title={ask.title}>
         Allow <span className="font-medium">{ask.title}</span>?
       </span>
       <div className="ml-auto flex shrink-0 flex-wrap gap-1.5">
         <button type="button" disabled={busy} onClick={() => decide('allow_once')}
-          className={cn(btn, 'bg-foreground text-background hover:bg-foreground/90')}>
+          className={cn(btn, 'bg-primary text-primary-foreground hover:bg-primary/90')}>
           Allow
         </button>
         <button type="button" disabled={busy} onClick={() => decide('allow_always')}
@@ -255,7 +255,7 @@ export function CodeRunPermissionRequest({
           Always allow{ask.kind ? ` (${ask.kind})` : ''}
         </button>
         <button type="button" disabled={busy} onClick={() => decide('reject')}
-          className={cn(btn, 'border border-red-500/40 text-red-600 hover:bg-red-500/10')}>
+          className={cn(btn, 'border border-destructive/40 text-destructive hover:bg-destructive/10')}>
           Deny
         </button>
       </div>

@@ -1,4 +1,5 @@
 import type { spaces } from '@x/shared'
+import { isHuddleSession } from '@/lib/huddle-session'
 import { threadStatusLabel, useThreadListing } from '@/lib/spaces-my-threads'
 import { cn } from '@/lib/utils'
 
@@ -11,24 +12,26 @@ import { cn } from '@/lib/utils'
 export function ThreadStatusDot({ status, className }: { status: spaces.ThreadStatus; className?: string }) {
     return <span aria-hidden title={threadStatusLabel(status)}
         className={cn('inline-block size-2 shrink-0 rounded-full',
-            status === 'needs_you' ? 'bg-amber-500' : status === 'working' ? 'animate-pulse bg-emerald-500' : 'bg-muted-foreground/40',
+            status === 'needs_you' ? 'bg-warning' : status === 'working' ? 'animate-pulse bg-success' : 'bg-muted-foreground/40',
             className)} />
 }
 
 /**
  * A session's pill on its first message's name line (2026-11-06): no line of
  * its own. The dot is where it stands for you when it is one of yours (grey
- * otherwise); an ended one says so.
+ * otherwise); an ended one says so. A huddle's thread says Huddle instead
+ * (2026-11-25, lib/huddle-session.ts).
  */
 export function SessionPill({ orgId, message }: { orgId?: string; message: spaces.Message }) {
     const listing = useThreadListing(orgId, message.id)
     if (!message.session) return null
     const ended = !!message.archived
     const status: spaces.ThreadStatus = !ended && listing ? listing.status : 'idle'
-    const label = ended ? 'Session, ended' : listing ? `Session, ${threadStatusLabel(status).toLowerCase()}` : 'Session'
+    const kind = isHuddleSession(message.session) ? 'Huddle' : 'Session'
+    const label = ended ? `${kind}, ended` : listing ? `${kind}, ${threadStatusLabel(status).toLowerCase()}` : kind
     return <span role="img" aria-label={label} title={label}
-        className="inline-flex items-center gap-1 self-center rounded-full border border-border px-1.5 text-[11px] font-medium leading-[18px] text-muted-foreground">
+        className="inline-flex items-center gap-1 self-center rounded-full border border-border px-1.5 text-xs font-medium leading-[18px] text-muted-foreground">
         <ThreadStatusDot status={status} className="size-1.5" />
-        {ended ? 'Ended' : 'Session'}
+        {ended ? 'Ended' : kind}
     </span>
 }

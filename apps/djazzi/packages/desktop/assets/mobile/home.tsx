@@ -10,6 +10,7 @@ import { sessions as sessionsShared } from '@x/shared';
 
 import { AnnouncementBanner } from '@/components/announcement-banner';
 import { DjazziMark } from '@/components/djazzi-mark';
+import { HomeSuggestions } from '@/components/djazzi-home-suggestions';
 import { LivingShape, adaptive, useLook } from '@/components/agent-shape';
 import { ChatComposer } from '@/components/chat-composer';
 import { ModelPill } from '@/components/model-picker';
@@ -144,6 +145,11 @@ export default function HomeScreen() {
       Alert.alert('Dictation', 'Your message could not be transcribed. Please try again.');
     } finally { setDictating(false); }
   };
+  const pickSuggestion = (prompt: string) => {
+    tap();
+    setDraft(prompt);
+    setTimeout(() => input.current?.focus(), 50);
+  };
   const startIdea = (idea: string) => {
     tap();
     setDraft(`${translate(idea)} `);
@@ -220,6 +226,8 @@ export default function HomeScreen() {
             <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 15, color: colors.label }}>{translate('Waiting for your approval')}</Text>
             <Image source="sf:chevron.right" style={{ width: 11, height: 11 }} tintColor={colors.secondaryLabel} />
           </Pressable>}
+          {/* DJAZZI(08/12/2026): the person's own email, meeting or image first, then the fixed ideas. */}
+          <HomeSuggestions onPick={pickSuggestion} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
             {IDEAS.map(idea => <Pressable key={idea} accessibilityRole="button" onPress={() => startIdea(idea)}
               style={({ pressed }) => ({ minHeight: 38, paddingHorizontal: 14, borderRadius: 19, justifyContent: 'center', borderWidth: 0.5, borderColor: colors.separator, backgroundColor: pressed ? colors.secondaryBackground : 'transparent' })}>

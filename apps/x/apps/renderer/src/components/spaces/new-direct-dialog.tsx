@@ -5,14 +5,14 @@ import { Input } from '@/components/ui/input'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
-import { canMessageDirect, isDeparted, isSelfDirect, otherParticipant } from '@/lib/spaces-direct'
+import { isDeparted, isOthersPersonalAgent, isSelfDirect, isRetiredAgent, otherParticipant } from '@/lib/spaces-direct'
+import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
-// "New message": pick a person, land in the DM. Get-or-create on the server,
-// so picking someone you already talk to just opens that conversation. The
-// candidates are your contacts (2026-11-09): the people you share a space
-// with, and your own agents.
+// "New message": pick a person, land in the DM. Get-or-create on the org, so
+// picking someone you already talk to just opens that conversation. The
+// candidates are everyone on this org (the org-wide roster, 2026-09-29).
 
 export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
     org: OrgWithSpaces
@@ -43,9 +43,10 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
         const me = roster.find((m) => m.id === org.memberId)
         const self = me && (!q || 'you'.includes(q) || 'me'.includes(q) || me.displayName.toLowerCase().includes(q)) ? [me] : []
         const others = roster
-            // A deleted account is never offered (2026-10-13), nor an agent that is
-            // not yours (2026-11-09): Harbor refuses the DM.
-            .filter((m) => m.id !== org.memberId && !isDeparted(m) && canMessageDirect(m, org.memberId) && (!q || m.displayName.toLowerCase().includes(q)))
+            // A deleted account, or someone else's personal agent, is never offered
+            // (2026-10-13, 2026-10-26): Harbor refuses the DM. Nor is Ro while it is off (2026-10-30).
+            // Nor a space connection's member (harbor spec §8 Space connections, 2026-11-28): it posts in its own space only.
+            .filter((m) => m.id !== org.memberId && !isDeparted(m) && !isOthersPersonalAgent(m, org.memberId) && !isRetiredAgent(m) && !isConnectionMember(m) && (!q || m.displayName.toLowerCase().includes(q)))
             .sort((a, b) => Number(existing.has(b.id)) - Number(existing.has(a.id)))
         return self.concat(others)
     }, [roster, org.memberId, query, existing])
@@ -84,15 +85,15 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-sm gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
                 <DialogHeader className="px-4 pb-2 pt-4">
-                    <DialogTitle className="text-sm">New message</DialogTitle>
-                    <DialogDescription className="text-xs">A private conversation with someone you share a space with, or one of your agents.</DialogDescription>
+                    <DialogTitle className="text-base">New message</DialogTitle>
+                    <DialogDescription className="text-sm">A private conversation with someone in {org.name}.</DialogDescription>
                 </DialogHeader>
                 <div className="px-3 pb-2">
                     <Input
                         autoFocus
                         value={query}
                         placeholder="To: a teammate's name"
-                        className="h-8 text-sm"
+                        className="h-8 text-base"
                         onChange={(e) => {
                             setQuery(e.target.value)
                             setActive(0)
@@ -114,9 +115,9 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                 </div>
                 <div ref={listRef} className="max-h-72 overflow-y-auto border-t border-border p-1.5">
                     {candidates.length === 0 ? (
-                        <div className="px-2 py-6 text-center text-xs text-muted-foreground">
+                        <div className="px-2 py-6 text-center text-sm text-muted-foreground">
                             {roster.length === 0
-                                ? 'Nobody to message yet — share a space with someone, or add an agent. You can still message yourself.'
+                                ? `Nobody else is in ${org.name} yet — you can still message yourself.`
                                 : 'No one matches.'}
                         </div>
                     ) : (
@@ -128,7 +129,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                                 onMouseEnter={() => setActive(i)}
                                 onClick={() => void pick(m.id)}
                                 className={cn(
-                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm',
+                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base',
                                     i === active && 'bg-accent',
                                 )}
                             >
@@ -141,7 +142,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                                 {opening === m.id ? (
                                     <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
                                 ) : existing.has(m.id) ? (
-                                    <span className="shrink-0 text-[10.5px] text-muted-foreground">open</span>
+                                    <span className="shrink-0 text-xs text-muted-foreground">open</span>
                                 ) : null}
                             </button>
                         ))

@@ -68,13 +68,14 @@ export function Chat({ tab, location, visible, focused, services: p, onMove, onN
       ? createPortal(<div data-chat-header className="flex min-w-0 flex-1 items-center">{headerContent}</div>, headerHost)
       : <header data-chat-header className="rowboat-header titlebar-no-drag flex shrink-0 items-center border-b border-border px-1">{headerContent}</header>}
     <FileCardProvider onOpenKnowledgeFile={p.onOpenKnowledgeFile ?? (() => {})} onOpenFile={p.onOpenFile}>
-      {session.error && <div role="alert" className="px-4 py-2 text-sm text-destructive">{session.error}</div>}
+      {session.error && <div role="alert" className="px-4 py-2 text-base text-destructive">{session.error}</div>}
       <div className="relative min-h-0 flex-1">
         <ChatSessionPane tab={tab} isActive={visible} tabState={state} viewportAnchor={p.viewportAnchors?.[tab.id]}
           onPickPrompt={setPreset} isToolOpenForTab={(id, tool) => p.isToolOpenForTab?.(id, tool)}
           setToolOpenForTab={(id, tool, open) => p.onToolOpenChangeForTab?.(id, tool, open)}
           activeIsWorking={working && !live?.isWaitingOnHuman} activeIsProcessing={working} activeIsReasoning={live?.isReasoning ?? false}
-          onPermissionResponse={(tool, _subflow, response) => action(() => session.respondToPermission(tool, response === 'approve' ? 'allow' : 'deny'))}
+          // The card shows the answer on its way and a failure itself (02/12/2026).
+          onPermissionResponse={(tool, _subflow, response) => session.respondToPermission(tool, response === 'approve' ? 'allow' : 'deny')}
           onAskHumanResponse={(tool, _subflow, response) => action(() => session.answerAskHuman(tool, response))}
           onCodePermissionResponse={p.onCodePermissionResponse}
           onComposioConnected={(slug) => p.onComposioConnected?.(slug, tab.id)}

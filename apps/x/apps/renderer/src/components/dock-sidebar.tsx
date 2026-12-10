@@ -62,6 +62,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -78,7 +79,7 @@ import { isOutOfCredits, CREDIT_EXHAUSTED_EVENT, CREDIT_REPLENISHED_EVENT } from
 import { ProfileSettings } from "@/components/spaces/profile-settings"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { SPACES_ENABLED } from "@/lib/feature-flags"
-import { type SpaceSelection } from "@/components/spaces-view"
+import { OrgMonogram, type SpaceSelection } from "@/components/spaces-view"
 import { openServerDialog } from "@/lib/server-dialog"
 import { openSelfDirect, useSpacesOrgs, type OrgWithSpaces } from "@/hooks/use-spaces"
 import { prefetchStream, spaceLastActivityAt, useSpacesUnreadCounts, type SpaceBadge } from "@/hooks/use-space-chat"
@@ -494,24 +495,24 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
   return (
     <div className="max-h-80 overflow-y-auto p-2">
       {logLoading ? (
-        <div className="py-4 text-center text-xs text-muted-foreground">Loading…</div>
+        <div className="py-4 text-center text-sm text-muted-foreground">Loading…</div>
       ) : logEvents.length === 0 ? (
-        <div className="py-4 text-center text-xs text-muted-foreground">No recent activity.</div>
+        <div className="py-4 text-center text-sm text-muted-foreground">No recent activity.</div>
       ) : (
         <div className="space-y-0.5">
           {logEvents.map((event, idx) => (
             <div
               key={`${event.runId}-${event.ts}-${idx}`}
-              className="flex items-start gap-2 rounded px-2 py-1 text-xs hover:bg-accent"
+              className="flex items-start gap-2 rounded-xs px-2 py-1 text-sm hover:bg-accent"
             >
-              <span className="shrink-0 text-[10px] leading-4 text-muted-foreground/70">
+              <span className="shrink-0 text-2xs leading-4 text-muted-foreground/70">
                 {formatEventTime(event.ts)}
               </span>
               <span className="shrink-0">
                 <span className={cn(
-                  "inline-block rounded px-1 py-0.5 text-[10px] font-medium leading-none",
-                  event.level === 'error' ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" :
-                  event.level === 'warn' ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400" :
+                  "inline-block rounded-xs px-1 py-0.5 text-2xs font-medium leading-none",
+                  event.level === 'error' ? "bg-destructive/15 text-destructive" :
+                  event.level === 'warn' ? "bg-warning/15 text-warning" :
                   "bg-muted text-muted-foreground"
                 )}>
                   {SERVICE_LABELS[event.service]?.split(" ").slice(-1)[0] || event.service}
@@ -521,7 +522,7 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
                 <p className="leading-4 text-foreground/80">{event.message}</p>
                 {event.type === 'error' && (
                   <p
-                    className="truncate text-[11px] leading-4 text-red-600/90 dark:text-red-400/90"
+                    className="truncate text-xs leading-4 text-destructive/90"
                     title={event.error}
                   >
                     {summarizeServiceError(event.error)}
@@ -907,6 +908,7 @@ export function DockSidebar({
   }, [recentRuns, pinnedChatIds])
 
   const [deleteChatTarget, setDeleteChatTarget] = useState<{ id: string; title: string } | null>(null)
+  const [removeOrgTarget, setRemoveOrgTarget] = useState<{ id: string; name: string } | null>(null)
 
   // ----- data: spaces (safe when the flag is off — the store stays empty) -----
   const { orgs, loading: spacesLoading, refresh: refreshSpaces } = useSpacesOrgs()
@@ -1253,7 +1255,7 @@ export function DockSidebar({
         if (meetingIsRecording) {
           return (
             <ContextMenuItem disabled={meetingIsBusy} onClick={() => onToggleMeetingRecording?.()}>
-              <Square className="mr-2 size-3.5 fill-red-500 text-red-500" />
+              <Square className="mr-2 size-3.5 fill-destructive text-destructive" />
               {meetingRecordingState === 'connecting' ? 'Starting…' : meetingRecordingState === 'stopping' ? 'Stopping…' : 'Stop recording'}
             </ContextMenuItem>
           )
@@ -1282,14 +1284,14 @@ export function DockSidebar({
               <ContextMenuItem key={`${org.id}/${space.id}`} onClick={() => onOpenSpace?.(org.id, space.id)}>
                 <MessagesSquare className="mr-2 size-3.5 text-muted-foreground" />
                 <span className="truncate">{space.name}</span>
-                {orgs.length > 1 && <span className="ml-2 truncate text-xs text-muted-foreground">{org.name}</span>}
+                {orgs.length > 1 && <span className="ml-2 truncate text-sm text-muted-foreground">{org.name}</span>}
               </ContextMenuItem>
             )))}
             {orgs.flatMap((org) => org.directs.map((dm) => (
               <ContextMenuItem key={`${org.id}/${dm.id}`} onClick={() => onOpenSpace?.(org.id, dm.id)}>
-                <MemberAvatar orgId={org.id} avatarUrl={profileRosters.get(org.id)?.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={spaceDisplayName(org, dm)} size="sm" className="mr-2 size-3.5 rounded-[3px] text-[7px]" />
+                <MemberAvatar orgId={org.id} avatarUrl={profileRosters.get(org.id)?.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={spaceDisplayName(org, dm)} size="sm" className="mr-2 size-3.5 rounded-xs text-2xs" />
                 <span className="truncate">{spaceDisplayName(org, dm)}</span>
-                {orgs.length > 1 && <span className="ml-2 truncate text-xs text-muted-foreground">{org.name}</span>}
+                {orgs.length > 1 && <span className="ml-2 truncate text-sm text-muted-foreground">{org.name}</span>}
               </ContextMenuItem>
             )))}
           </>
@@ -1315,7 +1317,7 @@ export function DockSidebar({
           <>
             <ContextMenuItem onClick={() => setConnectionsSettingsOpen(true)}>
               <Plug className="mr-2 size-3.5" /> Connect accounts
-              {hasOauthError && <span className="ml-auto size-1.5 rounded-full bg-amber-500" />}
+              {hasOauthError && <span className="ml-auto size-1.5 rounded-full bg-warning" />}
             </ContextMenuItem>
             <ContextMenuItem onClick={() => setSyncLogOpen(true)}>
               <History className="mr-2 size-3.5" /> Sync activity
@@ -1391,7 +1393,7 @@ export function DockSidebar({
               data-active={item.running || undefined}
               className={cn(
                 'rowboat-dock-tile relative flex shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65',
-                'hover:bg-sidebar-accent hover:text-sidebar-foreground',
+                'hover:bg-accent hover:text-sidebar-foreground',
               )}
               style={{ width: RAIL_BUTTON_PX, height: RAIL_BUTTON_PX }}
               onMouseEnter={(e) => {
@@ -1447,10 +1449,10 @@ export function DockSidebar({
                   </Tooltip>
                   <DropdownMenuContent side="right" align="end" sideOffset={12} className="sb-menu w-[248px] rounded-xl p-1.5">
                     <div className="flex items-center gap-2.5 px-2 pb-2 pt-1.5">
-                      <span className="sb-avatar size-8! text-[13px]!" aria-hidden="true">{accountInitial}</span>
+                      <span className="sb-avatar size-8! text-sm!" aria-hidden="true">{accountInitial}</span>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13px] font-semibold">{accountName}</div>
-                        <div className="truncate text-[11.5px] text-muted-foreground">{billing?.userEmail ?? 'Not signed in'}</div>
+                        <div className="truncate text-sm font-semibold">{accountName}</div>
+                        <div className="truncate text-sm text-muted-foreground">{billing?.userEmail ?? 'Not signed in'}</div>
                       </div>
                     </div>
                     {isRowboatConnected ? (
@@ -1474,7 +1476,7 @@ export function DockSidebar({
                   <DropdownMenuItem onSelect={() => setProfileSettingsOpen(true)}><Pencil /> Edit Spaces profile</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setConnectionsSettingsOpen(true)}>
                       <Plug /> Connect accounts
-                      {hasOauthError && <span className="ml-auto size-1.5 rounded-full bg-amber-500" />}
+                      {hasOauthError && <span className="ml-auto size-1.5 rounded-full bg-warning" />}
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setSyncLogOpen(true)}>
                       <History /> Sync activity
@@ -1494,8 +1496,8 @@ export function DockSidebar({
             </PopoverAnchor>
             <PopoverContent side="right" align="end" sideOffset={16} className="w-96 p-0">
               <div className="border-b p-3">
-                <h4 className="text-sm font-semibold">Sync Activity</h4>
-                <p className="mt-0.5 text-xs text-muted-foreground">
+                <h4 className="text-base font-semibold">Sync Activity</h4>
+                <p className="mt-0.5 text-sm text-muted-foreground">
                   {isSyncing || hasServiceErrors ? syncStatusLabel : 'All services up to date'}
                 </p>
               </div>
@@ -1556,15 +1558,16 @@ export function DockSidebar({
           activeSpace={activeSpace}
           onOpenSpace={(orgId, spaceId) => { closeFlyouts(); onOpenSpace?.(orgId, spaceId) }}
           onOpenActivity={onOpenActivity ? (orgId) => { closeFlyouts(); onOpenActivity(orgId) } : undefined}
-          onJoin={() => openServerDialog({ kind: 'join' })}
+          onAddOrg={() => openServerDialog({ kind: 'create' })}
           onChanged={() => void refreshSpaces()}
+          onRequestRemoveOrg={(id, name) => setRemoveOrgTarget({ id, name })}
         />
       )}
 
       {/* App switcher overlay (⌥/⌃ + Tab or `): a compact dark pill — same
           icon scale as the rail, with only the selected item's name below. */}
       {switcherOpen && (
-        <div data-slot="dock-overlay" data-state="open" className="fixed inset-0 z-50 flex items-center justify-center bg-black/10">
+        <div data-slot="dock-overlay" data-state="open" className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/20">
           <div className="flex flex-col items-center gap-2">
             <div className="rowboat-dock-switcher">
               <div className="flex items-center gap-0.5">
@@ -1575,8 +1578,8 @@ export function DockSidebar({
                     <div
                       key={item.key}
                       className={cn(
-                        'flex size-9 cursor-pointer items-center justify-center rounded-lg text-[color:var(--rowboat-bubble-foreground)]',
-                        selected ? 'bg-white/20 opacity-100' : 'opacity-55 hover:opacity-90',
+                        'flex size-9 cursor-pointer items-center justify-center rounded-lg text-[color:var(--bubble-foreground)]',
+                        selected ? 'bg-[color-mix(in_srgb,var(--bubble-foreground)_20%,transparent)] opacity-100' : 'opacity-55 hover:opacity-90',
                       )}
                       onClick={() => { setSwitcherOpen(false); (item.switchTo ?? item.onClick)() }}
                     >
@@ -1585,14 +1588,14 @@ export function DockSidebar({
                   )
                 })}
               </div>
-              <div className="mt-1.5 truncate text-center text-xs font-medium text-[color:var(--rowboat-bubble-foreground)]">
+              <div className="mt-1.5 truncate text-center text-sm font-medium text-[color:var(--bubble-foreground)]">
                 {(() => {
                   const item = switcherItems[switcherIndex]
                   return item ? (item.switcherLabel ?? item.label) : ''
                 })()}
               </div>
             </div>
-            <div className="rounded-full bg-background/60 px-3 py-1 text-[11px] text-foreground/45 backdrop-blur-md">
+            <div className="rounded-full bg-background/60 px-3 py-1 text-xs text-foreground/45 backdrop-blur-md">
               hold ⌥ or ⌃, tap Tab or ` to cycle · release to switch · Esc to cancel
             </div>
           </div>
@@ -1611,13 +1614,39 @@ export function DockSidebar({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
+              className="bg-destructive text-on-color hover:bg-destructive/90"
               onClick={() => {
                 if (deleteChatTarget) onDeleteRun?.(deleteChatTarget.id)
                 setDeleteChatTarget(null)
               }}
             >
               Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Remove-server confirm — hoisted to the root like delete-chat: the
+          flyout it's triggered from can close underneath it. */}
+      <AlertDialog open={!!removeOrgTarget} onOpenChange={(open) => { if (!open) setRemoveOrgTarget(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {removeOrgTarget?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This only removes the server from this device — you can rejoin with an invite link.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-on-color hover:bg-destructive/90"
+              onClick={() => {
+                const target = removeOrgTarget
+                setRemoveOrgTarget(null)
+                if (target) void window.ipc.invoke('spaces:removeOrg', { orgId: target.id }).then(() => void refreshSpaces())
+              }}
+            >
+              Remove
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1673,26 +1702,26 @@ function ChatsFlyout({
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
       <div className="flex items-center justify-between px-2 pb-2.5 pt-1">
-        <span className="text-[13px] font-bold text-foreground/70">Chats</span>
+        <span className="text-sm font-bold text-foreground/70">Chats</span>
         {onNewChat && (
           <button
             type="button"
             onClick={onNewChat}
-            className="flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300"
+            className="flex items-center gap-1 text-sm font-semibold text-link hover:text-link/80"
           >
             <SquarePen className="size-3" /> New chat
           </button>
         )}
       </div>
       {recentChats.length === 0 ? (
-        <div className="px-2.5 pb-2 text-[11.5px] italic text-muted-foreground">
+        <div className="px-2.5 pb-2 text-sm italic text-muted-foreground">
           Your recent chats show up here.
         </div>
       ) : (
         recentChats.map((chat) => (
           <div key={chat.id} className="group/chat-row relative">
             {renamingChatId === chat.id ? (
-              <div className="flex h-9 items-center gap-2.5 rounded-[9px] px-2.5">
+              <div className="flex h-9 items-center gap-2.5 rounded-lg px-2.5">
                 <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
                 <input
                   autoFocus
@@ -1709,7 +1738,7 @@ function ChatsFlyout({
                     }
                   }}
                   onBlur={() => commitRename(chat.id)}
-                  className="h-6 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
+                  className="h-6 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 text-base outline-none focus:ring-1 focus:ring-ring"
                 />
               </div>
             ) : (
@@ -1724,7 +1753,7 @@ function ChatsFlyout({
                   <button
                     type="button"
                     onClick={() => onOpenRun?.(chat.id)}
-                    className="flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-[13.5px] text-foreground/90 hover:bg-accent"
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-foreground/90 hover:bg-accent"
                   >
                     <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate pr-5">{chat.title || '(Untitled chat)'}</span>
@@ -1740,7 +1769,7 @@ function ChatsFlyout({
                         type="button"
                         aria-label="Chat options"
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/chat-row:opacity-100 data-[state=open]:opacity-100"
+                        className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/chat-row:opacity-100 data-[state=open]:opacity-100"
                       >
                         <MoreVertical className="size-4" />
                       </button>
@@ -1780,7 +1809,7 @@ function ChatsFlyout({
         <button
           type="button"
           onClick={onOpenChatHistory}
-          className="flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-[13px] text-muted-foreground hover:bg-accent"
+          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground hover:bg-accent"
         >
           <ArrowUpRight className="size-4 shrink-0" />
           View all
@@ -1801,8 +1830,9 @@ function SpacesFlyout({
   activeSpace,
   onOpenSpace,
   onOpenActivity,
-  onJoin,
+  onAddOrg,
   onChanged,
+  onRequestRemoveOrg,
 }: {
   orgs: OrgWithSpaces[]
   loading: boolean
@@ -1810,24 +1840,31 @@ function SpacesFlyout({
   activeSpace: SpaceSelection
   onOpenSpace: (orgId: string, spaceId: string) => void
   onOpenActivity?: (orgId: string) => void
-  /** Not signed in to Spaces yet: the join-by-link door (2026-11-09; there is no server to create). */
-  onJoin: () => void
+  onAddOrg: () => void
   onChanged: () => void
+  onRequestRemoveOrg: (orgId: string, name: string) => void
 }) {
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
       <div className="flex items-center justify-between px-2 pb-2.5 pt-1">
-        <span className="text-[13px] font-bold text-foreground/70">Spaces</span>
+        <span className="text-sm font-bold text-foreground/70">Spaces</span>
+        <button
+          type="button"
+          onClick={onAddOrg}
+          className="flex items-center gap-1 text-sm font-semibold text-link hover:text-link/80"
+        >
+          <Plus className="size-3" /> Add organization
+        </button>
       </div>
       {loading ? (
-        <div className="px-2.5 pb-2 text-[11.5px] text-muted-foreground">Loading…</div>
+        <div className="px-2.5 pb-2 text-sm text-muted-foreground">Loading…</div>
       ) : orgs.length === 0 ? (
         <button
           type="button"
-          onClick={onJoin}
-          className="px-2.5 pb-2 text-left text-[11.5px] italic text-muted-foreground hover:text-foreground"
+          onClick={onAddOrg}
+          className="px-2.5 pb-2 text-left text-sm italic text-muted-foreground hover:text-foreground"
         >
-          Sign in to Spaces, or join a group with an invite link.
+          Create an organization or join one with an invite.
         </button>
       ) : (
         orgs.map((org) => (
@@ -1839,6 +1876,7 @@ function SpacesFlyout({
             onOpenSpace={onOpenSpace}
             onOpenActivity={onOpenActivity}
             onChanged={onChanged}
+            onRequestRemoveOrg={onRequestRemoveOrg}
           />
         ))
       )}
@@ -1846,13 +1884,14 @@ function SpacesFlyout({
   )
 }
 
-function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, onChanged }: {
+function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, onChanged, onRequestRemoveOrg }: {
   org: OrgWithSpaces
   activeSpace: SpaceSelection
   unread: Map<string, SpaceBadge>
   onOpenSpace: (orgId: string, spaceId: string) => void
   onOpenActivity?: (orgId: string) => void
   onChanged: () => void
+  onRequestRemoveOrg: (orgId: string, name: string) => void
 }) {
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
@@ -1868,7 +1907,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
     setSigningIn(true)
     try {
       await window.ipc.invoke('spaces:signInOrg', { orgId: org.id })
-      toast('Signed back in', 'success')
+      toast(`Signed back into ${org.name}`, 'success')
       onChanged()
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
@@ -1932,20 +1971,21 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         markSelfDirectUnsupported(org.id)
         setSelfUnsupported(true)
       }
-      toast(selfDirectFailureMessage(err), 'error')
+      toast(selfDirectFailureMessage(org.name, err), 'error')
     }
   }
 
   return (
     <>
-      <div className="group/org flex h-8 items-center gap-1.5 rounded-[9px] px-2 text-[11.5px] text-muted-foreground" title={`You are ${org.memberId}`}>
-        <span className="flex-1 truncate">Chats</span>
+      <div className="group/org flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground" title={`You are ${org.memberId}`}>
+        <OrgMonogram org={org} size="sm" />
+        <span className="flex-1 truncate">{org.name}</span>
         {needsSignIn ? (
           <button
             type="button"
             onClick={() => void signInAgain()}
             disabled={signingIn}
-            className="rounded-sm border border-border bg-background px-1.5 py-px text-[10.5px] text-foreground/80 hover:bg-accent disabled:opacity-50"
+            className="rounded-sm border border-border bg-background px-1.5 py-px text-xs text-foreground/80 hover:bg-accent disabled:opacity-50"
             title={`Session expired — ${org.authError}`}
           >
             {signingIn ? 'Signing in…' : 'Sign in again'}
@@ -1954,7 +1994,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
           <button
             type="button"
             onClick={onChanged}
-            className="rounded-sm border border-border bg-background px-1.5 py-px text-[10.5px] text-foreground/80 hover:bg-accent"
+            className="rounded-sm border border-border bg-background px-1.5 py-px text-xs text-foreground/80 hover:bg-accent"
             title={org.error}
           >
             Retry
@@ -1965,7 +2005,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             <button
               type="button"
               aria-label="Server options"
-              className="flex size-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/org:opacity-100 data-[state=open]:opacity-100"
+              className="flex size-5 items-center justify-center rounded-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/org:opacity-100 data-[state=open]:opacity-100"
             >
               <MoreVertical className="size-3.5" />
             </button>
@@ -1977,6 +2017,13 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             {directsOn && <DropdownMenuItem onClick={() => setNewDirectOpen(true)}>
               <MessagesSquare className="mr-2 size-3.5" /> New message
             </DropdownMenuItem>}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="text-destructive focus:text-destructive"
+              onClick={() => onRequestRemoveOrg(org.id, org.name)}
+            >
+              <Trash2 className="mr-2 size-3.5" /> Remove server
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -1990,8 +2037,8 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             type="button"
             onClick={() => onOpenActivity(org.id)}
             className={cn(
-              'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-[13.5px] text-foreground/90 hover:bg-accent',
-              active && 'bg-[var(--sidebar-accent)]',
+              'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
+              active && 'bg-sidebar-accent',
             )}
           >
             <Bell className="size-3.5 shrink-0 text-muted-foreground" />
@@ -2009,7 +2056,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
               <Input
                 autoFocus
                 value={renameValue}
-                className="h-7 text-xs"
+                className="h-7 text-sm"
                 onChange={(e) => setRenameValue(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void renameSpace(space.id)
@@ -2030,8 +2077,8 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
                 type="button"
                 onClick={() => onOpenSpace(org.id, space.id)}
                 className={cn(
-                  'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-[13.5px] text-foreground/90 hover:bg-accent',
-                  active && 'bg-[var(--sidebar-accent)]',
+                  'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
+                  active && 'bg-sidebar-accent',
                 )}
               >
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !active && 'font-medium text-foreground')}>{space.name}</span>
@@ -2055,15 +2102,15 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="flex w-full items-center gap-2 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-xs text-muted-foreground hover:bg-accent"
+          className="flex w-full items-center gap-2 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-muted-foreground hover:bg-accent"
         >
           <Plus className="size-3.5 shrink-0" />
-          <span className="flex-1 truncate">Create the first group</span>
+          <span className="flex-1 truncate">Create the first space</span>
         </button>
       )}
       {/* Direct messages — a DM is a space with a two-person roster; the row is the person. */}
       {directsOn && (
-        <div className="flex h-6 items-end pl-5 pr-2.5 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground/70">
+        <div className="flex h-6 items-end pl-5 pr-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/70">
           <span className="truncate">Direct messages</span>
         </div>
       )}
@@ -2079,11 +2126,11 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             onClick={() => onOpenSpace(org.id, dm.id)}
             onMouseEnter={() => prefetchStream(org.id, dm.id)}
             className={cn(
-              'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-[13.5px] text-foreground/90 hover:bg-accent',
-              active && 'bg-[var(--sidebar-accent)]',
+              'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
+              active && 'bg-sidebar-accent',
             )}
           >
-            <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={label} size="sm" className="size-4 rounded-[3px] text-[8px]" />
+            <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={label} size="sm" className="size-4 rounded-xs text-2xs" />
             <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !active && 'font-medium text-foreground')}>
               {label}
               {self && <span className="ml-1.5 font-normal text-muted-foreground">you</span>}
@@ -2097,14 +2144,14 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
           type="button"
           onClick={() => void openSelf()}
           title={selfUnsupported
-            ? 'Notes to self need a newer server'
-            : 'Notes to self — only you (and your agents) can see this'}
+            ? `Notes to self need a newer server — ${org.name} hasn't been updated yet`
+            : 'Notes to self — only you (and your agent) can see this'}
           className={cn(
-            'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-[13.5px] text-foreground/90 hover:bg-accent',
+            'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
             selfUnsupported && 'opacity-50',
           )}
         >
-          <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === org.memberId)?.avatarUrl} id={org.memberId} name={selfName} size="sm" className="size-4 rounded-[3px] text-[8px]" />
+          <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === org.memberId)?.avatarUrl} id={org.memberId} name={selfName} size="sm" className="size-4 rounded-xs text-2xs" />
           <span className="min-w-0 flex-1 truncate">{selfName}<span className="ml-1.5 font-normal text-muted-foreground">you</span></span>
         </button>
       )}
@@ -2112,7 +2159,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         <button
           type="button"
           onClick={() => setNewDirectOpen(true)}
-          className="flex w-full items-center gap-2 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-xs text-muted-foreground hover:bg-accent"
+          className="flex w-full items-center gap-2 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-muted-foreground hover:bg-accent"
         >
           <Plus className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">New message</span>
@@ -2125,7 +2172,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             autoFocus
             value={newName}
             placeholder="Space name"
-            className="h-7 text-xs"
+            className="h-7 text-sm"
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void createSpace()

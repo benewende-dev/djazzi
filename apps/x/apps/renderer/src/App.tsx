@@ -95,6 +95,7 @@ import { PlansDialog } from '@/components/plans-dialog'
 import { BillingErrorDialog } from "@/components/billing-error-dialog"
 import { CreditCelebration } from "@/components/credit-celebration"
 import { matchBillingError, type BillingErrorMatch } from "@/lib/billing-error"
+import { quotaReached } from "@/lib/usage-reset"
 import { dispatchCreditExhausted, dispatchCreditReplenished } from "@/lib/credit-status"
 import { ensureMarkdownExtension, normalizeWikiPath, splitWikiFragment, stripKnowledgePrefix, toKnowledgePath, wikiLabel } from '@/lib/wiki-links'
 import { splitFrontmatter, joinFrontmatter } from '@/lib/frontmatter'
@@ -162,16 +163,9 @@ interface TreeNode extends DirEntry {
 
 const DEFAULT_CHAT_PANE_WIDTH = 460
 const wikiLinkRegex = /\[\[([^[\]]+)\]\]/g
-const graphPalette = [
-  { hue: 210, sat: 72, light: 52 },
-  { hue: 28, sat: 78, light: 52 },
-  { hue: 120, sat: 62, light: 48 },
-  { hue: 170, sat: 66, light: 46 },
-  { hue: 280, sat: 70, light: 56 },
-  { hue: 330, sat: 68, light: 54 },
-  { hue: 55, sat: 80, light: 52 },
-  { hue: 0, sat: 72, light: 52 },
-]
+// The Brain graph colours its folders with the theme's chart series (2026-12-07,
+// "consistent-ui" in rowboat): categories, kept apart for colour-blind readers.
+const GRAPH_SERIES = 6
 
 // Push-to-talk gesture timing: a talk-key press shorter than PTT_TAP_MS is
 // a tap (toggles hands-free lock); anything longer is a hold (release
@@ -905,7 +899,7 @@ function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMo
       aria-selected={mode === value}
       onClick={() => { if (mode !== value) onSelect(value) }}
       className={cn(
-        "h-6 rounded-[5px] px-3 text-[12.5px] font-medium transition-colors",
+        "h-6 rounded-sm px-3 text-sm font-medium transition-colors",
         mode === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
       )}
     >
@@ -926,7 +920,7 @@ function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMo
 function ClearedTitle({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLSpanElement | null>(null)
   useTitlebarTabsClearance(ref)
-  return <span ref={ref} className="truncate text-sm font-medium text-foreground/80">{children}</span>
+  return <span ref={ref} className="truncate text-base font-medium text-foreground/80">{children}</span>
 }
 
 /** Main content header. Expanded, the panel absorbs the fixed toggle cluster
@@ -2609,6 +2603,8 @@ function App() {
   useEffect(() => {
     if (localStorage.getItem('quick-ask-tip-shown')) return
     const timer = setTimeout(async () => {
+      // DJAZZI(28/11/2026): not over the onboarding; the tip waits for the next launch.
+      if (document.querySelector('.dj-root')) return
       localStorage.setItem('quick-ask-tip-shown', '1')
       const accelerator = await window.ipc
         .invoke('quickAsk:getShortcut', null)
@@ -2622,7 +2618,7 @@ function App() {
         // Lift the card off the page, and move sonner's close button (which
         // defaults to the top-LEFT corner) to the top right.
         className:
-          'shadow-xl shadow-black/25 [&_[data-close-button]]:!left-auto [&_[data-close-button]]:!right-0 [&_[data-close-button]]:!translate-x-[15%] [&_[data-close-button]]:!-translate-y-[15%]',
+          'shadow-lg [&_[data-close-button]]:!left-auto [&_[data-close-button]]:!right-0 [&_[data-close-button]]:!translate-x-[15%] [&_[data-close-button]]:!-translate-y-[15%]',
         action: {
           label: 'Try it',
           // The SAME summon the chord performs — through main's relay, so
@@ -4415,7 +4411,8 @@ function App() {
           message: event.error,
           timestamp: Date.now(),
         }])
-        if (!matchBillingError(event.error)) {
+        // DJAZZI(29/11/2026): the plan's limit is said in the conversation (QuotaReachedNotice), not as a raw toast.
+        if (!matchBillingError(event.error) && !quotaReached(event.error)) {
           toast.error(event.error.split('\n')[0] || 'Model error')
         }
         console.error('Run error:', event.error)
@@ -4950,6 +4947,8 @@ function App() {
       )
     } catch (error) {
       console.error('Failed to authorize permission:', error)
+      // The card says the answer was not sent (02/12/2026); it was silent here.
+      throw error
     }
   }, [runId, sessionChat])
 
@@ -5154,10 +5153,10 @@ function App() {
       case 'bg-tasks': return 'Background tasks'
       case 'apps': return 'Apps'
       case 'prompts': return 'Prompts'
-      case 'baarasseurs': return 'Coworkers'
+      case 'baarasseurs': return 'Djazzi Bots'
       case 'spaces': {
         const org = spacesOrgs.find((o) => o.id === currentViewState.orgId)
-        if (org && currentViewState.view) return currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : 'Activity'
+        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : currentViewState.view === 'tasks' ? 'My tasks' : currentViewState.view === 'chart' ? 'Org chart' : 'Activity'
         const space = org ? findSpace(org, currentViewState.spaceId) : undefined
         return org && space ? spaceDisplayName(org, space) : 'Spaces'
       }
@@ -5833,7 +5832,11 @@ function App() {
     void navigateToView({ type: 'spaces', orgId, spaceId, rail: railForOpening(orgId, spaceId, rail) })
   }, [navigateToView])
 
-  /** The Activity surface (layer 3): everything that involves you, newest first. */
+  /** The org's Activity surface (layer 3): everything that involves you, newest first. */
+  const openBrowse = useCallback((orgId: string) => {
+    void navigateToView({ type: 'spaces', orgId, view: 'browse' })
+  }, [navigateToView])
+
   const openActivity = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'activity' })
   }, [navigateToView])
@@ -5846,6 +5849,16 @@ function App() {
   /** Your threads across the org, sessions among them (2026-11-05). */
   const openThreads = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'threads' })
+  }, [navigateToView])
+
+  /** Your tasks across the org (2026-12-01, "pods, org charts and tasks"). */
+  const openMyTasks = useCallback((orgId: string) => {
+    void navigateToView({ type: 'spaces', orgId, view: 'tasks' })
+  }, [navigateToView])
+
+  /** The org chart (2026-12-01, "pods, org charts and tasks"). */
+  const openChart = useCallback((orgId: string) => {
+    void navigateToView({ type: 'spaces', orgId, view: 'chart' })
   }, [navigateToView])
 
   /**
@@ -6021,8 +6034,8 @@ function App() {
         openServerDialog({ kind: 'join', inviteUrl: outcome.inviteUrl })
         void navigate({ type: 'spaces' })
         return
-      case 'unknown-server':
-        toast.error(`This link is for ${outcome.address}, which is not the server you are signed in to`)
+      case 'unknown-org':
+        toast.error(`Sign in to ${outcome.orgAddress} to open this link`)
         void navigate({ type: 'spaces' })
         return
       case 'refused':
@@ -7442,12 +7455,12 @@ function App() {
         }
       }
       const getNodeColors = (groupIndex: number, depth: number) => {
-        const base = graphPalette[groupIndex % graphPalette.length]
-        const light = clampNumber(base.light + depth * 6, 36, 72)
-        const strokeLight = clampNumber(light - 12, 28, 60)
+        // Deeper folders fade toward the paper; the ring is a step toward the ink.
+        const series = `var(--chart-${(groupIndex % GRAPH_SERIES) + 1})`
+        const strength = 100 - clampNumber(depth, 0, 4) * 12
         return {
-          fill: `hsl(${base.hue} ${base.sat}% ${light}%)`,
-          stroke: `hsl(${base.hue} ${Math.min(80, base.sat + 8)}% ${strokeLight}%)`,
+          fill: `color-mix(in oklab, ${series} ${strength}%, var(--background))`,
+          stroke: `color-mix(in oklab, ${series} 80%, var(--foreground))`,
         }
       }
 
@@ -7675,7 +7688,7 @@ function App() {
           void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH })
         }
       }}>
-        <div className="rowboat-shell flex h-svh w-full overflow-hidden">
+        <div className="rowboat-shell flex h-svh w-full overflow-hidden" data-app-mode={appMode}>
           {/* Left navigation (2026-11-06): Local shows the panel sidebar,
               always open; in Spaces the space's own sidebar (SpacesView) is
               the one sidebar — the thin Rowboat rail beside it went on
@@ -7756,7 +7769,7 @@ function App() {
                   </div>
                 )}
                 {selectedPath && selectedPath.endsWith('.md') && (
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground self-center shrink-0 pl-2">
+                  <div className="flex items-center gap-1 text-sm text-muted-foreground self-center shrink-0 pl-2">
                     {isSaving ? (
                       <>
                         <LoaderIcon className="h-3 w-3 animate-spin" />
@@ -7764,7 +7777,7 @@ function App() {
                       </>
                     ) : lastSaved ? (
                       <>
-                        <CheckIcon className="h-3 w-3 text-green-500" />
+                        <CheckIcon className="h-3 w-3 text-success" />
                         <span>Saved</span>
                       </>
                     ) : null}
@@ -7847,14 +7860,14 @@ function App() {
                         <div className="flex flex-col gap-1.5">
                           {homeComposeTarget?.kind === 'todo' && homeCodeProjects.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1.5 px-1">
-                              <span className="text-[11px] font-medium text-muted-foreground">Code lane:</span>
+                              <span className="text-xs font-medium text-muted-foreground">Code lane:</span>
                               {homeCodeProjects.slice(0, 6).map((p) => (
                                 <button
                                   key={p.id}
                                   type="button"
                                   title={p.path}
                                   onClick={() => setHomeCodeProject((cur) => (cur?.id === p.id ? null : p))}
-                                  className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors ${
+                                  className={`rounded-md border px-2 py-0.5 text-xs transition-colors ${
                                     homeCodeProject?.id === p.id
                                       ? 'border-primary bg-primary text-primary-foreground'
                                       : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -7873,7 +7886,7 @@ function App() {
                                   type="button"
                                   onClick={() => setHomeCodeIsolation((v) => (v === 'worktree' ? 'in-repo' : 'worktree'))}
                                   title="Where the agent works: an isolated worktree branch (parallel-safe, reviewed before merge), or directly in the repo"
-                                  className="rounded-md border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                                  className="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                                 >
                                   {homeCodeIsolation}
                                 </button>
@@ -8035,7 +8048,8 @@ function App() {
                 <KeepAliveSection visible={activeMiddle === 'baarasseurs'}>
                 <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                   <BaarasseursView runs={runs} workingAgents={workingAgents} openAgent={openBaarasseur} onOpen={showBaarasseurChat}
-                    onClose={() => setOpenBaarasseur(null)} chatHost={setBaarasseurHost} hasChat={!!assistantLayout.baarasseur} />
+                    onClose={() => setOpenBaarasseur(null)} chatHost={setBaarasseurHost} hasChat={!!assistantLayout.baarasseur}
+                    onOpenGroups={() => void openSpaces()} />
                 </div>
                 </KeepAliveSection>
               )}
@@ -8059,8 +8073,11 @@ function App() {
                     // Activity → a message: one navigation entry that opens the
                     // space (or thread) and lands on the row.
                     onOpenMessage={(target) => void navigateToView({ type: 'spaces', ...target })}
+                    onOpenBrowse={openBrowse}
                     onOpenAgents={openAgents}
                     onOpenThreads={openThreads}
+                    onOpenMyTasks={openMyTasks}
+                    onOpenChart={openChart}
                     onOpenActivity={openActivity}
                     onOpenSession={openAssistantRun}
                   />
@@ -8574,9 +8591,9 @@ function App() {
       <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
       {/* Every "Upgrade" opens this, not the site (lib/plans-window.ts). */}
       <PlansDialog />
-      {/* The one host for joining with a link (lib/server-dialog.ts): whatever
-          opened it, a finished dialog lands in the joined space, or the last
-          chat. */}
+      {/* The one host for Create / Join a server (lib/server-dialog.ts): whatever
+          opened it, a finished dialog lands in the org — the joined space, or
+          the server's landing space. */}
       <ServerDialogs
         onDone={(orgId, spaceId) => {
           const org = getSpacesOrgs().find((o) => o.id === orgId)
@@ -8651,7 +8668,7 @@ function App() {
               Rowboat needs <strong>Screen Recording</strong> permission to capture meeting audio from other apps (Zoom, Meet, etc.). This feature won't work without it.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 text-sm text-muted-foreground">
+          <div className="space-y-3 text-base text-muted-foreground">
             <p>To enable this:</p>
             <ol className="list-decimal list-inside space-y-1.5">
               <li>Open <strong>System Settings</strong> → <strong>Privacy & Security</strong> → <strong>Screen Recording</strong></li>

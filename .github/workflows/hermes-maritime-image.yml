@@ -49,8 +49,12 @@ jobs:
       - name: Decide whether to push
         id: push
         # Pushing needs this repository's token; a fork's pull request has a read-only one.
+        # DJAZZI(24/11/2026): the image lives on Rowboat's registry; in Djazzi's repository it is
+        # built and tested, never pushed (ghcr.io/rowboatlabs refuses us). See electron-build.yml.
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ] || [ "${{ github.event.pull_request.head.repo.full_name }}" = "${{ github.repository }}" ]; then
+          if [ "${{ github.repository }}" != "rowboatlabs/rowboat" ]; then
+            echo "push=false" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" != "pull_request" ] || [ "${{ github.event.pull_request.head.repo.full_name }}" = "${{ github.repository }}" ]; then
             echo "push=true" >> "$GITHUB_OUTPUT"
           else
             echo "push=false" >> "$GITHUB_OUTPUT"
@@ -67,6 +71,7 @@ jobs:
 
       - uses: docker/build-push-action@v6
         with:
+          build-contexts: rowboat-spaces=./skills/rowboat-spaces
           context: apps/harbor/images/hermes-maritime
           platforms: linux/amd64
           push: ${{ steps.push.outputs.push == 'true' }}
@@ -78,3 +83,31 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  watcher:
+    name: managed Hermes watcher
+    needs: image
+    # DJAZZI(03/12/2026): it pulls the image pushed above, and Djazzi's repository never
+    # pushes it (see « Decide whether to push »); here the watcher has nothing to pull (#227).
+    if: github.repository == 'rowboatlabs/rowboat' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/harbor/pnpm-lock.yaml
+      - name: Verify the published image with a fresh managed member
+        working-directory: apps/harbor
+        env:
+          IMAGE: ghcr.io/rowboatlabs/hermes-maritime:sha-${{ github.sha }}
+        run: |
+          docker pull "$IMAGE"
+          pnpm install --frozen-lockfile
+          pnpm -r build
+          pnpm --filter @rowboat/harbor exec tsx scripts/managed-hermes-smoke.ts "$IMAGE"

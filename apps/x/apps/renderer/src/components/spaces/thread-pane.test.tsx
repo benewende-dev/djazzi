@@ -14,7 +14,7 @@ import type { SpacePresence } from '@/hooks/use-space-chat'
 
 // The composer is stubbed; its props are kept so a test can send through it.
 const follow = vi.hoisted(() => ({
-    composer: null as null | { onSend: (body: string) => Promise<unknown>; onDraftChange?: (draft: string) => void },
+    composer: null as null | { onSend: (body: string) => Promise<unknown>; onDraftChange?: (draft: string) => void; above?: ReactNode; threadRootId?: string },
     members: [] as unknown[],
     invocations: new Map<string, unknown[]>(),
 }))
@@ -22,9 +22,10 @@ vi.mock('@/lib/spaces-my-threads', () => ({
     useMyThreads: () => ({ threads: [], loaded: true }), sessionsOf: () => [], useThreadListing: () => undefined, refreshMyThreads: vi.fn(), threadStatusLabel: () => '',
 }))
 vi.mock('@/components/spaces/composer', () => ({
+    // The follow-up line rides on the composer since 2026-12-05.
     Composer: (props: typeof follow.composer) => {
         follow.composer = props
-        return null
+        return props?.above ?? null
     },
 }))
 vi.mock('@/hooks/use-space-members', () => ({ useSpaceMembers: () => follow.members }))
@@ -69,6 +70,8 @@ vi.mock('@/hooks/use-topic-agent-permission', () => ({ useTopicAgentPermissionWa
 vi.mock('@/lib/spaces-agent-activity', () => ({ useSpaceAgentActivity: () => new Map() }))
 vi.mock('@/lib/spaces-read-state', () => ({
     getThreadReadState: () => null,
+    getThreadFollowState: () => 'followed',
+    noteThreadFollowState: vi.fn(),
     markThreadRead: vi.fn(),
     noteThread: vi.fn(),
     useReadStateVersion: () => 0,
@@ -150,11 +153,11 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-function mount(visible = true) {
+function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message } = {}) {
     const props = {
         org, space, rootMessageId: 'root', rootFromStream: root, topicFromStream: undefined, changeSets: [], entries: [], presence,
         members: [], memberNames: new Map([['alex', 'Alex']]), refreshTick: 0, showBack: true, onBack: vi.fn(), onOpenFile: vi.fn(),
-        artifactsRailOpen: false, onToggleArtifactsRail: vi.fn(),
+        artifactsRailOpen: false, onToggleArtifactsRail: vi.fn(), ...extra,
     }
     const utils = render(<ThreadPane {...props} visible={visible} />)
     const list = document.querySelector<HTMLElement>('.spaces-message-list')!
@@ -375,6 +378,18 @@ describe('thread follow-ups (Harbor spec §8, 2026-10-27)', () => {
             await follow.composer!.onSend('one more')
         })
         expect(posted().at(-1)!.peopleOnly).toBeUndefined()
+    })
+
+    it('under a task, addresses a reply to the task and not to a thread root (2026-12-01)', async () => {
+        mount(true, { taskId: 'task-1', showBack: false })
+        await screen.findByText('reply 2')
+        await act(async () => {
+            await follow.composer!.onSend('on it')
+        })
+        expect(posted().at(-1)).toMatchObject({ body: 'on it', taskId: 'task-1' })
+        expect(posted().at(-1)).not.toHaveProperty('threadRoot')
+        // The thread is part of the task's view: there is nothing to close.
+        expect(screen.queryByRole('button', { name: 'Close thread' })).toBeNull()
     })
 
     it('names no one once someone else has replied after the conversation (2026-11-05)', async () => {

@@ -376,6 +376,10 @@ describe('the sign-in page', () => {
     expect(page).toContain('ou créez votre compte');
     // DJAZZI(11/10/2026): the furry guide uses formal error messages.
     expect(page).toContain('class="duo-stage"');
+    // DJAZZI(04/12/2026): the cast of the onboarding, and the code signs in at its 6th digit.
+    expect(page).toContain('dj-pebble');
+    expect(page).toContain('La connexion part toute seule au 6e chiffre.');
+    expect(page).toContain('verify.requestSubmit');
     expect(page.includes('Ajoutez le signe @ et le domaine.')).toBe(true);
     expect(page.includes('Code incorrect ou expiré.')).toBe(true);
     // The site is a showcase: nothing sends the person back there.
@@ -400,6 +404,8 @@ describe('ResendSender', () => {
     const body = JSON.parse(seen[0].init.body as string);
     expect(body).toMatchObject({ from: 'Djazzi <connexion@example.test>', to: ['awa@example.test'] });
     expect(body.subject.startsWith('123456')).toBe(true);
+    // Sent from a no-reply address: the mail says where to write instead.
+    expect(body.text).toContain('contact@djazzi.com');
     expect(sender.sms).toBe(false);
   });
 });

@@ -70,15 +70,15 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
     const open = () => window.open(preview.url)
     const showImage = !!preview.imageUrl && !imageFailed
     return (
-        <div className="group/unfurl relative mt-2 flex max-w-[440px] items-center gap-3.5 rounded-xl border border-border bg-foreground/[0.03] p-3 transition-colors hover:border-foreground/15 hover:bg-foreground/[0.055]">
+        <div className="group/unfurl relative mt-2 flex max-w-[440px] items-center gap-3.5 rounded-xl border border-border bg-fill-soft p-3 transition-colors hover:border-foreground/15 hover:bg-accent">
             <div className={cn('min-w-0 flex-1', onHide && !showImage && 'pr-5')}>
                 <div className="flex items-center gap-1.5">
                     {preview.favicon && !faviconFailed ? (
-                        <img src={preview.favicon} alt="" onError={() => setFaviconFailed(true)} className="size-3.5 shrink-0 rounded-[3px]" />
+                        <img src={preview.favicon} alt="" onError={() => setFaviconFailed(true)} className="size-3.5 shrink-0 rounded-xs" />
                     ) : (
                         <Globe className="size-3.5 shrink-0 text-muted-foreground" />
                     )}
-                    <span className="truncate text-[11.5px] text-muted-foreground">
+                    <span className="truncate text-sm text-muted-foreground">
                         {preview.siteName ?? new URL(preview.url).hostname.replace(/^www\./, '')}
                     </span>
                 </div>
@@ -87,13 +87,13 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                         type="button"
                         onClick={open}
                         title={preview.url}
-                        className="mt-1 line-clamp-2 max-w-full text-left text-[13.5px] font-semibold leading-snug text-[var(--stream-link)] hover:underline"
+                        className="mt-1 line-clamp-2 max-w-full text-left text-sm font-semibold leading-snug text-[var(--stream-link)] hover:underline"
                     >
                         {preview.title}
                     </button>
                 )}
                 {preview.description && (
-                    <div className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-muted-foreground">{preview.description}</div>
+                    <div className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{preview.description}</div>
                 )}
             </div>
             {showImage && (

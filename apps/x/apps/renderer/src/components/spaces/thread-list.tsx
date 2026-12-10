@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Link as LinkIcon, MessageSquare, MessageSquareOff, MessagesSquare, MoreHorizontal, Pencil, Timer, Users } from 'lucide-react'
+import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Headphones, Link as LinkIcon, MessageSquare, MessageSquareOff, MessagesSquare, MoreHorizontal, Pencil, Timer, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { ThreadStatusDot } from '@/components/spaces/session-status'
+import { isHuddleSession } from '@/lib/huddle-session'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { sessionArchiveLabel } from '@/lib/spaces-conventions'
 import { threadStatusLabel } from '@/lib/spaces-my-threads'
@@ -74,7 +75,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
             const archived = topic ? topic.archived : !!root?.archived
             const author = root ? nameOf(root.author.memberId) : null
             const replies = root?.replyCount ?? 0
-            const Icon = topic ? MessagesSquare : session ? Timer : MessageSquare
+            const Icon = topic ? MessagesSquare : session ? (isHuddleSession(session) ? Headphones : Timer) : MessageSquare
             const selected = selectedRootMessageId === item.rootMessageId
             const editing = renaming?.key === key
             const commit = async () => {
@@ -90,7 +91,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                             event.preventDefault()
                             void commit()
                         }}>
-                            <Input autoFocus aria-label={session ? 'Session title' : 'Discussion title'} className="h-9 min-w-0 flex-1 text-sm"
+                            <Input autoFocus aria-label={session ? 'Session title' : 'Discussion title'} className="h-9 min-w-0 flex-1 text-base"
                                 value={renaming.title} onChange={(event) => setRenaming({ key, title: event.target.value })}
                                 onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(null) }} />
                             <Button type="submit" size="sm" disabled={pendingKey === key || !renaming.title.trim()}>Save</Button>
@@ -102,8 +103,8 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                                 <Icon className="size-4" />
                             </span>
                             <span className="min-w-0 flex-1">
-                                <span className={cn('block truncate text-sm', item.badge.unread > 0 ? 'font-semibold text-foreground' : 'font-medium')}>{title}</span>{' '}
-                                <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <span className={cn('block truncate text-base', item.badge.unread > 0 ? 'font-semibold text-foreground' : 'font-medium')}>{title}</span>{' '}
+                                <span className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
                                     <span className="truncate">{item.spaceName ? `${item.spaceName} · ` : ''}{author ? `${author} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'} · {formatFeedTime(item.activityAt)}</span>
                                     {item.status && item.status !== 'idle' && !archived
                                         ? <span className="inline-flex shrink-0 items-center gap-1">· <ThreadStatusDot status={item.status} /> {threadStatusLabel(item.status)}</span>
@@ -156,7 +157,7 @@ export function ParticipantStack({ ids, nameOf, max = 4 }: { ids: string[]; name
     const shown = ids.slice(0, max)
     return <span aria-hidden title={ids.map(nameOf).join(', ')} className="flex shrink-0 items-center -space-x-1.5">
         {shown.map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="md" className="rounded-full ring-2 ring-background" />)}
-        {ids.length > max && <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground ring-2 ring-background">
+        {ids.length > max && <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground ring-2 ring-background">
             +{ids.length - max}
         </span>}
     </span>
@@ -219,7 +220,7 @@ function PickFilter({ chosen, options, onChange, label, summary, everyone, every
     return <DropdownMenu>
         <DropdownMenuTrigger asChild>
             <Button type="button" size="sm" variant="ghost" aria-label={label}
-                className={cn('h-8 gap-1.5 px-2.5 text-[13px]', chosen.length ? 'bg-accent text-foreground' : 'text-muted-foreground')}>
+                className={cn('h-8 gap-1.5 px-2.5 text-sm', chosen.length ? 'bg-accent text-foreground' : 'text-muted-foreground')}>
                 {chosen.length ? chosenFaces : everyoneIcon}
                 {summary}
                 <ChevronDown className="size-3.5 opacity-60" />

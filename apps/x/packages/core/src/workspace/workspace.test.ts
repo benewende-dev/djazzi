@@ -12,7 +12,9 @@ let tmpDir: string;
 let workspaceDir: string;
 
 beforeEach(async () => {
-  tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "rowboat-workspace-test-"));
+  // DJAZZI(03/12/2026): the real path, as the workspace resolves it: macOS's
+  // tmpdir is /var/…, a symlink to /private/var/….
+  tmpDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "rowboat-workspace-test-")));
   workspaceDir = path.join(tmpDir, "workspace");
   await fs.mkdir(workspaceDir, { recursive: true });
   process.env.ROWBOAT_WORKDIR = workspaceDir;
@@ -27,7 +29,8 @@ afterEach(async () => {
   delete process.env.ROWBOAT_WORKDIR;
   vi.doUnmock("../knowledge/version_history.js");
   vi.resetModules();
-  await fs.rm(tmpDir, { recursive: true, force: true });
+  // DJAZZI(03/12/2026): a write may still be settling (ENOTEMPTY on macOS).
+  await fs.rm(tmpDir, { recursive: true, force: true, maxRetries: 3 });
 });
 
 async function loadWorkspace() {
@@ -161,5 +164,34 @@ describe("workspace.copy overwrite behavior", () => {
 
     await expect(workspace.copy("source.txt", "existing.txt", true)).resolves.toEqual({ ok: true });
     await expect(fs.readFile(path.join(workspaceDir, "existing.txt"), "utf8")).resolves.toBe("source");
+  });
+});
+
+describe("workspace.readFile path boundary", () => {
+  it("rejects symlinks that resolve outside the workspace", async () => {
+    const workspace = await loadWorkspace();
+    const outsidePath = path.join(tmpDir, "outside.txt");
+    await fs.writeFile(outsidePath, "secret", "utf8");
+    await fs.symlink(outsidePath, path.join(workspaceDir, "link.txt"));
+
+    await expect(workspace.readFile("link.txt", "utf8")).rejects.toThrow("Path outside workspace boundary");
+  });
+
+  it("allows an in-workspace file whose name starts with two dots", async () => {
+    const workspace = await loadWorkspace();
+    await fs.writeFile(path.join(workspaceDir, "..notes"), "private notes", "utf8");
+
+    await expect(workspace.readFile("..notes", "utf8")).resolves.toMatchObject({
+      data: "private notes",
+    });
+  });
+
+  it("returns the real path for an in-workspace symlink", async () => {
+    const workspace = await loadWorkspace();
+    const targetPath = path.join(workspaceDir, "notes.txt");
+    await fs.writeFile(targetPath, "note", "utf8");
+    await fs.symlink(targetPath, path.join(workspaceDir, "notes-link.txt"));
+
+    await expect(workspace.resolveExistingWorkspacePath("notes-link.txt")).resolves.toBe(targetPath);
   });
 });

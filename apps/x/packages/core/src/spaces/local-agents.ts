@@ -15,7 +15,8 @@ import {
   type Message,
 } from '@rowboat/spaces-protocol';
 import { SpacesClient, SpacesLive, SpacesRequestError } from '@x/spaces-client';
-import type { McpServer } from '@agentclientprotocol/sdk';
+import { z } from 'zod';
+import type { McpServer, RequestPermissionRequest } from '@agentclientprotocol/sdk';
 import type { SpacesLocalAgent } from '@x/shared/dist/spaces.js';
 import { WorkDir } from '../config/config.js';
 import type { ApprovalPolicy, CodeRunEvent, CodingAgent, PermissionAsk, PermissionDecision } from '../code-mode/acp/types.js';
@@ -99,25 +100,6 @@ function saveRecord(record: LocalAgentRecord): void {
   writeConfig(config);
 }
 
-// Before the one-server registry (2026-11-09, 64539ba3) each record named its
-// own org; orgs.ts now has one record, SPACES_SERVER_ID, and left the old
-// `spaces_orgs.json` in place. A record still naming an old org found no
-// server, so its agent never started and its turns sat pending (2026-11-13).
-const LEGACY_ORGS_FILE = path.join(WorkDir, 'config', 'spaces_orgs.json');
-
-function legacyOrgUrls(): Map<string, string> {
-  try {
-    const raw = JSON.parse(fs.readFileSync(LEGACY_ORGS_FILE, 'utf-8')) as { orgs?: Array<{ id?: unknown; baseUrl?: unknown }> };
-    const urls = new Map<string, string>();
-    for (const org of raw.orgs ?? []) {
-      if (typeof org.id === 'string' && typeof org.baseUrl === 'string') urls.set(org.id, org.baseUrl);
-    }
-    return urls;
-  } catch {
-    return new Map();
-  }
-}
-
 /** Whether an old org lived on this server: the same host, or one of its org subdomains (rowboat.spaces.x… under spaces.x…). */
 export function sameServer(orgUrl: string, serverUrl: string): boolean {
   try {
@@ -129,54 +111,49 @@ export function sameServer(orgUrl: string, serverUrl: string): boolean {
   }
 }
 
-/**
- * Move records whose old org lived on the current server onto it. A record
- * from an org on another server (a dev Harbor) stays as it is: its key means
- * nothing here, and the app keeps saying it is not signed in to its server.
- */
-export function adoptLegacyRecords(): void {
-  const server = orgs.getOrg(orgs.SPACES_SERVER_ID);
-  if (!server) return;
-  const config = readConfig();
-  if (config.agents.every((r) => r.orgId === orgs.SPACES_SERVER_ID)) return;
-  const urls = legacyOrgUrls();
-  let moved = false;
-  const agents = config.agents.map((r) => {
-    const url = r.orgId === orgs.SPACES_SERVER_ID ? undefined : urls.get(r.orgId);
-    if (!url || !sameServer(url, server.baseUrl)) return r;
-    moved = true;
-    return { ...r, orgId: orgs.SPACES_SERVER_ID };
-  });
-  if (!moved) return;
-  // One record per agent: the latest one saved wins, as saveRecord would have it.
-  config.agents = agents.filter((r, i) => !agents.slice(i + 1).some((later) => sameAgent(later, r)));
-  writeConfig(config);
+/** Flat records have no org id (2026-11-24). The signed-in owner's roster
+ * identifies each local agent without sending its key to candidate hosts. */
+export async function adoptLegacyRecords(): Promise<void> {
+  if (!readConfig().agents.some(record => record.orgId === 'server')) return;
+  const flat = orgs.flatServerRecord();
+  if (!flat) return;
+  for (const org of orgs.listOrgs().filter(record => sameServer(record.baseUrl, flat.baseUrl))) {
+    const roster = await orgs.getClient(org.id).orgRoster().catch(() => undefined);
+    if (!roster || orgs.getOrg(org.id)?.auth.memberId !== org.auth.memberId) continue;
+    const owned = new Set(roster.members.filter(member =>
+      member.agentConnection === 'local' && member.ownerId === org.auth.memberId).map(member => member.id));
+    const config = readConfig();
+    const moved = config.agents.filter(record => record.orgId === 'server' && owned.has(record.agentId));
+    if (!moved.length) continue;
+    for (const record of moved) record.orgId = org.id;
+    config.agents = config.agents.filter((record, i) => !config.agents.slice(i + 1).some(other => sameAgent(other, record)));
+    writeConfig(config);
+    for (const record of config.agents.filter(record => moved.includes(record))) startRunner(record);
+    changed();
+  }
 }
 
-function seenKey(agentId: string, threadRootId: string): string {
-  return `${agentId}/${threadRootId}`;
+function seenKey(agentId: string, threadRootId: string, sessionId: string): string {
+  return `${agentId}/${threadRootId}/${sessionId}`;
 }
 
-// --- the reply ----------------------------------------------------------------
+// A voice huddle can publish its answer to its source thread. Recognize the authenticated MCP
+// call in the adapter's permission metadata; display titles can also describe arbitrary tools (2026-12-03).
+const huddleMessage = z.strictObject({ spaceId: z.string(), threadRoot: z.string(), body: z.string() });
+const claudePost = z.object({ claudeCode: z.object({
+  toolName: z.literal('mcp__rowboat-spaces__post_message'), mcpServer: z.object({ name: z.literal('rowboat-spaces') }),
+}) });
+const codexPost = z.object({ server_name: z.literal('rowboat-spaces'), request: z.object({
+  _meta: z.object({ codex_approval_kind: z.literal('mcp_tool_call'), tool_name: z.literal('post_message'), tool_params: huddleMessage }),
+}) });
 
-/**
- * The answer, from a turn's stream (pure; tested). A coding agent talks
- * between its tool calls ("Let me look at the tests…"); the reply is what it
- * said after its last one, or everything it said when that is empty.
- */
-export class ReplyCollector {
-  private segments: string[] = [''];
-
-  add(event: CodeRunEvent): void {
-    if (event.type === 'message' && event.role === 'agent') this.segments[this.segments.length - 1] += event.text;
-    else if (event.type === 'tool_call') this.segments.push('');
-  }
-
-  reply(): string {
-    const last = this.segments[this.segments.length - 1]!.trim();
-    if (last) return last;
-    return this.segments.map((s) => s.trim()).filter(Boolean).join('\n\n');
-  }
+export function mayPostHuddleAnswer(kind: LocalAgentKind, request: RequestPermissionRequest | undefined, spaceId: string, threadRoot: string): boolean {
+  if (!request?.options.some((option) => option.kind === 'allow_once')) return false;
+  const call = request.toolCall;
+  const args = kind === 'codex'
+    ? codexPost.safeParse(call.rawInput).data?.request._meta.tool_params
+    : claudePost.safeParse(call._meta).success && huddleMessage.safeParse(call.rawInput).data;
+  return Boolean(args && args.spaceId === spaceId && args.threadRoot === threadRoot);
 }
 
 /** One line for the thread, from a turn's event (pure; tested): what it is doing now, or nothing new. */
@@ -209,7 +186,13 @@ export function optionsFor(choices: CodeAgentModelOptions): InvocationOption[] {
   return [...select('model', 'Model', choices.models), ...select('effort', 'Effort', choices.efforts)];
 }
 
-const MAX_BODY = 65_536;
+/** The option a huddle's background question carries (lib/huddle-ask.ts in the renderer). */
+export const HUDDLE_QUESTION_OPTION = 'huddle';
+
+export function isHuddleQuestion(invocation: Pick<Invocation, 'options'>): boolean {
+  return invocation.options?.[HUDDLE_QUESTION_OPTION] === 'question';
+}
+
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 // --- one agent's connector ---------------------------------------------------
@@ -280,7 +263,7 @@ class LocalAgentRunner {
    */
   private async declareCapabilities(): Promise<void> {
     try {
-      await this.client.declareCapabilities({ stop: true, options: [] });
+      await this.client.declareCapabilities({ stop: true, steer: false, options: [] });
       const kind = this.record()?.kind;
       if (!kind) return;
       const choices = await (await resolveManager()).listModelOptions(ENGINE[kind]).catch((err) => {
@@ -288,7 +271,7 @@ class LocalAgentRunner {
         return undefined;
       });
       const options = choices ? optionsFor(choices) : [];
-      if (options.length > 0 && !this.stopped) await this.client.declareCapabilities({ stop: true, options });
+      if (options.length > 0 && !this.stopped) await this.client.declareCapabilities({ stop: true, steer: false, options });
     } catch (err) {
       this.fail(err);
     }
@@ -404,27 +387,34 @@ class LocalAgentRunner {
       // The owner's instructions (2026-10-29): Claude Code takes them as its system prompt; Codex takes
       // none from us, so they lead its message instead.
       const asSystemPrompt = record.kind === 'claude-code' && Boolean(invocation.instructions);
-      const prompt = await this.prompt(invocation, signal, asSystemPrompt);
       activity = `Starting ${label}`;
       await report(true);
 
-      const reply = new ReplyCollector();
       const manager = await resolveManager();
       // What the invoker picked in the composer, or its owner's default (2026-10-29); code mode applies each per turn.
       const picked = (key: string) => (typeof invocation.options?.[key] === 'string' ? (invocation.options[key] as string) : undefined);
       const model = picked('model');
       const effort = picked('effort');
+      // A question sent from a voice huddle (docs/huddles.md, phase 3, 2026-11-24) is read-only: reads
+      // run on their own. Its only write is the explicit answer to the call's own thread (2026-12-03).
+      const readOnly = isHuddleQuestion(invocation);
+      let deliveredOffset: number | undefined;
       const result = await manager.runPrompt({
         runId: `spaces-local-${this.agentId}-${threadRootId}`,
         agent: ENGINE[record.kind],
         cwd: record.cwd,
-        prompt,
-        policy: record.policy,
+        prompt: async (sessionId) => {
+          const prepared = await this.prompt(invocation, signal, asSystemPrompt, sessionId);
+          deliveredOffset = prepared.offset;
+          return prepared.text;
+        },
+        policy: readOnly ? 'auto-approve-reads' : record.policy,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
-        ask: (ask) => this.ask(invocation, ask, signal),
+        ask: readOnly
+          ? async (_ask, request) => !signal.aborted && mayPostHuddleAnswer(record.kind, request, spaceId, threadRootId) ? 'allow_once' : 'reject'
+          : (ask) => this.ask(invocation, ask, signal),
         onEvent: (event) => {
-          reply.add(event);
           const next = activityOf(event);
           if (next && next !== activity) {
             activity = next;
@@ -440,9 +430,7 @@ class LocalAgentRunner {
         await this.client.updateInvocation(invocation.id, { state: 'cancelled' });
         return;
       }
-      const body = reply.reply() || `${label} finished without saying anything.`;
-      const posted = await this.client.postMessage(spaceId, { threadRoot: threadRootId, body: clip(body, MAX_BODY), actingMode: 'direct' });
-      this.markSeen(threadRootId, posted.message.offset);
+      if (deliveredOffset !== undefined) this.markSeen(seenKey(this.agentId, threadRootId, result.sessionId), deliveredOffset);
       await this.client.updateInvocation(invocation.id, { state: 'done' });
     } finally {
       clearInterval(heartbeat);
@@ -461,12 +449,13 @@ class LocalAgentRunner {
    * coding connectors build theirs. Files are saved on this computer and
    * listed by path: the agent is right here.
    */
-  private async prompt(invocation: Invocation, signal: AbortSignal, instructionsInSystemPrompt: boolean): Promise<string> {
+  private async prompt(invocation: Invocation, signal: AbortSignal, instructionsInSystemPrompt: boolean, sessionId: string): Promise<{ text: string; offset?: number }> {
     const { spaceId, threadRootId } = invocation.conversation;
-    const roster = await this.client.listContacts().catch(() => ({ members: [] as Member[] }));
+    const roster = await this.client.orgRoster().catch(() => ({ members: [] as Member[] }));
     const names = new Map(roster.members.map((m) => [m.id, m.displayName]));
     const trigger = await this.client.getMessage(spaceId, invocation.trigger.messageId).catch(() => undefined);
-    const after = readConfig().seen[seenKey(this.agentId, threadRootId)] ?? 0;
+    const key = seenKey(this.agentId, threadRootId, sessionId);
+    const after = readConfig().seen[key] ?? 0;
     const context: Message[] = [];
     if (trigger && trigger.id !== threadRootId) {
       const page = await this.client.listThread(spaceId, threadRootId, { afterOffset: after, limit: 100 }).catch(() => undefined);
@@ -477,22 +466,22 @@ class LocalAgentRunner {
         context.push(...earlier.slice(-50));
       }
     }
-    if (trigger) this.markSeen(threadRootId, trigger.offset);
 
     const text = buildPrompt({
       invocation,
       instructionsInSystemPrompt,
+      continuingSession: after > 0,
       agentId: this.agentId,
       context,
       names,
-      address: this.orgAddress,
-      serverUrl: this.baseUrl,
+      orgAddress: this.orgAddress,
+      orgUrl: this.baseUrl,
       attachments: [],
       earlierAttachments: [],
     });
     const files = await this.saveAttachments(invocation, [invocation.trigger.body, ...context.map((m) => m.body)], signal);
-    if (files.length === 0) return text;
-    return `${text}\n\nAttached files, saved on this computer:\n${files.map((f) => `- ${f}`).join('\n')}`;
+    const paths = files.length ? '\n\nAttached files, saved on this computer:\n' + files.map((f) => `- ${f}`).join('\n') : '';
+    return { text: text + paths, offset: trigger?.offset };
   }
 
   /** The thread's attachments, downloaded to a folder of this invocation's own. */
@@ -518,9 +507,8 @@ class LocalAgentRunner {
     return saved;
   }
 
-  private markSeen(threadRootId: string, offset: number): void {
+  private markSeen(key: string, offset: number): void {
     const config = readConfig();
-    const key = seenKey(this.agentId, threadRootId);
     if ((config.seen[key] ?? 0) >= offset) return;
     config.seen[key] = offset;
     writeConfig(config);
@@ -624,7 +612,7 @@ let unwatchServer: (() => void) | undefined;
  * started before it lands would otherwise wait for the next launch.
  */
 export function startLocalAgents(): void {
-  adoptLegacyRecords();
+  void adoptLegacyRecords();
   for (const record of readConfig().agents) startRunner(record);
   changed();
   unwatchServer ??= orgs.onServerChanged(() => startLocalAgents());
@@ -648,7 +636,8 @@ export async function addLocalAgent(input: {
   const { agent, key } = await orgs.getClient(input.orgId).addAgent({
     displayName: input.displayName,
     kind: input.kind,
-    connection: LOCAL_CONNECTION, // its seats are its owner's alone wherever it is added (2026-11-09)
+    connection: LOCAL_CONNECTION,
+    personal: true,
   });
   const record: LocalAgentRecord = { orgId: input.orgId, agentId: agent.id, kind: input.kind, key: key.secret, cwd: input.cwd, policy: input.policy };
   saveRecord(record);

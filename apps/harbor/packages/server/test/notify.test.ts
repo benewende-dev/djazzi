@@ -15,7 +15,7 @@ const SPACE = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
 const ROOT = '01HXXXXXXXXXXXXXXXXXXXXXXX';
 
 const space = (kind: 'shared' | 'direct'): Space =>
-  ({ id: SPACE, name: 'general', createdAt: new Date().toISOString(), kind, archived: false }) as Space;
+  ({ id: SPACE, name: 'general', createdAt: new Date().toISOString(), kind, visibility: 'private', archived: false }) as Space;
 
 const msg = (body: string, author = 'harsh', opts: { agent?: boolean; threadRoot?: string } = {}): Message =>
   ({
@@ -71,8 +71,8 @@ describe('decideNotifications + Notifier', () => {
     const s = space('shared');
     await store.putSpace(s);
     for (const id of ['harsh', 'gagan', 'arjun']) {
-      await store.putMember({ id, displayName: id[0]!.toUpperCase() + id.slice(1), kind: 'human' });
-      await store.putMembership({ spaceId: s.id, memberId: id, joinedAt: new Date().toISOString(), role: 'member' });
+      await store.putMember({ id, displayName: id[0]!.toUpperCase() + id.slice(1), role: 'member', kind: 'human' });
+      await store.putMembership({ spaceId: s.id, memberId: id, joinedAt: new Date().toISOString() });
     }
     await store.setThreadFollowing(s.id, ROOT, 'gagan', true, new Date().toISOString());
     return { store, s };
@@ -154,7 +154,7 @@ let main: string;
 
 async function start(): Promise<void> {
   harbor = await startTestHarbor({
-    name: 'Rowboat Labs',
+    orgName: 'Rowboat Labs',
     seedMembers: [
       { id: 'ramnique', displayName: 'Ramnique' },
       { id: 'harsh', displayName: 'Harsh' },
@@ -247,5 +247,41 @@ describe('notify frames on the wire', () => {
     const m = await post(ramnique, dm.id, 'just words');
     await liveA.until((f) => notifies(f).length === before + 1, "arjun's dm notify");
     expect(notifies(liveA.frames).at(-1)).toMatchObject({ spaceId: dm.id, messageId: m.id, reason: 'dm', title: 'Ramnique', body: 'just words' });
+  });
+});
+
+// Push waits until you are inactive everywhere (2026-12-07, Slack's rule): a
+// member with an active connection on any app gets the frame and no push.
+describe('push skips members active on a connection', () => {
+  it('no push while active; push once the connection reports inactive; the frame goes either way', async () => {
+    const pushed: string[][] = [];
+    const pushSender = { send: async (_s: Space, _m: Message, rows: readonly Notification[]) => void pushed.push(rows.map((r) => r.memberId)) };
+    const h = await startTestHarbor({
+      seedMembers: [{ id: 'ramnique', displayName: 'Ramnique' }, { id: 'harsh', displayName: 'Harsh' }],
+      seedSpaces: [{ name: 'Main', creator: 'ramnique' }, { name: 'Ops', creator: 'ramnique' }],
+      pushSender: pushSender as never,
+    });
+    const r = restClient(h, 'dev-ramnique');
+    const spaceId = (await r.get('/v1/spaces')).body.spaces[0].id;
+    const invite = await r.post('/v1/invites', { spaceId });
+    await restClient(h, 'dev-harsh').post('/v1/invites/accept', { token: invite.body.token });
+    const live = await liveClient(h, 'dev-harsh');
+    try {
+      live.send({ kind: 'activity', active: true });
+      await live.until((f) => f.some((x) => x.kind === 'member_presence' && x.memberId === 'harsh' && x.online), 'harsh online');
+      await post(r, spaceId, 'hey [@Harsh](#member:harsh)');
+      await live.until((f) => notifies(f).length === 1, "harsh's notify while active");
+      expect(pushed).toEqual([]);
+
+      live.send({ kind: 'activity', active: false });
+      await live.until((f) => f.some((x) => x.kind === 'member_presence' && x.memberId === 'harsh' && !x.online), 'harsh offline');
+      await post(r, spaceId, 'again [@Harsh](#member:harsh)');
+      await live.until((f) => notifies(f).length === 2, "harsh's notify while inactive");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(pushed).toEqual([['harsh']]);
+    } finally {
+      live.close();
+      await h.close();
+    }
   });
 });

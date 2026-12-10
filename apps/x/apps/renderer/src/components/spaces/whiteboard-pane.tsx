@@ -1,5 +1,5 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { useSpaceAccess } from '@/lib/spaces-access'
+import { useSpaceAccess, canActInSpace } from '@/lib/spaces-access'
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Link as LinkIcon, Loader2, PenTool, X } from 'lucide-react'
 import {
@@ -24,7 +24,7 @@ import type { RemoteExcalidrawElement } from '@excalidraw/excalidraw/data/reconc
 import { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { blobAppUrl, fetchBlob } from '@/lib/spaces-presentation'
+import { avatarColorClass, blobAppUrl, fetchBlob } from '@/lib/spaces-presentation'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { createBoardSaver, type BoardSaver } from '@/lib/whiteboard-saver'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -109,13 +109,6 @@ function parseSnapshot(raw: string): SnapshotJson | null {
     }
 }
 
-/** Deterministic per-client hue: cursors, name labels, and the avatar stack all agree. */
-function clientColor(clientId: string): { background: string; stroke: string } {
-    let h = 0
-    for (const ch of clientId) h = (h * 31 + ch.charCodeAt(0)) % 360
-    return { background: `oklch(0.62 0.15 ${h})`, stroke: `oklch(0.45 0.15 ${h})` }
-}
-
 function initials(name: string | null | undefined): string {
     const parts = (name ?? '').trim().split(/\s+/).filter(Boolean)
     if (parts.length === 0) return '?'
@@ -144,7 +137,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
     /** Closes the board's column; the chat takes the width. */
     onClose: () => void
 }) {
-    const { writable } = useSpaceAccess()
+    const { member, writable } = useSpaceAccess()
     const { resolvedTheme } = useTheme()
     const [load, setLoad] = useState<LoadState>({ phase: 'loading' })
     const [retryTick, setRetryTick] = useState(0)
@@ -190,6 +183,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
     memberNamesRef.current = memberNames
 
     const send = (payload: spaces.SpacesWhiteboardPayload) => {
+        if (!canActInSpace(org.id, space.id)) return
         void invokeSpace('spaces:whiteboard', { orgId: org.id, spaceId: space.id, boardId, payload })
             .catch(() => {}) // fire-and-forget like presence; full sync heals
     }
@@ -256,7 +250,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
             const saver = saverRef.current
             saverRef.current = null
             if (saver) {
-                saver.flush()
+                if (canActInSpace(org.id, space.id)) saver.flush()
                 saver.dispose()
             }
             send({ t: 'idle', clientId, state: 'away' })
@@ -269,6 +263,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
     // cursors from onPointerUpdate, snapshot saves.
     // ------------------------------------------------------------------
     const broadcastAll = () => {
+        if (!canActInSpace(org.id, space.id)) return
         const api = apiRef.current
         if (!api) return
         const elements = api.getSceneElementsIncludingDeleted()
@@ -277,6 +272,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
     }
 
     const scheduleFullSync = () => {
+        if (!canActInSpace(org.id, space.id)) return
         if (fullSyncTimerRef.current) return
         fullSyncTimerRef.current = setTimeout(() => {
             fullSyncTimerRef.current = null
@@ -292,6 +288,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
      * One number for every writer (shared/spaces.ts).
      */
     const proposeSnapshot = async (json: string, baseVersion: number): Promise<spaces.ProposeChangeResult> => {
+        if (!canActInSpace(org.id, space.id)) throw new Error('Join this space to edit')
         const encoded = new TextEncoder().encode(json)
         let input: spaces.SpacesProposeInput
         if (encoded.length <= spaces.WHITEBOARD_TEXT_SNAPSHOT_MAX_BYTES) {
@@ -398,7 +395,6 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
             id: memberId,
             socketId: clientId as SocketId,
             username: memberNamesRef.current.get(memberId) ?? memberId,
-            color: clientColor(clientId),
         }
         collaboratorsRef.current.set(clientId, { collab, lastSeen: Date.now() })
         return collab
@@ -449,7 +445,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
         }
     }
 
-    useSpaceLive(org.id, space.id, (frame) => {
+    useSpaceLive(member || active ? org.id : null, member || active ? space.id : null, (frame) => {
         if (frame.kind === 'subscribed') { void pullSnapshot(); return }
         if (frame.kind === 'whiteboard') {
             if (frame.boardId !== boardId) return
@@ -510,7 +506,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
 
     if (load.phase === 'loading') {
         return (
-            <div className="flex-1 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+            <div className="flex-1 flex items-center justify-center gap-2 text-base text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin" /> Opening board…
             </div>
         )
@@ -519,12 +515,12 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
     if (load.phase === 'error') {
         return (
             <div className="flex-1 flex items-center justify-center p-8 text-center">
-                <div className="max-w-xs text-sm text-muted-foreground">
+                <div className="max-w-xs text-base text-muted-foreground">
                     <p>Could not open this board: {load.message}</p>
                     <button
                         type="button"
                         onClick={() => setRetryTick((t) => t + 1)}
-                        className="mt-3 rounded-md border border-border px-3 py-1 text-xs hover:bg-accent"
+                        className="mt-3 rounded-md border border-border px-3 py-1 text-sm hover:bg-accent"
                     >
                         Try again
                     </button>
@@ -592,7 +588,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                 <button
                                     type="button"
                                     title="Switch board"
-                                    className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-popover px-2.5 text-[13px] font-medium text-foreground shadow-sm hover:bg-accent/50"
+                                    className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-popover px-2.5 text-sm font-medium text-foreground shadow-sm hover:bg-accent/50"
                                 >
                                     <PenTool className="size-3.5 text-muted-foreground" />
                                     <span className="max-w-40 truncate">{spaces.whiteboardDisplayName(boardPath)}</span>
@@ -610,7 +606,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                                 if (b.id !== boardId) onSelectBoard(b.id)
                                             }}
                                             className={cn(
-                                                'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]',
+                                                'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
                                                 b.id === boardId ? 'font-medium text-foreground' : 'text-foreground/90 hover:bg-accent/50',
                                             )}
                                         >
@@ -623,7 +619,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                     <input
                                         disabled={!writable}
                                         placeholder="New board…"
-                                        className="h-8 w-full rounded-md bg-transparent px-2 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:bg-accent/30"
+                                        className="h-8 w-full rounded-md bg-transparent px-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:bg-accent/30"
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter') submitNewBoard(e.currentTarget.value)
                                         }}
@@ -631,20 +627,22 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                 </div>
                             </PopoverContent>
                         </Popover>
+                        {/* A face per member in its avatar's identity colour (2026-12-07, "consistent-ui"
+                            in rowboat; was a hue per client). Excalidraw colours the cursors itself. */}
                         {liveCollabs.length > 0 && (
                             <div className="flex items-center -space-x-1.5 px-0.5">
                                 {liveCollabs.slice(0, 5).map((c) => (
                                     <div
                                         key={String(c.socketId)}
                                         title={c.username ?? undefined}
-                                        className="flex size-[1.6rem] items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-background"
-                                        style={{ background: c.color?.background, opacity: c.userState === 'idle' ? 0.55 : 1 }}
+                                        className={cn('flex size-[1.6rem] items-center justify-center rounded-full text-xs font-semibold ring-2 ring-background', avatarColorClass(c.id ?? String(c.socketId)))}
+                                        style={{ opacity: c.userState === 'idle' ? 0.55 : 1 }}
                                     >
                                         {initials(c.username)}
                                     </div>
                                 ))}
                                 {liveCollabs.length > 5 && (
-                                    <div className="flex size-[1.6rem] items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground ring-2 ring-background">
+                                    <div className="flex size-[1.6rem] items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground ring-2 ring-background">
                                         +{liveCollabs.length - 5}
                                     </div>
                                 )}

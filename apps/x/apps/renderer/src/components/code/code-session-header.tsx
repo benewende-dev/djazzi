@@ -25,10 +25,10 @@ function StatusPill({ status }: { status: CodeSessionStatus }) {
   return (
     <span
       className={cn(
-        'flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium',
+        'flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
         working
-          ? 'bg-[color-mix(in_oklab,var(--rowboat-git)_12%,transparent)] text-[var(--rowboat-git)]'
-          : 'bg-[color-mix(in_oklab,var(--rowboat-attention)_12%,transparent)] text-[var(--rowboat-attention)]',
+          ? 'bg-[color-mix(in_oklab,var(--progress)_12%,transparent)] text-progress'
+          : 'bg-[color-mix(in_oklab,var(--destructive)_12%,transparent)] text-destructive',
       )}
     >
       <span className={cn('size-1.5 rounded-full bg-current', !working && 'animate-pulse')} />
@@ -54,7 +54,7 @@ function WorktreeChip({ branch, path }: { branch: string; path: string }) {
   }
   return (
     <span
-      className="group/wt hidden max-w-56 shrink items-center gap-1 rounded-full bg-muted py-0.5 pl-2 pr-1 text-[11px] text-muted-foreground @[520px]:flex"
+      className="group/wt hidden max-w-56 shrink items-center gap-1 rounded-full bg-muted py-0.5 pl-2 pr-1 text-xs text-muted-foreground @[520px]:flex"
     >
       <GitBranch className="size-3 shrink-0" />
       <span className="truncate" title={`${branch}\n${path}`}>{branch}</span>
@@ -66,7 +66,7 @@ function WorktreeChip({ branch, path }: { branch: string; path: string }) {
             aria-label="Copy worktree path"
             className={cn(
               'flex size-4 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/wt:opacity-100',
-              copied && 'opacity-100 text-[var(--rowboat-git)]',
+              copied && 'opacity-100 text-progress',
             )}
           >
             {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
@@ -127,7 +127,7 @@ export function CodeSessionControls({ session, panel, onTogglePanel }: CodeSessi
       </>}
       <WorktreeActions session={session} />
       <Button variant="ghost" size="sm"
-        className={cn('h-7 shrink-0 gap-1 text-xs text-muted-foreground hover:text-foreground', session.codeModeEnabled !== false && 'ml-auto')}
+        className={cn('h-7 shrink-0 gap-1 text-sm text-muted-foreground hover:text-foreground', session.codeModeEnabled !== false && 'ml-auto')}
         onClick={() => void setDone(!session.doneAt)}>{session.doneAt ? 'Reopen' : 'Mark as done'}</Button>
     </div>
   )
@@ -136,7 +136,7 @@ export function CodeSessionControls({ session, panel, onTogglePanel }: CodeSessi
 // The header keeps identity only; agent controls live beside the composer.
 export function CodeSessionHeader({ session, status }: CodeSessionHeaderProps) {
   return <div className="flex min-w-0 flex-1 items-center gap-2 px-3">
-    <span className="min-w-0 truncate text-sm font-medium">{session.title}</span>
+    <span className="min-w-0 truncate text-base font-medium">{session.title}</span>
     <StatusPill status={status} />
     {session.worktree && !session.worktree.removedAt && <WorktreeChip branch={session.worktree.branch} path={session.cwd} />}
   </div>

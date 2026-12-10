@@ -134,8 +134,8 @@ export function ModelRecommendationUpdateModal({
       <DialogContent className="w-[min(30rem,calc(100%-2rem))] max-w-lg p-0 gap-0 overflow-hidden rounded-xl">
         <div className="p-6 pb-0">
           <DialogHeader className="space-y-1.5">
-            <DialogTitle className="text-lg font-semibold">Switch to recommended models?</DialogTitle>
-            <DialogDescription className="text-sm leading-relaxed">
+            <DialogTitle className="text-xl font-semibold">Switch to recommended models?</DialogTitle>
+            <DialogDescription className="text-base leading-relaxed">
               Rowboat has new recommendations for {providerName}. Choose the models you&apos;d like
               to switch.
             </DialogDescription>
@@ -162,7 +162,7 @@ export function ModelRecommendationUpdateModal({
                 <input
                   type="checkbox"
                   aria-label="Background tasks"
-                  className="size-4 shrink-0 cursor-pointer accent-[#2383E2]"
+                  className="size-4 shrink-0 cursor-pointer accent-link"
                   checked={tasksChecked === taskRows.length}
                   ref={(el) => {
                     if (el) el.indeterminate = tasksChecked > 0 && tasksChecked < taskRows.length
@@ -170,9 +170,9 @@ export function ModelRecommendationUpdateModal({
                   disabled={busy}
                   onChange={(e) => toggleAllTasks(e.target.checked)}
                 />
-                <span className="text-sm font-medium">
+                <span className="text-base font-medium">
                   Background tasks
-                  <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                  <span className="ml-1.5 text-sm font-normal text-muted-foreground">
                     {taskRows.length === 1 ? "1 model" : `${taskRows.length} models`}
                   </span>
                 </span>
@@ -193,7 +193,7 @@ export function ModelRecommendationUpdateModal({
                 ))}
               </div>
               {assistantChecked && someTasksUnchecked && (
-                <p className="ml-6 text-[11px] text-muted-foreground">
+                <p className="ml-6 text-xs text-muted-foreground">
                   Tasks you don&apos;t switch keep following the Assistant, so they&apos;ll use the new
                   Assistant model.
                 </p>
@@ -244,13 +244,13 @@ function RowLine({
         id={id}
         type="checkbox"
         aria-label={label}
-        className="mt-[3px] size-4 shrink-0 cursor-pointer accent-[#2383E2]"
+        className="mt-[3px] size-4 shrink-0 cursor-pointer accent-link"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
       />
       <span className="min-w-0 flex-1 space-y-1">
-        <span className="block text-sm font-medium">{label}</span>
+        <span className="block text-base font-medium">{label}</span>
         <span className="flex items-center gap-1.5 min-w-0">
           <Pill tone="current" title={currentTitle ?? current}>{current}</Pill>
           <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
@@ -267,8 +267,8 @@ function Pill({ tone, title, children }: { tone: "current" | "next"; title: stri
       title={title}
       className={
         tone === "next"
-          ? "inline-block max-w-[14rem] truncate rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-          : "inline-block max-w-[14rem] truncate rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+          ? "inline-block max-w-[14rem] truncate rounded-md bg-muted px-2 py-0.5 text-sm font-medium text-foreground"
+          : "inline-block max-w-[14rem] truncate rounded-md bg-muted px-2 py-0.5 text-sm text-muted-foreground"
       }
     >
       {children}

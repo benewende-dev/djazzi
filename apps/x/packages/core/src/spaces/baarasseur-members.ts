@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ServerFrame } from '@rowboat/spaces-protocol';
+import type { Member, ServerFrame } from '@rowboat/spaces-protocol';
 import { WorkDir } from '../config/config.js';
 import { findBaarasseur } from '../baarasseurs/repo.js';
 import { SpacesClient, SpacesLive } from '@x/spaces-client';
@@ -155,8 +155,9 @@ async function isAgent(entry: EnrolledBaarasseur, client: SpacesClient, memberId
   if (load().agents.some((a) => a.memberId === memberId)) return true;
   let known = agentMembers.get(entry.orgId);
   if (!known?.has(memberId)) {
-    // One server since 2026-11-09: no roster, the contacts (people and agents one shares a space with).
-    const roster = await client.listContacts().then((r) => r.members).catch(() => []);
+    // DJAZZI(03/12/2026): the upstream brought organizations back (sync of
+    // 03/12/2026) and dropped the contacts list; the org roster is the source again.
+    const roster = await client.listOrgMembers().catch((): Member[] => []);
     known = new Set(roster.filter((m) => m.kind === 'agent').map((m) => m.id));
     agentMembers.set(entry.orgId, known);
   }

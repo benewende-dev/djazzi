@@ -45,16 +45,41 @@ async function performRefresh(tokens: OAuthTokens): Promise<OAuthTokens> {
         registration.client_id,
     );
 
-    const refreshed = await oauthClient.refreshTokens(
-        config,
-        tokens.refresh_token,
-        tokens.scopes,
-    );
-
     const oauthRepo = container.resolve<IOAuthRepo>('oauthRepo');
-    await oauthRepo.upsert('rowboat', { tokens: refreshed });
+    let refreshed: OAuthTokens;
+    try {
+        refreshed = await oauthClient.refreshTokens(
+            config,
+            tokens.refresh_token,
+            tokens.scopes,
+        );
+    } catch (err) {
+        if (!isInvalidGrant(err)) throw err;
+        // DJAZZI(09/12/2026): another process may have rotated the refresh
+        // token meanwhile (the record then holds a newer one): that is not a
+        // dead session.
+        const latest = (await oauthRepo.read('rowboat')).tokens;
+        if (latest?.refresh_token && latest.refresh_token !== tokens.refresh_token) return latest;
+        // The login desk no longer knows this session (revoked, or signed
+        // out elsewhere). Mark it: every caller then stops at once instead of
+        // asking again every few seconds, and the sidebar, settings and
+        // Spaces show "Sign in again" (auth/repo.ts `error`). A sign-in
+        // clears the mark (oauth-flows.ts).
+        await oauthRepo.upsert('rowboat', { error: SESSION_EXPIRED });
+        throw new Error(SESSION_EXPIRED);
+    }
+
+    await oauthRepo.upsert('rowboat', { tokens: refreshed, error: null });
 
     return refreshed;
+}
+
+const SESSION_EXPIRED = 'Your session has expired. Sign in again.';
+
+/** The token endpoint refused the refresh token itself (RFC 6749 §5.2). */
+function isInvalidGrant(err: unknown): boolean {
+    const e = err as { error?: unknown; cause?: { error?: unknown } } | null;
+    return e?.error === 'invalid_grant' || e?.cause?.error === 'invalid_grant';
 }
 
 async function sessionToken(tokens: OAuthTokens, opts?: { forceRefresh?: boolean }): Promise<string> {
@@ -79,6 +104,7 @@ export async function getAccessToken(): Promise<string> {
     if (!session || !isAppSignIn(connection)) {
         throw new Error('Not signed into Rowboat');
     }
+    if (session.error) throw new Error(session.error);
     return sessionToken(session.tokens);
 }
 
@@ -92,6 +118,7 @@ export async function getSessionAccessToken(opts?: { forceRefresh?: boolean }): 
     if (!session) {
         throw new Error('Sign in with your Rowboat account to use Spaces');
     }
+    if (session.error) throw new Error(session.error);
     // A cloud instance trades its never-expiring session for a Spaces token.
     const exchange = process.env.DJAZZI_SPACES_TOKEN_URL;
     if (exchange) return exchangeForSpaces(exchange, await sessionToken(session.tokens), opts);

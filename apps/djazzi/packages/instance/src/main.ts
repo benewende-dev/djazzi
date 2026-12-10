@@ -1,4 +1,3 @@
-import './former-env.js';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -7,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { createGate } from './gate.js';
 import { seedWorkdir } from './seed.js';
 import { reaServer } from './rea.js';
+import { LIBRARY_SOURCE } from './library.js';
 import { startSchedulePublisher } from './schedule-publisher.js';
+import { createWatchdog, httpProbe } from './watchdog.js';
 
 // Instance entry point on Fly (roadmap phase 0, 30/09/2026): prepare the
 // workdir, start the headless rowboat-server on loopback, open the gate.
@@ -28,6 +29,7 @@ await seedWorkdir({
   instanceToken: required('DJAZZI_INSTANCE_TOKEN'),
   serverKey: process.env.DJAZZI_SERVER_KEY || undefined,
   assistantModel: process.env.DJAZZI_ASSISTANT_MODEL ?? 'deepseek/deepseek-v4.1-flash',
+  librarySource: LIBRARY_SOURCE,
   reaServer: reaServer(process.env, workDir, fileURLToPath(new URL('./rea-main.js', import.meta.url))),
   mediaServer: {
     command: process.execPath,
@@ -83,9 +85,21 @@ startSchedulePublisher({
   instanceToken: required('DJAZZI_INSTANCE_TOKEN'),
 });
 
+// A server stuck without dying is killed, so the exit below restarts it
+// (watchdog.ts, 08/12/2026).
+const watchdog = createWatchdog({
+  probe: httpProbe(serverPort),
+  onStuck: (misses) => {
+    console.error(`[instance] rowboat-server stopped answering (${misses} health checks missed): restarting it`);
+    child.kill('SIGKILL');
+  },
+});
+watchdog.start();
+
 // One process tree: if the server dies, the machine restarts it whole.
 child.on('exit', (code, signal) => {
   console.error(`[instance] rowboat-server exited (${signal ?? code})`);
+  watchdog.stop();
   gate.close();
   process.exit(code ?? 1);
 });

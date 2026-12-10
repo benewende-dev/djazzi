@@ -19,6 +19,9 @@ import { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';
 // agents, the routines, the library, email and meetings, the recent chats and
 // the account. Paid places lead to Work's gate on the free plan, as the
 // settings do (settings.tsx).
+// DJAZZI(30/11/2026): Email and Djazzi Bots moved to the bar at the foot with
+// Code (soft-style mockup, claude.ai/artifact/2xeKbLgiwoHEKwbsLMRHUK); Groups,
+// Tasks and Studio, which left it, come here, beside Meetings.
 
 type Entry = sessionsShared.SessionIndexEntry;
 type Path = Parameters<typeof router.push>[0];
@@ -105,11 +108,12 @@ function SideMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
 
   const places: Array<{ label: string; icon: string; onPress: () => void }> = [
     { label: 'New chat', icon: 'sf:square.and.pencil', onPress: () => go({ pathname: '/chat', params: { id: '' } }) },
-    { label: 'Agents', icon: 'sf:person.2', onPress: () => work('/baarasseurs') },
+    { label: 'Groups', icon: 'sf:person.2', onPress: () => work('/(tabs)/spaces') },
+    { label: 'Meetings', icon: 'sf:calendar', onPress: () => work('/(tabs)/meetings') },
+    { label: 'Tasks', icon: 'sf:checkmark.square', onPress: () => go('/(tabs)/todo') },
+    { label: 'Studio', icon: 'sf:play.rectangle', onPress: () => work('/studio') },
     { label: 'Routines', icon: 'sf:clock', onPress: () => work('/routines') },
     { label: 'Library', icon: 'sf:books.vertical', onPress: () => go('/notes') },
-    { label: 'Email', icon: 'sf:envelope', onPress: () => work('/(tabs)/email') },
-    { label: 'Meetings', icon: 'sf:calendar', onPress: () => work('/(tabs)/meetings') },
     { label: 'Connect apps', icon: 'sf:square.grid.2x2', onPress: () => go('/connect') },
   ];
 

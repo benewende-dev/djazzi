@@ -21,13 +21,13 @@ html:root {
   --primary-foreground: #ffffff;
   --sidebar-primary: #1a6dff;
   --sidebar-primary-foreground: #ffffff;
-  --rowboat-bubble: #1a6dff;
-  --rowboat-bubble-foreground: #ffffff;
+  --bubble: #1a6dff;
+  --bubble-foreground: #ffffff;
   --ring: #1a6dff;
   --sidebar-ring: #1a6dff;
   --sidebar-accent: rgba(26, 109, 255, 0.1);
   --sidebar-accent-foreground: #155eef;
-  --rowboat-link: #155eef;
+  --link: #155eef;
 }
 
 html.dark {
@@ -35,14 +35,119 @@ html.dark {
   --primary-foreground: #ffffff;
   --sidebar-primary: #1a6dff;
   --sidebar-primary-foreground: #ffffff;
-  --rowboat-bubble: #1a6dff;
-  --rowboat-bubble-foreground: #ffffff;
+  --bubble: #1a6dff;
+  --bubble-foreground: #ffffff;
   --ring: #4d8dff;
   --sidebar-ring: #4d8dff;
   --sidebar-accent: rgba(77, 141, 255, 0.16);
   --sidebar-accent-foreground: #8fb4ff;
-  --rowboat-link: #6f9fff;
+  --link: #6f9fff;
 }
+
+/* 27/11/2026, « Your Djazzi, your colour » (the founder's mockup
+ * « Couleurs Djazzi »): the colour of the person's Djazzi becomes the
+ * accent (lib/djazzi-color.ts sets html[data-djazzi-color]). Each one has a
+ * deeper shade than the shape for text and buttons (4.5:1 at least on
+ * white), and a lighter one by night. White keeps the brand's blue above. */
+
+html:root[data-djazzi-color="orange"] {
+  --primary: #C2410C; --primary-foreground: #ffffff;
+  --sidebar-primary: #C2410C; --sidebar-primary-foreground: #ffffff;
+  --bubble: #C2410C; --bubble-foreground: #ffffff;
+  --ring: #C2410C; --sidebar-ring: #C2410C;
+  --sidebar-accent: #fff1e8; --sidebar-accent-foreground: #C2410C;
+  --link: #C2410C;
+}
+html.dark[data-djazzi-color="orange"] {
+  --primary: #FF8A4C; --primary-foreground: #1a0b04;
+  --sidebar-primary: #FF8A4C; --sidebar-primary-foreground: #1a0b04;
+  --bubble: #FF8A4C; --bubble-foreground: #1a0b04;
+  --ring: #FF8A4C; --sidebar-ring: #FF8A4C;
+  --sidebar-accent: rgba(255,138,76,0.16); --sidebar-accent-foreground: #FF8A4C;
+  --link: #FF8A4C;
+}
+
+html:root[data-djazzi-color="green"] {
+  --primary: #0F7A44; --primary-foreground: #ffffff;
+  --sidebar-primary: #0F7A44; --sidebar-primary-foreground: #ffffff;
+  --bubble: #0F7A44; --bubble-foreground: #ffffff;
+  --ring: #0F7A44; --sidebar-ring: #0F7A44;
+  --sidebar-accent: #e7f6ee; --sidebar-accent-foreground: #0F7A44;
+  --link: #0F7A44;
+}
+html.dark[data-djazzi-color="green"] {
+  --primary: #3DD68C; --primary-foreground: #04190e;
+  --sidebar-primary: #3DD68C; --sidebar-primary-foreground: #04190e;
+  --bubble: #3DD68C; --bubble-foreground: #04190e;
+  --ring: #3DD68C; --sidebar-ring: #3DD68C;
+  --sidebar-accent: rgba(61,214,140,0.16); --sidebar-accent-foreground: #3DD68C;
+  --link: #3DD68C;
+}
+
+html:root[data-djazzi-color="violet"] {
+  --primary: #6D28D9; --primary-foreground: #ffffff;
+  --sidebar-primary: #6D28D9; --sidebar-primary-foreground: #ffffff;
+  --bubble: #6D28D9; --bubble-foreground: #ffffff;
+  --ring: #6D28D9; --sidebar-ring: #6D28D9;
+  --sidebar-accent: #f1ecfe; --sidebar-accent-foreground: #6D28D9;
+  --link: #6D28D9;
+}
+html.dark[data-djazzi-color="violet"] {
+  --primary: #A78BFA; --primary-foreground: #150a2e;
+  --sidebar-primary: #A78BFA; --sidebar-primary-foreground: #150a2e;
+  --bubble: #A78BFA; --bubble-foreground: #150a2e;
+  --ring: #A78BFA; --sidebar-ring: #A78BFA;
+  --sidebar-accent: rgba(167,139,250,0.18); --sidebar-accent-foreground: #A78BFA;
+  --link: #A78BFA;
+}
+
+html:root[data-djazzi-color="rose"] {
+  --primary: #BE185D; --primary-foreground: #ffffff;
+  --sidebar-primary: #BE185D; --sidebar-primary-foreground: #ffffff;
+  --bubble: #BE185D; --bubble-foreground: #ffffff;
+  --ring: #BE185D; --sidebar-ring: #BE185D;
+  --sidebar-accent: #fdebf3; --sidebar-accent-foreground: #BE185D;
+  --link: #BE185D;
+}
+html.dark[data-djazzi-color="rose"] {
+  --primary: #F472B6; --primary-foreground: #2b0716;
+  --sidebar-primary: #F472B6; --sidebar-primary-foreground: #2b0716;
+  --bubble: #F472B6; --bubble-foreground: #2b0716;
+  --ring: #F472B6; --sidebar-ring: #F472B6;
+  --sidebar-accent: rgba(244,114,182,0.16); --sidebar-accent-foreground: #F472B6;
+  --link: #F472B6;
+}
+
+html:root[data-djazzi-color="blue"] {
+  --primary: #1D5FD6; --primary-foreground: #ffffff;
+  --sidebar-primary: #1D5FD6; --sidebar-primary-foreground: #ffffff;
+  --bubble: #1D5FD6; --bubble-foreground: #ffffff;
+  --ring: #1D5FD6; --sidebar-ring: #1D5FD6;
+  --sidebar-accent: #eaf1ff; --sidebar-accent-foreground: #1D5FD6;
+  --link: #1D5FD6;
+}
+html.dark[data-djazzi-color="blue"] {
+  --primary: #6AA8FF; --primary-foreground: #06142e;
+  --sidebar-primary: #6AA8FF; --sidebar-primary-foreground: #06142e;
+  --bubble: #6AA8FF; --bubble-foreground: #06142e;
+  --ring: #6AA8FF; --sidebar-ring: #6AA8FF;
+  --sidebar-accent: rgba(106,168,255,0.16); --sidebar-accent-foreground: #6AA8FF;
+  --link: #6AA8FF;
+}
+
+/* Each page keeps a quiet tint of its own on its icon, at rest; the page
+ * you are on takes your colour (below, from the rule further down). */
+html:root [data-sidebar="menu-button"][data-djazzi-page="coworkers"] > svg:not([class*="text-"]) { color: #B45309; }
+html:root [data-sidebar="menu-button"][data-djazzi-page="routines"] > svg:not([class*="text-"]) { color: #6D28D9; }
+html:root [data-sidebar="menu-button"][data-djazzi-page="code"] > svg:not([class*="text-"]) { color: #047857; }
+html:root [data-sidebar="menu-button"][data-djazzi-page="todo"] > svg:not([class*="text-"]) { color: #1D4ED8; }
+html:root [data-sidebar="menu-button"][data-djazzi-page="library"] > svg:not([class*="text-"]) { color: #0F766E; }
+html.dark [data-sidebar="menu-button"][data-djazzi-page="coworkers"] > svg:not([class*="text-"]) { color: #FBBF24; }
+html.dark [data-sidebar="menu-button"][data-djazzi-page="routines"] > svg:not([class*="text-"]) { color: #A78BFA; }
+html.dark [data-sidebar="menu-button"][data-djazzi-page="code"] > svg:not([class*="text-"]) { color: #34D399; }
+html.dark [data-sidebar="menu-button"][data-djazzi-page="todo"] > svg:not([class*="text-"]) { color: #60A5FA; }
+html.dark [data-sidebar="menu-button"][data-djazzi-page="library"] > svg:not([class*="text-"]) { color: #2DD4BF; }
+html [data-sidebar="menu-button"][data-djazzi-page][data-active="true"] > svg:not([class*="text-"]) { color: var(--primary); }
 
 /* The sidebar's icons, as the first Djazzi drew them (02/10/2026): bare,
  * soft grey at rest, blue only on the row you are on, and lifted a pixel
@@ -127,8 +232,9 @@ div:has(> svg.lucide-sparkles:only-child) {
  * keeps the sidebar's edge. */
 html.dark {
   --background: #171717;
-  --rowboat-raised: #262626;
-  --rowboat-wash: #2c2c2c;
+  --ground: #171717; /* DJAZZI(07/12/2026): the sidebar is now the theme's ground (rowboat f4e877b31). */
+  --raised: #262626;
+  --muted: #2c2c2c;
 }
 html.dark .rowboat-chat-input {
   border-color: rgba(255, 255, 255, 0.12);
@@ -233,6 +339,10 @@ html.dark [data-sidebar="sidebar"] {
 @keyframes djazzi-blink { 0%, 94%, 100% { transform:scaleY(1); } 97% { transform:scaleY(.1); } }
 .djazzi-agent-eyes { transform-box:fill-box; transform-origin:center; animation:djazzi-blink 5.5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .djazzi-agent-eyes { animation:none; } }
+/* DJAZZI(26/11/2026): the Djazzi Bots page — a featured bot floats gently. */
+@keyframes djazzi-bot-float { 0%, 100% { transform:translateY(0); } 50% { transform:translateY(-6px); } }
+.djazzi-bot-float { animation:djazzi-bot-float 4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .djazzi-bot-float { animation:none; } }
 /* DJAZZI(07/11/2026): the work block (components/work-steps.tsx): a line that
    moves while Djazzi works, a timeline of steps, a clear waiting state. */
 .djazzi-work-bar { position:relative; height:2px; margin-top:-1px; overflow:hidden; border-radius:999px; background:color-mix(in oklab, var(--foreground) 8%, transparent); }
@@ -252,3 +362,41 @@ html.dark [data-sidebar="sidebar"] {
 .djazzi-work.is-waiting > button { border-color:var(--foreground); box-shadow:0 0 0 3px color-mix(in oklab, var(--foreground) 10%, transparent); }
 .djazzi-work-badge { background:var(--foreground); color:var(--background); box-shadow:0 0 0 2px var(--background); }
 @media (prefers-reduced-motion: reduce) { .djazzi-work-bar::after, .djazzi-step-pulse, .djazzi-shimmer { animation:none; } .djazzi-shimmer { color:var(--foreground); background:none; } }
+/* DJAZZI(08/12/2026): in a narrow mail list the sender column (140 px minimum) and the category
+   chip left the subject one or two letters; under 560 px the sender shares the width and the
+   category chip steps aside (the reply chips stay). */
+.gmail-list { container-type:inline-size; }
+@container (max-width: 560px) {
+  .gmail-row { grid-template-columns:8px minmax(0, 0.42fr) minmax(0, 1fr) auto; gap:10px; padding:0 14px; }
+  .gmail-row-sender { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gmail-row-chip:not(.gmail-row-chip-waiting):not(.gmail-row-chip-ready) { display:none; }
+}
+
+/* DJAZZI(08/12/2026): the home's suggestions taken from the person's own content (assets/desktop/chat-empty-state.tsx).
+   Each thumbnail comes from that content: the sender's initials, the day of the meeting, the image itself, a note. */
+.djazzi-suggestions { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:8px; width:100%; max-width:600px; margin-top:16px; animation:djazzi-suggestions-in 220ms ease-out; }
+/* The suggestions come once the mail, calendar and files are read: they fade in rather than pop. */
+@keyframes djazzi-suggestions-in { from { opacity:0; transform:translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .djazzi-suggestions { animation:none; } }
+.djazzi-suggestions button { display:flex; align-items:center; gap:10px; min-width:0; border:1px solid var(--border); border-radius:12px; padding:10px; text-align:left; background:var(--background); }
+.djazzi-suggestions button:hover { background:var(--accent); }
+.djazzi-suggestion-thumb { flex:none; width:40px; height:40px; border-radius:9px; display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:hidden; background:var(--muted); color:var(--foreground); }
+.djazzi-suggestion-initials { border-radius:50%; font-size:13px; font-weight:600; letter-spacing:.02em; }
+.djazzi-suggestion-date { font-size:16px; font-weight:650; line-height:1; gap:2px; }
+.djazzi-suggestion-date small { font-size:9px; font-weight:600; text-transform:uppercase; color:var(--muted-foreground); }
+.djazzi-suggestion-image { object-fit:cover; }
+.djazzi-suggestion-note { color:var(--muted-foreground); }
+.djazzi-suggestion-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.djazzi-suggestion-label { font-size:11px; color:var(--muted-foreground); }
+.djazzi-suggestion-title { font-size:13px; color:var(--foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.djazzi-suggestions + .djazzi-chat-starters { margin-top:4px; }
+
+/* DJAZZI(08/12/2026): « Médias » in the Library (assets/desktop/media-library.tsx): the images the agents made, newest first. */
+.djazzi-media-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(168px, 1fr)); gap:12px; max-width:1120px; margin:0 auto; padding:24px 30px; }
+.djazzi-media-grid button { display:flex; flex-direction:column; gap:6px; min-width:0; text-align:left; border-radius:12px; padding:6px; }
+.djazzi-media-grid button:hover { background:var(--accent); }
+.djazzi-media-grid img, .djazzi-media-grid video { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; background:var(--muted); border:1px solid var(--border); }
+.djazzi-media-grid span { font-size:12px; color:var(--muted-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 2px; }
+.djazzi-media-empty { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:var(--muted-foreground); padding:48px 24px; text-align:center; }
+.djazzi-media-empty h2 { font-size:15px; font-weight:600; color:var(--foreground); }
+.djazzi-media-empty p { font-size:13px; }

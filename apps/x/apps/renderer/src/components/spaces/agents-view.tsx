@@ -5,40 +5,44 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DeleteAgentDialog } from '@/components/spaces/delete-agent-dialog'
+import { AccessBadge } from '@/components/spaces/agent-access'
 import { AgentsDialog, type AgentsDialogStart } from '@/components/spaces/agents-dialog'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { isAgentOffline, refreshOrgRoster, useAgentsOnline, useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, agentLabel, kindInfo } from '@/lib/agent-kinds'
 import { initials } from '@/lib/spaces-presentation'
+import { isRetiredAgent } from '@/lib/spaces-direct'
+import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
-// Agents (2026-10-21; 2026-11-09): your agents on one page — how many there
-// are, what each one is, and which of your spaces it is in — and, below,
-// the agents others brought into spaces you share. Only an owner renames an
-// agent or opens its keys and setup; nothing stands above the owner. Adding
-// one, connecting it and its keys reuse the Agents dialog's screens.
+// Agents (2026-10-21): every agent in the org on one page — how many there
+// are, what each one is, who added it, and which of your spaces it is in.
+// Everyone sees every agent (the org roster already lists them); its owner
+// renames it and opens its keys and setup; an admin can also open its keys
+// (to revoke) and remove it from the server. Adding one, connecting it and
+// its keys reuse the Agents dialog's screens.
 
 type Filter = 'all' | 'mine'
 
 // Theme by the app's class, not the OS: `[.dark_&]:`, never `dark:` (agent-setup.tsx).
 // Light (2026-10-21): a white page with grey-filled cards on a firm hairline,
-// so the cards read as objects, not outlines; dark keeps the tinted card
-// surface. Faces are soft tints, not the stream's solid avatars.
+// so the cards read as objects, not outlines; dark keeps the softer hairline.
+// Faces are soft tints of the identity hues, not the stream's solid avatars.
 const PAGE = 'bg-background'
-const CARD = 'border-black/[0.1] bg-[#f5f5f5] shadow-[0_1px_2px_rgba(0,0,0,0.05),0_2px_8px_rgba(0,0,0,0.03)] [.dark_&]:border-border [.dark_&]:bg-[var(--card-surface)] [.dark_&]:shadow-[0_1px_2px_rgba(0,0,0,0.3)]'
-const CARD_BG = 'ring-[#f5f5f5] [.dark_&]:ring-[var(--card-surface)]'
+const CARD = 'border-input bg-fill-soft shadow-xs [.dark_&]:border-border'
+const CARD_BG = 'ring-fill-soft'
 const FACES = [
-    'bg-sky-100 text-sky-700 [.dark_&]:bg-sky-400/15 [.dark_&]:text-sky-300',
-    'bg-orange-100 text-orange-700 [.dark_&]:bg-orange-400/15 [.dark_&]:text-orange-300',
-    'bg-teal-100 text-teal-700 [.dark_&]:bg-teal-400/15 [.dark_&]:text-teal-300',
-    'bg-amber-100 text-amber-700 [.dark_&]:bg-amber-400/15 [.dark_&]:text-amber-300',
-    'bg-indigo-100 text-indigo-700 [.dark_&]:bg-indigo-400/15 [.dark_&]:text-indigo-300',
-    'bg-rose-100 text-rose-700 [.dark_&]:bg-rose-400/15 [.dark_&]:text-rose-300',
-    'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-400/15 [.dark_&]:text-emerald-300',
-    'bg-violet-100 text-violet-700 [.dark_&]:bg-violet-400/15 [.dark_&]:text-violet-300',
+    'bg-identity-1/15 text-identity-1',
+    'bg-identity-2/15 text-identity-2',
+    'bg-identity-3/15 text-identity-3',
+    'bg-identity-4/15 text-identity-4',
+    'bg-identity-5/15 text-identity-5',
+    'bg-identity-6/15 text-identity-6',
+    'bg-identity-7/15 text-identity-7',
+    'bg-identity-8/15 text-identity-8',
 ] as const
 
 function faceClass(id: string): string {
@@ -61,14 +65,14 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
         return () => { gone = true }
     }, [org.id])
 
+    const isAdmin = roster.find((m) => m.id === org.memberId)?.role === 'admin'
     const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
-    // Your contacts hold your own agents; others' agents show through the rosters of the spaces you share with them.
-    const agents = useMemo(() => {
-        const byId = new Map<string, spaces.Member>()
-        for (const m of roster) if (m.kind === 'agent') byId.set(m.id, m)
-        for (const members of rosters.values()) for (const m of members) if (m.kind === 'agent' && !byId.has(m.id)) byId.set(m.id, m)
-        return [...byId.values()].filter((m) => !m.removedAt && !m.deactivatedAt).sort((a, b) => a.displayName.localeCompare(b.displayName))
-    }, [roster, rosters])
+    const agents = useMemo(
+        // A space connection's member is not an agent anyone runs or asks (harbor spec §8 Space connections, 2026-11-28): it is managed in its space's settings.
+        () => roster.filter((m) => m.kind === 'agent' && !m.removedAt && !m.deactivatedAt && !isRetiredAgent(m) && !isConnectionMember(m))
+            .sort((a, b) => a.displayName.localeCompare(b.displayName)),
+        [roster],
+    )
     const mine = agents.filter((a) => a.ownerId === org.memberId)
     const others = agents.filter((a) => a.ownerId !== org.memberId)
     // Which of your spaces each agent is in: the only spaces you can see the rosters of.
@@ -92,6 +96,7 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
             agent={agent}
             owner={agent.ownerId === org.memberId ? 'you' : agent.ownerId ? { id: agent.ownerId, name: names.get(agent.ownerId) ?? 'Someone' } : 'built-in'}
             spaceNames={spacesOf.get(agent.id) ?? []}
+            isAdmin={isAdmin}
             onOpenSettings={() => setDialog({ name: 'agent', agentId: agent.id })}
         />
     )
@@ -101,11 +106,11 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
             <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-10">
                 <header className="flex flex-wrap items-end justify-between gap-4">
                     <div className="min-w-0">
-                        <h1 className="flex items-baseline gap-2.5 text-2xl font-semibold tracking-tight">
+                        <h1 className="flex items-baseline gap-2.5 text-3xl font-semibold tracking-tight">
                             Agents
-                            <span className="text-base font-normal tabular-nums text-muted-foreground">{agents.length}</span>
+                            <span className="text-lg font-normal tabular-nums text-muted-foreground">{agents.length}</span>
                         </h1>
-                        <p className="mt-1 text-sm text-[var(--rowboat-ink-secondary)]">Your agents, what each runs on, and which spaces it is in. Who may ask one is set per group.</p>
+                        <p className="mt-1 text-base text-ink-secondary">Every agent in {org.name}, what it runs on, and who added it.</p>
                     </div>
                     <Segmented
                         label="Show"
@@ -140,7 +145,7 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
 function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
     return (
         <section aria-label={title} className="mt-10">
-            <h2 className="mb-3 flex items-baseline gap-2 text-[13px] font-medium text-muted-foreground">
+            <h2 className="mb-3 flex items-baseline gap-2 text-sm font-medium text-muted-foreground">
                 {title}
                 {count > 0 && <span className="tabular-nums text-muted-foreground/70">{count}</span>}
             </h2>
@@ -156,7 +161,7 @@ function Segmented<T extends string>({ label, value, onChange, options }: {
     options: ReadonlyArray<{ value: T; label: string }>
 }) {
     return (
-        <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg bg-black/[0.05] p-0.5 [.dark_&]:bg-white/[0.06]">
+        <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg bg-muted p-0.5">
             {options.map((o) => (
                 <button
                     key={o.value}
@@ -165,9 +170,9 @@ function Segmented<T extends string>({ label, value, onChange, options }: {
                     aria-checked={value === o.value}
                     onClick={() => onChange(o.value)}
                     className={cn(
-                        'rounded-md px-3 py-1 text-xs transition-colors',
+                        'rounded-md px-3 py-1 text-sm transition-colors',
                         value === o.value
-                            ? 'bg-white font-medium text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.08)] [.dark_&]:bg-white/[0.1] [.dark_&]:shadow-none'
+                            ? 'bg-chip font-medium text-foreground shadow-xs'
                             : 'text-muted-foreground hover:text-foreground',
                     )}
                 >
@@ -183,7 +188,7 @@ function AgentFace({ agent }: { agent: spaces.Member }) {
     const logo = kindInfo(agent.agentKind).logo
     return (
         <span className="relative inline-flex">
-            <span className={cn('inline-flex size-12 items-center justify-center rounded-full text-base font-semibold select-none', faceClass(agent.id))}>
+            <span className={cn('inline-flex size-12 items-center justify-center rounded-full text-lg font-semibold select-none', faceClass(agent.id))}>
                 {initials(agent.displayName)}
             </span>
             {/* `[.dark_&]:`, not `dark:`: the app's theme class, not the OS setting (agent-setup.tsx). */}
@@ -201,17 +206,18 @@ function AgentFace({ agent }: { agent: spaces.Member }) {
     )
 }
 
-function AgentCard({ orgId, agent, owner, spaceNames, onOpenSettings }: {
+function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }: {
     orgId: string
     agent: spaces.Member
     owner: 'you' | 'built-in' | { id: string; name: string }
     spaceNames: string[]
+    isAdmin: boolean
     onOpenSettings: () => void
 }) {
     const yours = owner === 'you'
     const builtIn = agent.agentConnection === BUILT_IN_CONNECTION
-    // The owner's settings and keys; nobody else's (2026-11-09).
-    const canOpen = !builtIn && yours
+    // The owner's settings, or an admin's off switch (revoking keys); Ro has no keys.
+    const canOpen = !builtIn && (yours || isAdmin)
     // A local agent whose owner's computer isn't running it (2026-10-28).
     const offline = isAgentOffline(agent, useAgentsOnline(orgId))
     const [renaming, setRenamingState] = useState(false)
@@ -249,7 +255,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, onOpenSettings }: {
         <li
             className={cn(
                 'group relative flex min-h-[188px] flex-col rounded-xl border p-4 transition-[border-color,box-shadow,transform] duration-150', CARD,
-                canOpen && 'hover:-translate-y-px hover:border-black/[0.16] hover:shadow-[var(--rowboat-shadow-soft)] [.dark_&]:hover:border-foreground/15',
+                canOpen && 'hover:-translate-y-px hover:border-foreground/15 hover:shadow-md',
             )}
         >
             {canOpen && !renaming && (
@@ -259,7 +265,9 @@ function AgentCard({ orgId, agent, owner, spaceNames, onOpenSettings }: {
             <div className="flex items-start justify-between gap-2">
                 <AgentFace agent={{ ...agent, displayName: shownName }} />
                 <div className="flex items-center gap-1">
-                {(yours || canOpen) && (
+                {/* Channel or personal, on every agent with an owner (2026-10-27). */}
+                <AccessBadge agent={agent} {...(typeof owner === 'object' ? { ownerName: owner.name } : {})} />
+                {canOpen && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <button
@@ -313,20 +321,20 @@ function AgentCard({ orgId, agent, owner, spaceNames, onOpenSettings }: {
                         aria-label="Agent name"
                         maxLength={128}
                         autoFocus
-                        className="relative z-10 -mx-2 h-7 px-2 text-sm font-medium"
+                        className="relative z-10 -mx-2 h-7 px-2 text-base font-medium"
                     />
                 ) : (
-                    <div className="truncate text-sm font-medium" title={shownName}>{shownName}</div>
+                    <div className="truncate text-base font-medium" title={shownName}>{shownName}</div>
                 )}
-                <div className="mt-0.5 truncate text-xs text-[var(--rowboat-ink-secondary)]">
+                <div className="mt-0.5 truncate text-sm text-ink-secondary">
                     {agentLabel(agent.agentKind, agent.agentConnection)}
                     {offline && <span className="text-muted-foreground"> · Offline</span>}
                 </div>
                 {/* Its description, from its owner (2026-10-29). */}
-                {agent.title && <p className="mt-1.5 line-clamp-2 text-xs leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}
+                {agent.title && <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}
             </div>
 
-            <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-xs text-muted-foreground">
+            <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-sm text-muted-foreground">
                 <span className="flex min-w-0 items-center gap-1.5">
                     {owner === 'you' ? (
                         <span>Yours</span>
@@ -363,28 +371,27 @@ function SpacesBadge({ names }: { names: string[] }) {
 }
 
 /**
- * The card that adds one: New agent opens the chooser, which asks where it
- * runs (on this computer, Rowboat runs it, or one you already run; 2026-10-28,
- * replacing Create agent beside Add an agent you run, which didn't say what
- * either meant). No way to add a bot from here or the chooser (2026-11-09,
- * Arjun: remove bots).
+ * The card that adds one: New agent opens the dialog on its two doors, Create
+ * a new agent and Bring an existing agent (2026-12-05); the chooser that asks
+ * where it runs (2026-10-28) is behind Advanced setup there. No way to add a
+ * bot from here or the chooser (2026-11-09, Arjun: remove bots).
  */
 function NewAgentCard({ creates, onNew }: { creates: boolean; onNew: () => void }) {
     // The ways the chooser offers, in its order: this computer on the desktop, Rowboat's only when the org has it.
     const ways = [LOCAL_RUNTIME && 'on this computer', creates && 'run by Rowboat', 'one you already run'].filter(Boolean) as string[]
     const hint = ways.length === 1 ? 'Connect one you already run' : ways.length === 2 ? ways.join(' or ') : `${ways.slice(0, -1).join(', ')}, or ${ways.at(-1)}`
     return (
-        <li className="flex min-h-[188px] flex-col rounded-xl border border-dashed border-black/20 transition-colors hover:border-black/35 hover:bg-[#fafafa] [.dark_&]:border-border [.dark_&]:hover:border-foreground/25 [.dark_&]:hover:bg-transparent">
+        <li className="flex min-h-[188px] flex-col rounded-xl border border-dashed border-foreground/20 transition-colors hover:border-foreground/35 hover:bg-accent [.dark_&]:border-border [.dark_&]:hover:border-foreground/25">
             <button
                 type="button"
                 onClick={onNew}
-                className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl text-base text-muted-foreground transition-colors hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
             >
-                <span className="flex size-9 items-center justify-center rounded-full border border-black/15 bg-[#f5f5f5] [.dark_&]:border-border [.dark_&]:bg-transparent">
+                <span className="flex size-9 items-center justify-center rounded-full border border-foreground/15 bg-fill-soft [.dark_&]:border-border [.dark_&]:bg-transparent">
                     <Plus className="size-4" />
                 </span>
                 New agent
-                <span className="max-w-[16rem] px-4 text-center text-[11px] leading-snug text-muted-foreground/80">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
+                <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground/80">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
             </button>
         </li>
     )

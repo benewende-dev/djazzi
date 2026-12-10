@@ -32,8 +32,8 @@ function Meter({ title, pct, lines }: { title: string; pct: number; lines: (stri
   return (
     <section className="space-y-2 py-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h4 className="text-sm font-semibold">{title}</h4>
-        <span className="text-xs tabular-nums text-muted-foreground">{`${pct}% used`}</span>
+        <h4 className="text-base font-semibold">{title}</h4>
+        <span className="text-sm tabular-nums text-muted-foreground">{`${pct}% used`}</span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-muted">
         <div
@@ -43,7 +43,7 @@ function Meter({ title, pct, lines }: { title: string; pct: number; lines: (stri
       </div>
       <div className="space-y-0.5">
         {lines.filter(Boolean).map((line) => (
-          <p key={line} className="text-[12.5px] tabular-nums text-muted-foreground">{line}</p>
+          <p key={line} className="text-sm tabular-nums text-muted-foreground">{line}</p>
         ))}
       </div>
     </section>
@@ -57,8 +57,8 @@ function Rule({ icon: Icon, title, text }: { icon: React.ElementType; title: str
         <Icon className="size-3.5 text-muted-foreground" />
       </span>
       <div className="min-w-0">
-        <p className="text-sm font-medium">{title}</p>
-        <p className="text-[12.5px] text-muted-foreground">{text}</p>
+        <p className="text-base font-medium">{title}</p>
+        <p className="text-sm text-muted-foreground">{text}</p>
       </div>
     </div>
   )
@@ -84,11 +84,11 @@ export function UsageView({ billing, media, loadedAt, onRefresh, refreshing }: {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+            <span className="rounded-full bg-selected px-2 py-0.5 text-sm font-medium text-primary">
               {plan?.displayName ?? 'No plan'}
             </span>
           </div>
-          <p className="text-base font-semibold leading-snug text-balance">
+          <p className="text-lg font-semibold leading-snug text-balance">
             {usageHeadline(100 - session, 100 - week, sessionOpen)}
           </p>
         </div>
@@ -114,14 +114,14 @@ export function UsageView({ billing, media, loadedAt, onRefresh, refreshing }: {
           <section className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-2">
               <Gift className="size-4 text-muted-foreground" />
-              <h4 className="text-sm font-semibold">Bonus credits</h4>
+              <h4 className="text-base font-semibold">Bonus credits</h4>
             </div>
-            <span className="text-sm tabular-nums">{`${bonus} credits`}</span>
+            <span className="text-base tabular-nums">{`${bonus} credits`}</span>
           </section>
         )}
       </div>
 
-      <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <span>{minutes < 1 ? 'Last updated: just now' : `Last updated: ${minutes} min ago`}</span>
         <button type="button" onClick={onRefresh} disabled={refreshing} aria-label="Refresh" title="Refresh"
           className="inline-flex size-6 items-center justify-center rounded-md hover:bg-accent disabled:opacity-50">
@@ -132,7 +132,7 @@ export function UsageView({ billing, media, loadedAt, onRefresh, refreshing }: {
       {media && <div className="mt-4"><MediaCreditsPanel media={media} /></div>}
 
       <div className="mt-4 space-y-3 rounded-lg bg-muted/40 p-4">
-        <h4 className="text-sm font-semibold">How the limits work</h4>
+        <h4 className="text-base font-semibold">How the limits work</h4>
         <Rule icon={Clock} title="A session lasts 5 hours"
           text="It opens with your first message. When it ends, your next message opens a new one, with everything available again." />
         <Rule icon={CalendarDays} title="The week renews by itself"
@@ -187,10 +187,10 @@ export function UsageSettings({ dialogOpen }: { dialogOpen: boolean }) {
     )
   }
   if (!connected) {
-    return <p className="py-12 text-center text-sm text-muted-foreground">Log in to your account to see your usage.</p>
+    return <p className="py-12 text-center text-base text-muted-foreground">Log in to your account to see your usage.</p>
   }
   if (!billing) {
-    return <p className="py-12 text-center text-sm text-muted-foreground">Unable to load plan details</p>
+    return <p className="py-12 text-center text-base text-muted-foreground">Unable to load plan details</p>
   }
   return <UsageView billing={billing} media={media} loadedAt={loadedAt} onRefresh={() => void reload()} refreshing={isLoading} />
 }

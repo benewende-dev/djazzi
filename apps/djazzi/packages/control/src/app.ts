@@ -28,6 +28,7 @@ import { createGeneration, getGeneration, listMediaModels, mediaBalance, mediaHi
 import { advance, budgetsForWeek, gauges, initialState } from './quota.js';
 import { hashToken, type Account, type ControlStore } from './store.js';
 import { speak, transcribe, type VoiceDeps } from './voice.js';
+import { CONNECTED_PATH, connectedPage, proxyComposio } from './composio.js';
 
 export type ControlDeps = ProxyDeps & {
   /** Unset: media generation is off (503). */
@@ -36,6 +37,8 @@ export type ControlDeps = ProxyDeps & {
   /** Unset: voice answers 503 (voice.ts). */
   deepgramKey?: string;
   deepgramBase?: string;
+  /** Unset: Composio is off, `/v1/config` says so (composio.ts). */
+  composioKey?: string;
   /** Unset: the Pro plans read with Aura-2 too (voice.ts). */
   elevenLabs?: VoiceDeps['elevenLabs'];
   /** The media credit packs on sale (pricing.ts, packCredits). */
@@ -87,6 +90,13 @@ function bearer(header: string | undefined): string | null {
 
 /** Each sign-in on an app adds one; old ones are revoked from the list. */
 const MAX_DEVICES = 10;
+/**
+ * 26/11/2026: at the limit, a new sign-in takes the place of the device
+ * unused for longest, when unused for this long. Signing out then in again,
+ * a reinstall or a second browser each add a device, and no app lists them
+ * yet: the founder's own account reached ten and could not sign in.
+ */
+const STALE_DEVICE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const publicDevice = (d: { id: string; name: string; createdAt: number; lastSeenAt: number | null; revokedAt: number | null }) => ({
   id: d.id,
@@ -209,7 +219,7 @@ export function createApp(deps: ControlDeps) {
 
   // Unauthenticated, like the Rowboat Labs route: core reads it before login.
   app.get('/v1/config', async (c) =>
-    c.json(buildApiConfig({ publicUrl: deps.publicUrl, spacesUrl: deps.auth ? deps.spacesUrl : undefined, voice: Boolean(deps.deepgramKey) }, await deps.store.plans())),
+    c.json(buildApiConfig({ publicUrl: deps.publicUrl, spacesUrl: deps.auth ? deps.spacesUrl : undefined, voice: Boolean(deps.deepgramKey), composio: Boolean(deps.composioKey) }, await deps.store.plans())),
   );
 
   // Where core looks for its OAuth server (`${supabaseUrl}/auth/v1`).
@@ -246,6 +256,7 @@ export function createApp(deps: ControlDeps) {
   });
   app.use('/v1/spaces/*', authed);
   app.use('/v1/voice/*', authed);
+  app.use('/v1/composio/*', authed);
   app.use('/v1/announcement', authed);
   app.use('/v1/sidebar', authed);
   // The agent at work: what it spends counts as use of the instance, so an
@@ -323,6 +334,14 @@ export function createApp(deps: ControlDeps) {
 
   app.all('/v1/llm/*', (c) => proxyLlm({ ...deps, models, upstreamModels, auto }, c.get('account'), c.req.raw));
 
+  // The apps' Composio, with our key and one Composio user per account (composio.ts).
+  app.get(CONNECTED_PATH, (c) => html((nonce) => connectedPage({ lang: c.req.header('accept-language') ?? null, nonce })));
+  app.all('/v1/composio/*', (c) =>
+    deps.composioKey
+      ? proxyComposio({ composioKey: deps.composioKey, fetch: deps.fetch, publicUrl: deps.publicUrl }, c.get('account'), c.req.raw)
+      : c.json({ error: { code: 'not_found', message: 'Composio is not configured' } }, 404),
+  );
+
   // A whole recording to text (voice.ts): the phone's push-to-talk, the apps' file transcription.
   app.post('/v1/voice/transcribe', (c) =>
     deps.deepgramKey
@@ -399,7 +418,9 @@ export function createApp(deps: ControlDeps) {
     const times = (checks.get(account.id) ?? []).filter((t) => now - t < 60_000);
     if (times.length >= CODE_CHECKS_PER_MINUTE) return c.json({ error: { code: 'rate_limited', message: 'Trop d’essais. Réessayez dans une minute.' } }, 429);
     checks.set(account.id, [...times, now]);
-    if (checks.size > 5000) checks.clear();
+    // DJAZZI(04/12/2026, revue du relais): only those idle for a minute are
+    // forgotten; clearing all let anyone reset the limit for everyone.
+    if (checks.size > 5000) for (const [id, at] of checks) if (now - at[at.length - 1] >= 60_000) checks.delete(id);
     const result = await program.check(account, c.req.query('code'), 'code');
     if (!result.ok) return c.json({ error: { code: result.reason, message: REDEEM_WORDS[result.reason] } }, 400);
     const { partner } = result;
@@ -457,7 +478,10 @@ export function createApp(deps: ControlDeps) {
     const copyOf = async (token: string) => {
       const who = links.read(token);
       if (!who) return null;
-      const notice = (await deps.store.notifications(200)).find((n) => n.id === who.noticeId);
+      // DJAZZI(04/12/2026, revue du relais): read by id. The console's list
+      // leaves out the automatic messages and stops at 200, so their links
+      // (opting out included) led nowhere.
+      const notice = await deps.store.notification(who.noticeId);
       return notice ? { ...who, notice } : null;
     };
     // The button: counted, then on to where it leads.
@@ -544,7 +568,13 @@ export function createApp(deps: ControlDeps) {
         return c.json({ error: { code: 'instance_unavailable' } }, 503);
       }
       const active = (await deps.store.devices(account.id)).filter((d) => d.revokedAt === null);
-      if (active.length >= MAX_DEVICES) return c.json({ error: { code: 'too_many_devices' } }, 409);
+      if (active.length >= MAX_DEVICES) {
+        const used = (d: (typeof active)[number]) => d.lastSeenAt ?? d.createdAt;
+        const oldest = active.reduce((a, b) => (used(b) < used(a) ? b : a));
+        if (deps.now() - used(oldest) < STALE_DEVICE_MS) return c.json({ error: { code: 'too_many_devices' } }, 409);
+        await deps.store.revokeDevice(account.id, oldest.id, deps.now());
+        console.log(`[control] device ${oldest.id} unused since ${new Date(used(oldest)).toISOString()} revoked for a new sign-in`);
+      }
       const key = `bdk_${randomBytes(32).toString('base64url')}`;
       const device = { id: `dev_${randomUUID()}`, accountId: account.id, name, createdAt: deps.now(), lastSeenAt: null, revokedAt: null };
       await deps.store.addDevice(device, hashToken(key));

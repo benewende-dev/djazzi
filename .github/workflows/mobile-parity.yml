@@ -5,20 +5,20 @@ name: mobile parity
 
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize, ready_for_review]
-  # _target so a merged fork PR can still open its follow-up issue. Safe: this
-  # job checks out the base branch only and never runs the PR's code.
-  pull_request_target:
-    types: [closed]
+    # DJAZZI(08/12/2026): "closed" here instead of pull_request_target, which
+    # GitHub now blocks by default on public repos (startup failure since
+    # 04/12). Our PRs come from branches of this repo, so their token can
+    # still open the follow-up issue.
+    types: [opened, edited, reopened, synchronize, ready_for_review, closed]
 
 concurrency:
-  group: mobile-parity-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  group: mobile-parity-${{ github.event.action == 'closed' && 'closed' || 'check' }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   mobile-line:
     name: Mobile line
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,7 +34,7 @@ jobs:
 
   follow-up-issue:
     name: Open mobile follow-up issue
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.merged
+    if: github.event.action == 'closed' && github.event.pull_request.merged
     runs-on: ubuntu-latest
     permissions:
       contents: read

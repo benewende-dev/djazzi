@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlignLeft, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, Columns3, GripVertical, Maximize2, MoreHorizontal, NotebookPen, Pencil, Plus, Rows3, Trash2, UserPlus, X } from 'lucide-react'
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { useSpaceAccess } from '@/lib/spaces-access'
+import { canActInSpace, useSpaceAccess } from '@/lib/spaces-access'
 import { useSpaceMembers } from '@/hooks/use-space-members'
-import { answersOwnerOnly, isDeparted } from '@/lib/spaces-direct'
+import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
+import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { MemberAvatar } from '@/components/spaces/atoms'
@@ -60,8 +61,8 @@ function readWidths(key: string): Record<string, number> {
 export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, version, onSaved }: {
     orgId: string
     spaceId: string
-    selfMemberId: string
     /** Who is reading: their own personal agent may be assigned, anyone else's not. */
+    selfMemberId: string
     assetId: string
     content: string
     version: number
@@ -143,7 +144,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
     }
 
     const apply = (edit: TodoEdit) => {
-        if (!writable) return
+        if (!writable || !canActInSpace(orgId, spaceId)) return
         pendingRef.current = [...pendingRef.current, edit]
         sync()
         void flush()
@@ -153,8 +154,9 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
         () => pending.reduce<TodoDoc>((d, edit) => edit(d) ?? d, parseTodoList(server.content)),
         [server.content, pending],
     )
-    // An assignee is a mention, so an agent whose seat here is someone else's alone is left out (2026-11-09): the server would refuse it.
-    const roster = useMemo(() => members.filter((m) => !isDeparted(m) && !answersOwnerOnly(m, selfMemberId)), [members, selfMemberId])
+    // An assignee is a mention, so someone else's personal agent is left out (2026-10-30), and Ro while it is off.
+    // Nor a space connection's member (harbor spec §8 Space connections, 2026-11-28), which does no work to be assigned.
+    const roster = useMemo(() => members.filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, selfMemberId) && !isRetiredAgent(m) && !isConnectionMember(m)), [members, selfMemberId])
     const names = useMemo(() => new Map(members.map((m) => [m.id, m.displayName])), [members])
 
     const [widths, setWidths] = useState(() => readWidths(columnsKey(orgId, spaceId, assetId)))
@@ -203,7 +205,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
         <div className={cn('flex flex-1 flex-col', view === 'board' && 'min-h-0')}>
             <div className="flex shrink-0 items-center gap-2 px-5 pt-3">
                 <div className="flex-1" />
-                <div role="radiogroup" aria-label="View" className="inline-flex rounded-md border border-border p-0.5 text-xs">
+                <div role="radiogroup" aria-label="View" className="inline-flex rounded-md border border-border p-0.5 text-sm">
                     {([['document', Rows3, 'Document'], ['board', Columns3, 'Board']] as const).map(([value, Icon, label]) => (
                         <button
                             key={value}
@@ -211,7 +213,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                             role="radio"
                             aria-checked={view === value}
                             onClick={() => setView(value)}
-                            className={cn('inline-flex items-center gap-1 rounded px-2 py-1', view === value ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
+                            className={cn('inline-flex items-center gap-1 rounded-xs px-2 py-1', view === value ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
                         >
                             <Icon className="size-3.5" /> {label}
                         </button>
@@ -224,7 +226,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                         const title = index === 0 ? '' : doc.sections[index]!.title
                         const width = widths[title] ?? COLUMN_DEFAULT_WIDTH
                         return (
-                            <div key={`${index}:${doc.sections[index]!.heading}`} style={{ width }} className="relative flex max-h-full shrink-0 flex-col rounded-lg bg-[var(--rowboat-wash)]">
+                            <div key={`${index}:${doc.sections[index]!.heading}`} style={{ width }} className="relative flex max-h-full shrink-0 flex-col rounded-lg bg-muted">
                                 <TodoSectionBlock {...sectionProps(index)} />
                                 <ColumnResizeHandle
                                     label={title || 'No section'}
@@ -244,7 +246,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                             <TodoSectionBlock {...sectionProps(index)} />
                         </div>
                     ))}
-                    {shown.length === 0 && !writable && <p className="text-sm text-muted-foreground">This list is empty.</p>}
+                    {shown.length === 0 && !writable && <p className="text-base text-muted-foreground">This list is empty.</p>}
                     {writable && <AddSection onAdd={(title) => apply(addSection(title))} />}
                 </div>
             )}
@@ -360,7 +362,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
     const [renaming, setRenaming] = useState(false)
     const [adding, setAdding] = useState(false)
     const board = view === 'board'
-    const line = <div className="mx-2 h-0.5 rounded bg-primary" />
+    const line = <div className="mx-2 h-0.5 rounded-xs bg-primary" />
     const commitRename = (value: string) => {
         setRenaming(false)
         if (value.trim() && value.trim() !== section.title) onApply(renameSection(ref, value))
@@ -385,23 +387,23 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                         autoFocus
                         defaultValue={section.title}
                         aria-label="Section name"
-                        className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm font-semibold outline-none"
+                        className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-base font-semibold outline-none"
                         onKeyDown={commitKeys}
                         onBlur={(e) => (e.currentTarget.dataset.cancel ? setRenaming(false) : commitRename(e.currentTarget.value))}
                     />
                 ) : (
                     <h3
-                        className={cn('min-w-0 flex-1 truncate font-semibold', board ? 'text-sm' : 'text-base', index === 0 && 'text-muted-foreground')}
+                        className={cn('min-w-0 flex-1 truncate font-semibold', board ? 'text-base' : 'text-lg', index === 0 && 'text-muted-foreground')}
                         onDoubleClick={() => writable && index > 0 && setRenaming(true)}
                     >
                         {index === 0 ? 'No section' : section.title}
                     </h3>
                 )}
-                <span className="text-xs text-muted-foreground">{items.filter((i) => i.done).length}/{items.length}</span>
+                <span className="text-sm text-muted-foreground">{items.filter((i) => i.done).length}/{items.length}</span>
                 {writable && index > 0 && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <button type="button" aria-label={`${section.title} options`} className="inline-flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100 data-[state=open]:opacity-100">
+                            <button type="button" aria-label={`${section.title} options`} className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100 data-[state=open]:opacity-100">
                                 <MoreHorizontal className="size-3.5" />
                             </button>
                         </DropdownMenuTrigger>
@@ -455,14 +457,14 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                     </div>
                 ))}
                 {drop?.section === index && drop.index === items.length && line}
-                {items.length === 0 && !adding && <p className={cn('px-2 py-1.5 text-xs text-muted-foreground', board && 'rounded-md border border-dashed border-border py-4 text-center')}>No items yet</p>}
+                {items.length === 0 && !adding && <p className={cn('px-2 py-1.5 text-sm text-muted-foreground', board && 'rounded-md border border-dashed border-border py-4 text-center')}>No items yet</p>}
             </div>
             {writable && (adding ? (
                 <input
                     autoFocus
                     placeholder="New item… (Enter to add, Esc to stop)"
                     aria-label="New item"
-                    className="mt-1 h-8 rounded-md border border-border bg-background px-2 text-sm outline-none"
+                    className="mt-1 h-8 rounded-md border border-border bg-background px-2 text-base outline-none"
                     onKeyDown={(e) => {
                         if (e.key === 'Enter' && e.currentTarget.value.trim()) {
                             onApply(addItem(ref, e.currentTarget.value))
@@ -476,7 +478,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                     }}
                 />
             ) : (
-                <button type="button" onClick={() => setAdding(true)} className="mt-1 inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground">
+                <button type="button" onClick={() => setAdding(true)} className="mt-1 inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-accent/60 hover:text-foreground">
                     <Plus className="size-3.5" /> Add item
                 </button>
             ))}
@@ -540,7 +542,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <button type="button" aria-label="Item options" className={cn(
-                    'inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
+                    'inline-flex size-6 shrink-0 items-center justify-center rounded-xs text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
                     board && 'absolute right-1 top-1 bg-background',
                 )}>
                     <MoreHorizontal className="size-3.5" />
@@ -591,7 +593,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                     <button
                         type="button"
                         onClick={onOpen}
-                        className={cn('min-w-0 flex-1 break-words py-0.5 text-left text-sm', item.done && 'text-muted-foreground line-through')}
+                        className={cn('min-w-0 flex-1 break-words py-0.5 text-left text-base', item.done && 'text-muted-foreground line-through')}
                     >
                         {item.text || <span className="text-muted-foreground">Untitled</span>}
                     </button>
@@ -632,7 +634,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                             aria-label={open ? 'Hide details' : 'Show details'}
                             title={open ? 'Hide details' : 'Show details'}
                             onClick={() => setOpen(!open)}
-                            className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                            className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                             <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} />
                         </button>
@@ -645,13 +647,13 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                             autoFocus
                             defaultValue={item.text}
                             aria-label="Item text"
-                            className="h-7 w-full rounded-md border border-border bg-background px-2 text-sm outline-none"
+                            className="h-7 w-full rounded-md border border-border bg-background px-2 text-base outline-none"
                             onKeyDown={commitKeys}
                             onBlur={(e) => (e.currentTarget.dataset.cancel ? setEditing(false) : commit(e.currentTarget.value))}
                         />
                     ) : (
                         <div
-                            className={cn('break-words py-0.5 text-sm', item.done && 'text-muted-foreground line-through', writable && 'cursor-text')}
+                            className={cn('break-words py-0.5 text-base', item.done && 'text-muted-foreground line-through', writable && 'cursor-text')}
                             onClick={() => writable && setEditing(true)}
                         >
                             {item.text || <span className="text-muted-foreground">Untitled</span>}
@@ -661,13 +663,13 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                         <DetailsEditor details={details} onCommit={commitDetails} onCancel={() => setEditingDetails(false)} />
                     ) : details && (open ? (
                         <div
-                            className={cn('mb-1 min-w-0 break-words border-l-2 border-border pl-3 text-sm text-muted-foreground', writable && 'cursor-text')}
+                            className={cn('mb-1 min-w-0 break-words border-l-2 border-border pl-3 text-base text-muted-foreground', writable && 'cursor-text')}
                             onDoubleClick={() => writable && setEditingDetails(true)}
                         >
                             <SpaceMarkdown body={details} />
                         </div>
                     ) : (
-                        <button type="button" onClick={() => setOpen(true)} className="block w-full truncate pb-0.5 text-left text-xs text-muted-foreground hover:text-foreground">
+                        <button type="button" onClick={() => setOpen(true)} className="block w-full truncate pb-0.5 text-left text-sm text-muted-foreground hover:text-foreground">
                             {detailsPreview(details) || 'Details'}
                         </button>
                     ))}
@@ -688,7 +690,7 @@ function DetailsEditor({ details, onCommit, onCancel }: { details: string; onCom
             rows={Math.min(12, Math.max(3, details.split('\n').length + 1))}
             placeholder="Details, in markdown… (⌘/Ctrl+Enter to save, Esc to cancel)"
             aria-label="Item details"
-            className="mt-1 block w-full resize-y rounded-md border border-border bg-background px-2 py-1.5 text-sm outline-none"
+            className="mt-1 block w-full resize-y rounded-md border border-border bg-background px-2 py-1.5 text-base outline-none"
             onKeyDown={(e) => {
                 if (e.key === 'Escape') e.currentTarget.dataset.cancel = '1'
                 if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) e.currentTarget.blur()
@@ -740,7 +742,7 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                             onChange={(e) => onApply((ref) => updateItem(ref, { done: e.target.checked }))}
                             className="mt-1.5 size-4 shrink-0 cursor-pointer accent-primary"
                         />
-                        <DialogTitle className={cn('min-w-0 flex-1 text-lg leading-7', !writable && 'break-words')}>
+                        <DialogTitle className={cn('min-w-0 flex-1 text-xl leading-7', !writable && 'break-words')}>
                             {writable ? (
                                 <input
                                     key={item.text}
@@ -759,12 +761,12 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                         </DialogTitle>
                     </div>
                     <DialogDescription asChild>
-                        <div className="flex items-center gap-1 pl-7 text-sm text-muted-foreground">
+                        <div className="flex items-center gap-1 pl-7 text-base text-muted-foreground">
                             in{' '}
                             {writable && sections.length > 0 ? (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                        <button type="button" aria-label={`Section: ${sectionTitle}`} className="inline-flex items-center gap-0.5 rounded px-1 font-medium text-foreground hover:bg-accent">
+                                        <button type="button" aria-label={`Section: ${sectionTitle}`} className="inline-flex items-center gap-0.5 rounded-xs px-1 font-medium text-foreground hover:bg-accent">
                                             {sectionTitle} <ChevronDown className="size-3.5" />
                                         </button>
                                     </DropdownMenuTrigger>
@@ -778,7 +780,7 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                         </div>
                     </DialogDescription>
                 </DialogHeader>
-                <div className="flex items-center gap-3 pl-7 text-sm">
+                <div className="flex items-center gap-3 pl-7 text-base">
                     <span className="w-20 text-muted-foreground">Assignee</span>
                     <AssigneePicker
                         assignee={item.assignee}
@@ -791,9 +793,9 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                 </div>
                 <div className="pl-7">
                     <div className="mb-1.5 flex items-center gap-2">
-                        <h4 className="flex-1 text-sm font-semibold">Details</h4>
+                        <h4 className="flex-1 text-base font-semibold">Details</h4>
                         {writable && details && !editingDetails && (
-                            <button type="button" onClick={() => setEditingDetails(true)} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
+                            <button type="button" onClick={() => setEditingDetails(true)} className="inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
                                 <Pencil className="size-3" /> Edit
                             </button>
                         )}
@@ -808,18 +810,18 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                             onCancel={() => setEditingDetails(false)}
                         />
                     ) : details ? (
-                        <div className={cn('min-w-0 break-words text-sm', writable && 'cursor-text')} onDoubleClick={() => writable && setEditingDetails(true)}>
+                        <div className={cn('min-w-0 break-words text-base', writable && 'cursor-text')} onDoubleClick={() => writable && setEditingDetails(true)}>
                             <SpaceMarkdown body={details} />
                         </div>
                     ) : writable ? (
-                        <button type="button" onClick={() => setEditingDetails(true)} className="block w-full rounded-md bg-accent/60 px-3 py-3 text-left text-sm text-muted-foreground hover:bg-accent">
+                        <button type="button" onClick={() => setEditingDetails(true)} className="block w-full rounded-md bg-accent/60 px-3 py-3 text-left text-base text-muted-foreground hover:bg-accent">
                             Add more detail…
                         </button>
-                    ) : <p className="text-sm text-muted-foreground">No details.</p>}
+                    ) : <p className="text-base text-muted-foreground">No details.</p>}
                 </div>
                 {writable && (
                     <div className="flex justify-end border-t border-border pt-3">
-                        <button type="button" onClick={onDelete} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
+                        <button type="button" onClick={onDelete} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-base text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
                             <Trash2 className="size-3.5" /> Delete
                         </button>
                     </div>
@@ -859,7 +861,7 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
                     title={assignee ? `Assigned to ${name}` : 'Assign'}
                     aria-label={assignee ? `Assigned to ${name}` : 'Assign'}
                     className={cn(
-                        'inline-flex shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground',
+                        'inline-flex shrink-0 items-center justify-center rounded-xs text-muted-foreground hover:text-foreground',
                         labelled ? 'gap-2 px-1.5 py-1 -mx-1.5 hover:bg-accent'
                             : assignee ? '' : 'size-6 opacity-0 hover:bg-accent focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
                     )}
@@ -883,7 +885,7 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
                                 <CommandItem key={m.id} value={`${m.displayName} ${m.id}`} onSelect={() => { setOpen(false); onAssign({ id: m.id, label: m.displayName }) }}>
                                     <MemberAvatar id={m.id} name={m.displayName} size="sm" agent={m.kind === 'agent'} agentKind={m.agentKind} className="mr-2" />
                                     <span className="truncate">{m.displayName}</span>
-                                    {m.kind === 'agent' && <span className="ml-auto text-xs text-muted-foreground">agent</span>}
+                                    {m.kind === 'agent' && <span className="ml-auto text-sm text-muted-foreground">agent</span>}
                                 </CommandItem>
                             ))}
                         </CommandGroup>
@@ -898,7 +900,7 @@ function AddSection({ onAdd }: { onAdd: (title: string) => void }) {
     const [adding, setAdding] = useState(false)
     if (!adding) {
         return (
-            <button type="button" onClick={() => setAdding(true)} className="inline-flex w-full items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted-foreground hover:border-foreground/30 hover:text-foreground">
+            <button type="button" onClick={() => setAdding(true)} className="inline-flex w-full items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2 text-base text-muted-foreground hover:border-foreground/30 hover:text-foreground">
                 <Plus className="size-3.5" /> Add section
             </button>
         )
@@ -912,7 +914,7 @@ function AddSection({ onAdd }: { onAdd: (title: string) => void }) {
             autoFocus
             placeholder="Section name…"
             aria-label="Section name"
-            className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none"
+            className="h-9 w-full rounded-lg border border-border bg-background px-3 text-base outline-none"
             onKeyDown={commitKeys}
             onBlur={(e) => (e.currentTarget.dataset.cancel ? setAdding(false) : commit(e.currentTarget.value))}
         />

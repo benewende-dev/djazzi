@@ -14,7 +14,6 @@ import {
   AppWindow,
   NotebookPen,
   MessagesSquare,
-  BriefcaseBusiness,
   ArrowUpRight,
   CalendarClock,
   Library,
@@ -109,6 +108,7 @@ import { openPlans } from '@/lib/plans-window'
 import { OPEN_USAGE_EVENT } from '@/lib/announcement'
 import { NotificationBell } from '@/components/notification-bell'
 import { UsagePopover } from '@/components/sidebar-session-gauge'
+import { DjazziBotsIcon } from '@/components/djazzi-bots-icon'
 
 interface TreeNode {
   path: string
@@ -389,8 +389,8 @@ function SyncStatusBar() {
             <button
               type="button"
               className={cn(
-                "flex w-full items-center justify-between rounded-md px-2 py-1 text-xs hover:bg-sidebar-accent",
-                hasServiceErrors && !isSyncing ? "text-red-600 dark:text-red-400" : "text-muted-foreground",
+                "flex w-full items-center justify-between rounded-md px-2 py-1 text-sm hover:bg-sidebar-accent",
+                hasServiceErrors && !isSyncing ? "text-destructive" : "text-muted-foreground",
               )}
             >
               <span className="flex items-center gap-2 min-w-0">
@@ -413,8 +413,8 @@ function SyncStatusBar() {
             className="w-96 p-0"
           >
             <div className="p-3 border-b">
-              <h4 className="font-semibold text-sm">Sync Activity</h4>
-              <p className="text-xs text-muted-foreground mt-0.5">
+              <h4 className="font-semibold text-base">Sync Activity</h4>
+              <p className="text-sm text-muted-foreground mt-0.5">
                 {isSyncing || hasServiceErrors ? statusLabel : "All services up to date"}
               </p>
             </div>
@@ -424,7 +424,7 @@ function SyncStatusBar() {
                   <LoaderIcon className="h-4 w-4 animate-spin text-muted-foreground" />
                 </div>
               ) : logEvents.length === 0 ? (
-                <div className="py-4 text-center text-xs text-muted-foreground">
+                <div className="py-4 text-center text-sm text-muted-foreground">
                   No recent activity.
                 </div>
               ) : (
@@ -432,16 +432,16 @@ function SyncStatusBar() {
                   {logEvents.map((event, idx) => (
                     <div
                       key={`${event.runId}-${event.ts}-${idx}`}
-                      className="flex items-start gap-2 rounded px-2 py-1 text-xs hover:bg-accent"
+                      className="flex items-start gap-2 rounded-xs px-2 py-1 text-sm hover:bg-accent"
                     >
-                      <span className="shrink-0 text-[10px] leading-4 text-muted-foreground/70">
+                      <span className="shrink-0 text-2xs leading-4 text-muted-foreground/70">
                         {formatEventTime(event.ts)}
                       </span>
                       <span className="shrink-0">
                         <span className={cn(
-                          "inline-block rounded px-1 py-0.5 text-[10px] font-medium leading-none",
-                          event.level === 'error' ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" :
-                          event.level === 'warn' ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400" :
+                          "inline-block rounded px-1 py-0.5 text-2xs font-medium leading-none",
+                          event.level === 'error' ? "bg-destructive/10 text-destructive dark:bg-destructive/15" :
+                          event.level === 'warn' ? "bg-warning/10 text-warning dark:bg-warning/15" :
                           "bg-muted text-muted-foreground"
                         )}>
                           {SERVICE_LABELS[event.service]?.split(" ").slice(-1)[0] || event.service}
@@ -451,7 +451,7 @@ function SyncStatusBar() {
                         <p className="leading-4 text-foreground/80">{event.message}</p>
                         {event.type === 'error' && (
                           <p
-                            className="truncate text-[11px] leading-4 text-red-600/90 dark:text-red-400/90"
+                            className="truncate text-xs leading-4 text-destructive/90"
                             title={event.error}
                           >
                             {summarizeServiceError(event.error)}
@@ -870,11 +870,11 @@ export function SidebarContentPanel({
       case 'coworkers':
         return (
 <SidebarMenuItem key={row.id}>
-      <SidebarMenuButton isActive={activeNav === 'baarasseurs'} onClick={() => onOpenBaarasseurs?.()}>
-        <BriefcaseBusiness className="size-4 shrink-0" />
-        <span className="flex-1 truncate font-medium">{pageLabel(row, 'Coworkers')}</span>
+      <SidebarMenuButton data-djazzi-page="coworkers" isActive={activeNav === 'baarasseurs'} onClick={() => onOpenBaarasseurs?.()}>
+        <DjazziBotsIcon className="size-4 shrink-0" />
+        <span className="flex-1 truncate font-medium">{pageLabel(row, 'Djazzi Bots')}</span>
         {baarasseursUnread > 0 && (
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground" data-no-translate>
+          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground" data-no-translate>
             {baarasseursUnread > 99 ? '99+' : baarasseursUnread}
           </span>
         )}
@@ -884,7 +884,7 @@ export function SidebarContentPanel({
       case 'code':
         return (
 <SidebarMenuItem key={row.id}>
-      <SidebarMenuButton
+      <SidebarMenuButton data-djazzi-page="code"
         data-tour-id="nav-workspaces"
         isActive={activeNav === 'workspaces' || activeNav === 'code'}
         onClick={() => knowledgeActions.openWorkspaceAt()}
@@ -892,7 +892,7 @@ export function SidebarContentPanel({
         <Code2 className="size-4 shrink-0" />
         <span className="flex-1 truncate">{pageLabel(row, 'Code')}</span>
         {hasWorkingProjectSession && (
-          <span role="status" aria-label="Project session working" className="code-working-dot size-2 shrink-0 rounded-full bg-[var(--rowboat-git)]" />
+          <span role="status" aria-label="Project session working" className="code-working-dot size-2 shrink-0 rounded-full bg-identity-8" />
         )}
         <UnreadBadge badge={{ unread: unreadProjectCount, forYou: unreadProjectCount }} direct />
       </SidebarMenuButton>
@@ -911,13 +911,13 @@ export function SidebarContentPanel({
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{pageLabel(row, 'Email')}</span>
           {previewEmail && (
-            <span className="truncate text-[11px] text-muted-foreground">
+            <span className="truncate text-xs text-muted-foreground">
               {formatEmailFrom(previewEmail.from)} · {previewEmail.subject}
             </span>
           )}
         </div>
         {unreadEmailCount > 0 && (
-          <span className="shrink-0 self-center rounded-full bg-sidebar-accent px-1.5 text-[10px] font-medium text-sidebar-accent-foreground tabular-nums">
+          <span className="shrink-0 self-center rounded-full bg-sidebar-accent px-1.5 text-2xs font-medium text-sidebar-accent-foreground tabular-nums">
             {unreadEmailCount}
           </span>
         )}
@@ -933,13 +933,13 @@ export function SidebarContentPanel({
         onClick={onOpenMeetings}
         className={meetingSublabel ? 'h-auto items-start py-1' : undefined}
       >
-        <Mic className={cn('size-4 shrink-0', meetingSublabel && 'mt-1', meetingIsRecording && 'text-red-500')} />
+        <Mic className={cn('size-4 shrink-0', meetingSublabel && 'mt-1', meetingIsRecording && 'text-destructive')} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{pageLabel(row, 'Meetings')}</span>
           {meetingSublabel && (
             <span className={cn(
-              'truncate text-[11px]',
-              meetingIsRecording ? 'text-red-500' : 'text-muted-foreground',
+              'truncate text-xs',
+              meetingIsRecording ? 'text-destructive' : 'text-muted-foreground',
             )}>
               {meetingSublabel}
             </span>
@@ -949,8 +949,8 @@ export function SidebarContentPanel({
       {meetingIsRecording ? (
         <div className="absolute inset-y-0 right-1 flex items-center gap-1.5">
           <span className="relative flex size-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-            <span className="relative inline-flex size-2 rounded-full bg-red-500" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-75" />
+            <span className="relative inline-flex size-2 rounded-full bg-destructive" />
           </span>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -1009,7 +1009,7 @@ export function SidebarContentPanel({
       case 'todo':
         return (
 <SidebarMenuItem key={row.id}>
-      <SidebarMenuButton data-tour-id="nav-home" isActive={activeNav === 'home'} onClick={onOpenHome}>
+      <SidebarMenuButton data-djazzi-page="todo" data-tour-id="nav-home" isActive={activeNav === 'home'} onClick={onOpenHome}>
         <SquareCheckBig className="size-4 shrink-0" />
         <span className="flex-1 truncate">{pageLabel(row, 'Todo')}</span>
       </SidebarMenuButton>
@@ -1019,7 +1019,7 @@ export function SidebarContentPanel({
         return (
           <React.Fragment key={row.id}>
 <SidebarMenuItem>
-      <SidebarMenuButton
+      <SidebarMenuButton data-djazzi-page="routines"
         data-tour-id="nav-agents"
         isActive={activeNav === 'agents'}
         onClick={onOpenBgTasks}
@@ -1030,7 +1030,7 @@ export function SidebarContentPanel({
           <span className="truncate">{pageLabel(row, 'Scheduled tasks')}</span>
           {bgAgentsLabel && (
             <span className={cn(
-              'truncate text-[11px]',
+              'truncate text-xs',
               // DJAZZI(23/11/2026): red only for a routine still running on its schedule, as the label says.
               bgTaskSummaries.some((t) => t.active && t.lastRunError) ? 'text-destructive' : 'text-muted-foreground',
             )}>
@@ -1067,7 +1067,7 @@ export function SidebarContentPanel({
       <SidebarMenuButton ref={connectorsButtonRef} data-tour-id="nav-connectors" onClick={() => setConnectionsSettingsOpen(true)}>
         <Plug className="size-4 shrink-0" />
         <span className="flex-1 truncate">Connectors</span>
-        <AlertTriangle aria-label="A connected account needs attention" className="size-3.5 shrink-0 text-amber-500/90" />
+        <AlertTriangle aria-label="A connected account needs attention" className="size-3.5 shrink-0 text-warning/90" />
       </SidebarMenuButton>
     </SidebarMenuItem>
     )}
@@ -1098,7 +1098,7 @@ export function SidebarContentPanel({
       case 'library':
         return (
 <SidebarMenuItem key={row.id}>
-      <SidebarMenuButton
+      <SidebarMenuButton data-djazzi-page="library"
         data-tour-id="nav-knowledge"
         isActive={activeNav === 'knowledge'}
         onClick={() => knowledgeActions.openKnowledgeView()}
@@ -1108,7 +1108,7 @@ export function SidebarContentPanel({
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{pageLabel(row, 'Library')}</span>
           {knowledgeUpdatedLabel && (
-            <span className="truncate text-[11px] text-muted-foreground">{knowledgeUpdatedLabel}</span>
+            <span className="truncate text-xs text-muted-foreground">{knowledgeUpdatedLabel}</span>
           )}
         </div>
       </SidebarMenuButton>
@@ -1193,14 +1193,14 @@ export function SidebarContentPanel({
               type="button"
               data-tour-id="nav-chats"
               onClick={() => setChatsExpanded((v) => !v)}
-              className="flex w-full items-center gap-1.5 px-3 py-1 text-[13px] text-muted-foreground"
+              className="flex w-full items-center gap-1.5 px-3 py-1 text-sm text-muted-foreground"
             >
               <ChevronRight className={cn('size-3 transition-transform', chatsExpanded && 'rotate-90')} />
               <span className="flex-1 text-left">Chats</span>
             </button>
             {chatsExpanded && (
               recentChats.length === 0 ? (
-                <div className="px-4 pb-2 text-[11.5px] italic text-muted-foreground">
+                <div className="px-4 pb-2 text-xs italic text-muted-foreground">
                   Your recent chats show up here.
                 </div>
               ) : (
@@ -1224,7 +1224,7 @@ export function SidebarContentPanel({
                               }
                             }}
                             onBlur={() => commitChatRename(chat.id)}
-                            className="h-6 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
+                            className="h-6 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 text-base outline-none focus:ring-1 focus:ring-ring"
                           />
                         </div>
                       ) : (
@@ -1251,7 +1251,7 @@ export function SidebarContentPanel({
                                   type="button"
                                   aria-label="Chat options"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/menu-item:opacity-100 data-[state=open]:opacity-100"
+                                  className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/menu-item:opacity-100 data-[state=open]:opacity-100"
                                 >
                                   <MoreVertical className="size-4" />
                                 </button>
@@ -1313,7 +1313,7 @@ export function SidebarContentPanel({
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
-                className="bg-destructive text-white hover:bg-destructive/90"
+                className="bg-destructive text-on-color hover:bg-destructive/90"
                 onClick={() => {
                   if (deleteChatTarget) onDeleteRun?.(deleteChatTarget.id)
                   setDeleteChatTarget(null)
@@ -1340,21 +1340,21 @@ export function SidebarContentPanel({
           return (
             <div className="px-3 py-2">
               <Popover open={creditPopoverOpen} onOpenChange={setCreditPopoverOpen}>
-                <div className="flex items-center justify-between rounded-lg border border-red-500/50 bg-red-500/10 px-3 py-2">
+                <div className="flex items-center justify-between rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2">
                   <PopoverTrigger asChild>
                     <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                      <AlertTriangle className="size-4 shrink-0 text-red-500" />
+                      <AlertTriangle className="size-4 shrink-0 text-destructive" />
                       <div className="min-w-0">
-                        <span className="text-xs font-medium capitalize text-sidebar-foreground">
+                        <span className="text-sm font-medium capitalize text-sidebar-foreground">
                           {currentBillingPlan?.displayName ?? (billing.subscriptionPlanId ? 'Unknown' : 'No plan')}
                         </span>
-                        <p className="text-[10px] text-red-500">Out of credits</p>
+                        <p className="text-2xs text-destructive">Out of credits</p>
                       </div>
                     </button>
                   </PopoverTrigger>
                   <button
                     onClick={() => openPlans()}
-                    className="shrink-0 rounded-md bg-sidebar-foreground/10 px-2.5 py-1 text-[11px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-foreground/20"
+                    className="shrink-0 rounded-md bg-sidebar-foreground/10 px-2.5 py-1 text-xs font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-foreground/20"
                   >
                     {upgradeLabel}
                   </button>
@@ -1363,10 +1363,10 @@ export function SidebarContentPanel({
                   <PopoverArrow className="fill-popover" />
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-red-500/15 text-red-500">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-destructive/15 text-destructive">
                         <CircleAlert className="size-4" />
                       </span>
-                      <h4 className="text-sm font-bold text-foreground">You&apos;ve run out of credits</h4>
+                      <h4 className="text-base font-bold text-foreground">You&apos;ve run out of credits</h4>
                     </div>
                     <button
                       type="button"
@@ -1377,12 +1377,12 @@ export function SidebarContentPanel({
                       <X className="size-4" />
                     </button>
                   </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
+                  <p className="mt-2 text-sm text-muted-foreground">
                     Upgrade your plan to continue using all features.
                   </p>
                   <button
                     onClick={() => { openPlans(); setCreditPopoverOpen(false) }}
-                    className="mt-3 w-full rounded-md bg-red-500 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-red-600"
+                    className="mt-3 w-full rounded-md bg-destructive px-3 py-1.5 text-sm font-medium text-on-color transition-colors hover:bg-destructive"
                   >
                     Upgrade now
                   </button>
@@ -1400,7 +1400,7 @@ export function SidebarContentPanel({
           <button
             onClick={handleRowboatLogin}
             disabled={loggingIn}
-            className="flex w-full items-center justify-center rounded-lg border border-sidebar-border bg-sidebar-accent/20 px-3 py-2.5 text-xs font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/40 disabled:opacity-50"
+            className="flex w-full items-center justify-center rounded-lg border border-sidebar-border bg-sidebar-accent/20 px-3 py-2.5 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/40 disabled:opacity-50"
           >
             {loggingIn ? 'Signing in…' : 'Sign in to Rowboat'}
           </button>
@@ -1409,12 +1409,12 @@ export function SidebarContentPanel({
       {/* Bottom: who is signed in, the tour and the settings (Djazzi, 02/10/2026). */}
       <div className="border-t border-border px-2 py-2">
         <div className="flex items-center gap-2 px-1">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold uppercase text-primary-foreground">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold uppercase text-primary-foreground">
             {(billing?.userEmail ?? '?').slice(0, 2)}
           </span>
           <div className="min-w-0 flex-1 leading-tight">
-            <div className="truncate text-xs font-medium text-sidebar-foreground">{billing?.userEmail ?? ''}</div>
-            {currentBillingPlan?.displayName && <div className="truncate text-[11px] text-muted-foreground">{currentBillingPlan.displayName}</div>}
+            <div className="truncate text-sm font-medium text-sidebar-foreground">{billing?.userEmail ?? ''}</div>
+            {currentBillingPlan?.displayName && <div className="truncate text-xs text-muted-foreground">{currentBillingPlan.displayName}</div>}
           </div>
           {isRowboatConnected && billing && (
             <UsagePopover

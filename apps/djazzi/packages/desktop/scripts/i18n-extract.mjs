@@ -43,7 +43,7 @@ export function isProse(s) {
   if (/\b(flex|grid|px-|py-|text-|bg-|rounded|border|items-|justify-|gap-|w-|h-)\S*/.test(s) && !/[.!?]$/.test(s)) return false; // Tailwind
   if (/^[A-Z_]+$/.test(s)) return false; // CONSTANTS
   if (/^@keyframes |\{[^}]*:[^}]*\}/.test(s)) return false; // CSS in a <style>, never translated
-  if (/^(rgba?|hsla?|url|translate3d|calc)\(|^</.test(s)) return false; // CSS values, HTML built in code
+  if (/^(rgba?|hsla?|url|translate3d|calc|var|color-mix)\(|^</.test(s)) return false; // CSS values (var() since the theme of 07/12/2026), HTML built in code
   if (/!/.test(s) && s.split(' ').every((w) => /^[a-z0-9:.-]+!$/.test(w))) return false; // Tailwind with ! modifiers
   return true;
 }

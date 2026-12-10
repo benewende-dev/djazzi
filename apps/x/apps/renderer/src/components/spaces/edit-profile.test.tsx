@@ -9,6 +9,11 @@ import type { spaces } from '@x/shared'
 const apply = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-space-members', () => ({ applyProfileUpdate: apply, usePeopleOnline: () => new Set(['me', 'other']) }))
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+// jsdom draws no canvas: the crop step (image-crop-dialog.tsx, 2026-12-07) hands back a fixed square.
+vi.mock('./image-crop-dialog', () => ({
+    ImageCropDialog: ({ onCropped }: { onCropped: (image: { bytes: string; mime: 'image/png'; preview: string }) => void }) =>
+        <button type="button" onClick={() => onCropped({ bytes: 'AQID', mime: 'image/png', preview: 'data:image/png;base64,AQID' })}>Use image</button>,
+}))
 const member = { id: 'me', displayName: 'Harsh', title: 'Engineer', role: 'member', kind: 'human' } as spaces.Member
 const invoke = vi.fn()
 const close = vi.fn()
@@ -46,9 +51,9 @@ describe('profile editing', () => {
     it('uploads a chosen photo only on Save', async () => {
         render(<EditProfile orgId="upload-org" onClose={close} />)
         await screen.findByLabelText('Display name')
-        const file = new File(['png'], 'photo.png', { type: 'image/png' })
-        Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([1, 2, 3]).buffer })
-        fireEvent.change(screen.getByLabelText('Profile photo'), { target: { files: [file] } })
+        fireEvent.change(screen.getByLabelText('Profile photo'), { target: { files: [new File(['png'], 'photo.png', { type: 'image/png' })] } })
+        // The stand-in sits outside the profile dialog, which hides it from the accessibility tree.
+        fireEvent.click(await screen.findByRole('button', { name: 'Use image', hidden: true }))
         await screen.findByAltText('Profile preview')
         expect(invoke.mock.calls.some(([channel]) => channel === 'spaces:setAvatar')).toBe(false)
         fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
@@ -64,14 +69,12 @@ describe('profile editing', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
         await waitFor(() => expect(close).toHaveBeenCalled())
     })
-    it('rejects blank names and oversized or unsupported photos before sending', async () => {
+    it('rejects blank names and unsupported photos before sending', async () => {
         render(<EditProfile orgId="org" onClose={close} />)
         fireEvent.change(await screen.findByLabelText('Display name'), { target: { value: '  ' } })
         expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
         fireEvent.change(screen.getByLabelText('Profile photo'), { target: { files: [new File(['x'], 'x.svg', { type: 'image/svg+xml' })] } })
         expect(screen.getByRole('alert')).toHaveTextContent('PNG, JPEG')
-        fireEvent.change(screen.getByLabelText('Profile photo'), { target: { files: [new File([new Uint8Array(1024 * 1024 + 1)], 'x.png', { type: 'image/png' })] } })
-        expect(screen.getByRole('alert')).toHaveTextContent('smaller than 1 MB')
         expect(invoke.mock.calls.every(([channel]) => channel !== 'spaces:setAvatar')).toBe(true)
     })
     it('does not remove a photo until Save', async () => {
@@ -110,14 +113,10 @@ it('opens a DM with another member from the profile panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Message' }))
     expect(openDirect).toHaveBeenCalledWith('profile-org', 'other')
 })
-it('offers no Message for someone else’s agent, no Mention when its seat here is the owner’s alone, and both to its owner (2026-11-09)', () => {
-    const agent = { id: 'claude', displayName: 'Claude Code', kind: 'agent', agentConnection: 'local', invocableBy: 'owner', ownerId: 'owner' } as spaces.Member
+it('offers no Mention or Message for someone else’s personal agent, and both to its owner (2026-10-30)', () => {
+    const agent = { id: 'claude', displayName: 'Claude Code', role: 'member', kind: 'agent', agentConnection: 'local', personal: true, ownerId: 'owner' } as spaces.Member
     profile(agent, 'me')
     expect(screen.queryByRole('button', { name: 'Mention' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Message' })).not.toBeInTheDocument()
-    cleanup()
-    profile({ ...agent, invocableBy: 'members' } as spaces.Member, 'me')
-    expect(screen.getByRole('button', { name: 'Mention' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Message' })).not.toBeInTheDocument()
     cleanup()
     profile(agent, 'owner')

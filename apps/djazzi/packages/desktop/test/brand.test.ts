@@ -106,8 +106,9 @@ describe('apply on this checkout', () => {
     const footer = '{/* Bottom: who is signed in';
     expect(branded.slice(branded.indexOf(footer))).toBe(original.slice(original.indexOf(footer)));
     // DJAZZI(07/11/2026): no Chat/Work switch; the everyday pages, then « More ».
-    expect(branded).toContain("['coworkers', 'routines', 'code', 'todo', 'library']");
-    expect(branded).toContain("['email', 'meetings', 'prompts']");
+    // 30/11/2026: Email, Code and Djazzi Bots first, the order of the phone's bar.
+    expect(branded).toContain("['email', 'code', 'coworkers', 'routines', 'todo', 'library']");
+    expect(branded).toContain("['meetings', 'prompts']");
     expect(branded).not.toContain("workspace.mode === 'work'");
     expect(branded).not.toContain('<SpacesSidebarSection');
     // 23/11/2026: the groups are a section of the one sidebar, not an entry under More.
@@ -256,7 +257,7 @@ describe('apply on a Windows checkout', () => {
       const composer = fs.readFileSync(path.join(root, 'apps/x/apps/renderer/src/components/chat-input-with-mentions.tsx'), 'utf8');
       expect(composer).toContain('callRequiresSession?: boolean');
       expect(composer).toContain('<ChatInputInner callRequiresSession={callRequiresSession}');
-      expect(composer).toContain('rounded-[18px]');
+      expect(composer).toContain('rounded-2xl');
       const app = fs.readFileSync(path.join(root, 'apps/x/apps/renderer/src/App.tsx'), 'utf8');
       expect(app).toContain('<DesktopWorkGate');
       expect(app).toContain('WORK_VOICE_HOLDER');

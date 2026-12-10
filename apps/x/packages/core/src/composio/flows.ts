@@ -1,4 +1,3 @@
-import { openExternalUrl } from '../auth/url-opener.js';
 import { composioConnectBus } from '../auth/connector-events.js';
 import { openLoopback } from '../auth/loopback-server.js';
 import * as composioClient from '../composio/client.js';
@@ -8,6 +7,8 @@ import { CURATED_TOOLKIT_SLUGS } from '@x/shared/dist/composio.js';
 import type { LocalConnectedAccount, Toolkit } from '../composio/types.js';
 import { triggerSync as triggerGmailSync } from '../knowledge/sync_gmail.js';
 import { triggerSync as triggerCalendarSync } from '../knowledge/sync_calendar.js';
+import { triggerSync as triggerOutlookSync } from '../knowledge/sync_outlook.js';
+import { triggerSync as triggerOutlookCalendarSync } from '../knowledge/sync_outlook_calendar.js';
 
 const REDIRECT_URI = 'http://localhost:8081/oauth/callback';
 
@@ -129,10 +130,12 @@ export async function initiateConnection(toolkitSlug: string): Promise<{
         // Set up callback server
         const timeoutRef: { current: NodeJS.Timeout | null } = { current: null };
         let callbackHandled = false;
-        const server = await openLoopback(8081, async () => {
+        const pollRef: { current: NodeJS.Timeout | null } = { current: null };
+        const settle = async () => {
             // Guard against duplicate callbacks (browser may send multiple requests)
             if (callbackHandled) return;
             callbackHandled = true;
+            if (pollRef.current) clearInterval(pollRef.current);
             // OAuth callback received - sync the account status
             try {
                 const accountStatus = await composioClient.getConnectedAccount(connectedAccountId);
@@ -147,6 +150,11 @@ export async function initiateConnection(toolkitSlug: string): Promise<{
                     }
                     if (toolkitSlug === 'googlecalendar') {
                         triggerCalendarSync();
+                    }
+                    // DJAZZI(03/12/2026): Outlook through Composio is the mailbox and calendar (composio/djazzi-outlook-proxy.ts).
+                    if (toolkitSlug === 'outlook') {
+                        triggerOutlookSync();
+                        triggerOutlookCalendarSync();
                     }
                 } else {
                     emitComposioEvent({
@@ -167,12 +175,28 @@ export async function initiateConnection(toolkitSlug: string): Promise<{
                 server.close();
                 if (timeoutRef.current) clearTimeout(timeoutRef.current);
             }
-        });
+        };
+        const server = await openLoopback(8081, settle);
+
+        // DJAZZI(28/11/2026): the browser may not come back to this machine's
+        // loopback (the app runs on the account's online instance, the person
+        // signs in on their phone or computer). Composio is asked meanwhile:
+        // the flow ends as soon as the connection is no longer pending.
+        pollRef.current = setInterval(() => {
+            if (callbackHandled || activeFlows.get(toolkitSlug)?.connectedAccountId !== connectedAccountId) {
+                if (pollRef.current) clearInterval(pollRef.current);
+                return;
+            }
+            void composioClient.getConnectedAccount(connectedAccountId).then((current) => {
+                if (current.status !== 'INITIATED' && current.status !== 'INITIALIZING') void settle();
+            }).catch(() => { /* asked again at the next tick */ });
+        }, 3000);
 
         // Timeout for abandoned flows (5 minutes)
         const cleanupTimeout = setTimeout(() => {
             if (activeFlows.has(toolkitSlug)) {
                 console.log(`[Composio] Cleaning up abandoned flow for ${toolkitSlug}`);
+                if (pollRef.current) clearInterval(pollRef.current);
                 activeFlows.delete(toolkitSlug);
                 server.close();
                 emitComposioEvent({
@@ -193,8 +217,10 @@ export async function initiateConnection(toolkitSlug: string): Promise<{
             timeout: cleanupTimeout,
         });
 
-        // Open browser for OAuth
-        void openExternalUrl(redirectUrl);
+        // DJAZZI(29/11/2026): no browser is opened from here. The app lists the
+        // browsers installed and the person picks one (renderer
+        // lib/connect-link-help.tsx): an ad blocker in the default one may cut
+        // Composio's consent page (docs/djazzi/DIVERGENCES.md).
 
         return {
             success: true,

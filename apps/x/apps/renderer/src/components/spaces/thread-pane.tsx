@@ -1,10 +1,14 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
+import { HuddleMessageCard } from '@/components/spaces/huddle-message'
+import { useHuddleCard } from '@/hooks/use-huddle-card'
+import { HuddleDoneLine, HuddleMoreLine, HuddleTaskCard } from '@/components/spaces/huddle-task-card'
+import { huddleDoneIn, parseHuddleMore, parseHuddleTasks, withHuddleMore, type HuddleTaskItem } from '@/lib/huddle-tasks'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { useSpaceAccess, ArchivedNotice } from '@/lib/spaces-access'
+import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowLeft, ArrowUp, Bell, BellOff, Bot, FileText, Link as LinkIcon, Loader2, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, Loader2, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
@@ -18,8 +22,13 @@ import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spac
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
 import { MemberName, MemberText } from '@/components/spaces/member-text'
+import { CalendarCard } from '@/components/spaces/calendar-card'
+import { TaskCard } from '@/components/spaces/task-card'
+import { ChartProposalCard } from '@/components/spaces/chart-proposal-card'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { MessageRow, NewDivider, TypingIndicator } from '@/components/spaces/message-row'
+import { AgentActivity } from '@/components/spaces/invocation-lines'
+import { useAgentsAtWork } from '@/hooks/use-message-invocations'
 import type { ChatMessage, SpacePresence } from '@/hooks/use-space-chat'
 import { buildPendingMessage, getThreadSnapshot, ingestTopic, putThreadSnapshot, removeTopicByRoot, updateStreamMessage, usePresenceSender } from '@/hooks/use-space-chat'
 import { useTopicAgentPermissionWait } from '@/hooks/use-topic-agent-permission'
@@ -47,7 +56,7 @@ import { PollDialogHost } from '@/components/spaces/poll-dialog'
 import { applyPollVote, myPollVotes, postPoll } from '@/lib/spaces-poll'
 import { attributionLabel, formatFeedTime, resolveMentions, shortId } from '@/lib/spaces-presentation'
 import { formatScheduleTime, parseRemindArgs } from '@/lib/spaces-schedule'
-import { getThreadReadState, markThreadRead, noteThread, useReadStateVersion } from '@/lib/spaces-read-state'
+import { getThreadFollowState, getThreadReadState, markThreadRead, noteThread, noteThreadFollowState, useReadStateVersion, type ThreadFollowState } from '@/lib/spaces-read-state'
 import { toggleSaved, useSaved } from '@/lib/spaces-saved'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
 import { openResponseChat } from '@/lib/spaces-response-chat'
@@ -68,7 +77,7 @@ const NEW_FADE_MS = 800
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames, refreshTick,
-    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true,
+    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true, taskId,
 }: {
     org: OrgWithSpaces
     space: spaces.Space
@@ -102,8 +111,15 @@ export function ThreadPane({
     onFolding?: (busy: boolean) => void
     /** False while kept mounted but off screen (read mode, hidden Spaces view) — no presence, no read marks. */
     visible?: boolean
+    /**
+     * The task whose thread this is, when it is drawn under the task
+     * (2026-12-01, "pods, org charts and tasks"): a reply is addressed to the
+     * task and Harbor finds its thread, and the task's own card is left out,
+     * since the task is what is above it.
+     */
+    taskId?: string
 }) {
-    const { writable } = useSpaceAccess()
+    const { member, writable } = useSpaceAccess()
     // The cached copy from the last open — plus any replies that streamed in
     // live while the pane was closed. Seeding paints the whole thread in the
     // first frame; the fetch below reconciles right behind it. A PARTIAL
@@ -144,7 +160,7 @@ export function ThreadPane({
     const parkedTopRef = useRef<number | null>(null)
     /** Composer prefill (quote-reply, mention-from-profile); a new nonce re-applies it. */
     const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean } | null>(null)
-    const { onType } = usePresenceSender(org.id, space.id, rootMessageId, visible)
+    const { onType } = usePresenceSender(org.id, space.id, rootMessageId, visible && member)
     // The plain-text faces (quotes, titles, copies) name a space token by its current name.
     const spaceNames = useSpaceNames(org.id)
 
@@ -291,6 +307,8 @@ export function ThreadPane({
             readOffset: res.readOffset,
             ...(res.root.lastReplyOffset !== undefined ? { lastReplyOffset: res.root.lastReplyOffset } : {}),
         })
+        // Follow and the bell (2026-12-07); an older org sends no state, and its `following` is the bell.
+        if (res.state) noteThreadFollowState(org.id, space.id, rootMessageId, res.state, res.readOffset)
     }
     useEffect(() => {
         let cancelled = false
@@ -329,7 +347,7 @@ export function ThreadPane({
                     setHasMore(res.hasMore)
                 }
                 setLoaded(true)
-                if (visibleRef.current) markThreadRead(org.id, space.id, rootMessageId, newestOffset(res.messages, res.root.offset))
+                if (member && visibleRef.current) markThreadRead(org.id, space.id, rootMessageId, newestOffset(res.messages, res.root.offset))
             })
             .catch(() => {})
         return () => {
@@ -354,7 +372,7 @@ export function ThreadPane({
     // Marks only advance, so a detached window never regresses one, and
     // paging forward (or snapping back) moves it on.
     useEffect(() => {
-        if (visible && loaded && root) markThreadRead(org.id, space.id, rootMessageId, newestOffset(messages, root.offset))
+        if (member && visible && loaded && root) markThreadRead(org.id, space.id, rootMessageId, newestOffset(messages, root.offset))
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [visible, loaded, org.id, space.id, rootMessageId, messages.length, hasMoreAfter])
 
@@ -426,7 +444,7 @@ export function ThreadPane({
     const ownActivity = useSpaceAgentActivity(org.id, space.id)
     // Your own agent, blocked mid-turn on a tool permission: surface it here
     // instead of letting it idle behind a "working…" spinner (or silence).
-    const permissionWait = useTopicAgentPermissionWait(org.id, space.id, rootMessageId, visible)
+    const permissionWait = useTopicAgentPermissionWait(org.id, space.id, rootMessageId, visible && member)
     // While blocked, the amber pill replaces the own-agent spinner.
     const spinningAgents = permissionWait.length > 0 ? workingAgents.filter((id) => id !== org.memberId) : workingAgents
 
@@ -530,9 +548,12 @@ export function ThreadPane({
         const el = scrollRef.current
         if (el && parkedTopRef.current === null && !pendingJumpRef.current && !hasMoreAfterRef.current) el.scrollTop = el.scrollHeight
     }
-    const typingCount = presence.typing.get(rootMessageId)?.length ?? 0
+    // An agent at work has its row at the end of the thread; its own typing would say it twice (2026-12-07).
+    const agentsAtWork = useAgentsAtWork(rootMessageId)
+    const typingIds = (presence.typing.get(rootMessageId) ?? []).filter((id) => !agentsAtWork.includes(id))
+    const typingCount = typingIds.length
     // hasMoreAfter: re-attaching (the snap back to latest) pins the head page's bottom.
-    useLayoutEffect(pinBottom, [loaded, root?.id, messages.length, spinningAgents.length, permissionWait.length, typingCount, hasMoreAfter])
+    useLayoutEffect(pinBottom, [loaded, root?.id, messages.length, spinningAgents.length, permissionWait.length, typingCount, agentsAtWork.length, hasMoreAfter])
     useEffect(() => {
         const el = scrollRef.current
         const content = contentRef.current
@@ -601,25 +622,27 @@ export function ThreadPane({
     }
 
     /** What @rowboat and sessions call this conversation. */
+    const rootCard = useHuddleCard(root)
     const threadLabel = topic?.title ?? threadLabelOf(root?.body ?? '')
 
-    // Following (org-owned read state): only a followed thread badges you.
-    // The org follows you in when you reply, when someone replies to your
-    // root, or when you are mentioned; this is the manual override.
+    // Follow and notify (2026-12-07, "follow and notify" in rowboat; YouTube's
+    // subscribe and bell): Follow is whether the thread is in your world at
+    // all (the stream, the rail), the bell whether every reply pings and
+    // badges you. One state, one write; unfollowing takes the bell with it,
+    // and the bell follows. The org puts the bell on when you reply, when
+    // someone replies to your root, or when you are mentioned.
     useReadStateVersion()
-    const following = getThreadReadState(org.id, space.id, rootMessageId)?.following ?? false
-    const toggleFollow = async () => {
-        const next = !following
+    const followState = getThreadFollowState(org.id, space.id, rootMessageId)
+    const following = followState === 'notify'
+    const setFollowState = async (next: ThreadFollowState) => {
+        const previous = followState
         const current = getThreadReadState(org.id, space.id, rootMessageId)
-        noteThread(org.id, space.id, rootMessageId, {
-            following: next,
-            readOffset: current?.readOffset ?? null,
-            ...(root?.lastReplyOffset !== undefined ? { lastReplyOffset: root.lastReplyOffset } : {}),
-        })
+        noteThreadFollowState(org.id, space.id, rootMessageId, next, current?.readOffset ?? null)
         try {
-            const res = await invokeSpace('spaces:followThread', { orgId: org.id, spaceId: space.id, rootMessageId, following: next })
-            noteThread(org.id, space.id, rootMessageId, { following: res.following, readOffset: res.readOffset })
+            const res = await invokeSpace('spaces:followThread', { orgId: org.id, spaceId: space.id, rootMessageId, state: next })
+            noteThreadFollowState(org.id, space.id, rootMessageId, res.state ?? (res.following ? 'notify' : 'followed'), res.readOffset)
         } catch (err) {
+            noteThreadFollowState(org.id, space.id, rootMessageId, previous, current?.readOffset ?? null)
             toast(err instanceof Error ? err.message : 'Could not update following', 'error')
         }
     }
@@ -633,7 +656,7 @@ export function ThreadPane({
         () => (hasMoreAfter || !root ? [] : [root, ...messages.filter((m) => !m.pending && !m.failed)]),
         [hasMoreAfter, root, messages],
     )
-    const followUp = useFollowUpAgent(org.id, space.id, rootMessageId, org.memberId, followUpThread)
+    const followUp = useFollowUpAgent(org.id, space.id, rootMessageId, org.memberId, followUpThread, space)
     const [peopleOnly, setPeopleOnly] = useState(false)
     const [draftMentions, setDraftMentions] = useState(false)
 
@@ -653,7 +676,8 @@ export function ThreadPane({
         }
         const pending = buildPendingMessage(space.id, org.memberId, body, rootMessageId)
         setMessages((prev) => [...prev, pending])
-        void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, threadRoot: rootMessageId, body, ...agentOptionsPayload(agent), ...(toPeople ? { peopleOnly: true } : {}) })
+        // Harbor takes one address: the task, or the thread's root.
+        void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, ...(taskId ? { taskId } : { threadRoot: rootMessageId }), body, ...agentOptionsPayload(agent), ...(toPeople ? { peopleOnly: true } : {}) })
             .then((result) => {
                 noteInvocations(org.id, space.id, result.invocations)
                 setMessages((prev) => {
@@ -983,6 +1007,8 @@ export function ThreadPane({
 
     // The stop square beside your working chip: cancel the run from here.
     // The chip clears when the cancelled turn releases its presence lease.
+    // "Done" lines opened back into the replies they stand for.
+    const [openDone, setOpenDone] = useState<ReadonlySet<string>>(new Set())
     const [stopping, setStopping] = useState(false)
     const stopRowboat = async () => {
         setStopping(true)
@@ -999,6 +1025,11 @@ export function ThreadPane({
     // Replies with compaction and the New line. Deleted replies disappear
     // (nothing anchors to a reply, so no tombstone row is needed here).
     const visibleReplies = replies.filter((m) => !m.deletedAt)
+    // A huddle's tasks are their card, and the agent's replies that only say one is done are a line (2026-12-01).
+    const huddleTasks = visibleReplies.reduce<{ message: spaces.Message; agentId: string; tasks: HuddleTaskItem[] } | null>((found, message) => {
+        const parsed = found ? null : parseHuddleTasks(message.body)
+        return parsed ? { message, agentId: parsed.agentId, tasks: withHuddleMore(parsed, visibleReplies, message.offset) } : found
+    }, null)
     const rows: ReactNode[] = []
     let prev: spaces.Message | undefined
     let newShown = false
@@ -1008,11 +1039,27 @@ export function ThreadPane({
             newShown = true
             prev = undefined
         }
+        const isTasks = message.id === huddleTasks?.message.id
+        const more = huddleTasks && !isTasks && message.offset > huddleTasks.message.offset && message.author.memberId !== huddleTasks.agentId && !openDone.has(message.id) && !message.pending && !message.failed && !message.reactions?.length ? parseHuddleMore(message.body) : null
+        if (more && more.agentId === huddleTasks?.agentId) {
+            rows.push(<HuddleMoreLine key={message.id} message={message} title={more.task.title} name={message.author.memberId === org.memberId ? 'You' : memberNames.get(message.author.memberId) ?? 'Someone'} onOpen={() => setOpenDone(new Set([...openDone, message.id]))} />)
+            prev = undefined
+            continue
+        }
+        if (huddleTasks && !isTasks && message.author.memberId === huddleTasks.agentId && message.offset > huddleTasks.message.offset && !openDone.has(message.id) && !message.reactions?.length) {
+            const { done, only } = huddleDoneIn(message.body, huddleTasks.tasks)
+            if (only) {
+                rows.push(<HuddleDoneLine key={message.id} message={message} titles={done.map((d) => d.task.title)} name={memberNames.get(huddleTasks.agentId) ?? 'The agent'} onOpen={() => setOpenDone(new Set([...openDone, message.id]))} />)
+                prev = undefined
+                continue
+            }
+        }
         rows.push(
             <MessageRow
                 orgId={org.id}
                 visible={visible}
                 key={message.id}
+                card={isTasks ? <HuddleTaskCard orgId={org.id} message={message} replies={visibleReplies} memberNames={memberNames} /> : undefined}
                 message={message}
                 memberNames={memberNames}
                 spaceNames={spaceNames}
@@ -1035,29 +1082,37 @@ export function ThreadPane({
                 dense
             />,
         )
-        prev = message
+        prev = isTasks ? undefined : message
     }
 
-    const typingNames = (presence.typing.get(rootMessageId) ?? []).map((id) => memberNames.get(id) ?? id)
+    const typingNames = typingIds.map((id) => memberNames.get(id) ?? id)
     const parentName = root ? memberNames.get(root.author.memberId) ?? root.author.memberId : ''
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
     const replyCountLabel = Math.max(visibleReplies.length, root?.replyCount ?? 0)
+    // The header's title and its kind (2026-12-07): a plain thread is named by its first line.
+    const paneTitle = topic ? topic.title : session ? session.title : root ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
+    const kindLabel = topic ? 'Discussion' : session ? 'Session' : taskId ? 'Task' : null
 
     return (
         // Spaces redesign (2026-10-21): spaces-thread-pane slides the pane in from the right on mount.
         <div className="spaces-thread-pane flex h-full min-h-0 flex-col bg-background">
             <div className="spaces-pane-header flex shrink-0 items-center gap-1.5 border-b border-border">
+                {/* The header names the thread (2026-12-07, "thread name should be the main
+                    title" in rowboat): on its own, a breadcrumb back to the space
+                    ("<- Messages" read as confusing), then the name, then what kind of
+                    thread it is as a pill. */}
                 {showBack && (
                     <>
-                        <Button variant="ghost" size="xs" className="gap-1 bg-primary/10 px-2 font-semibold text-primary hover:bg-primary/15 hover:text-primary" onClick={onBack} title="Back to Messages (Esc)" aria-label="Back to messages">
-                            <ArrowLeft className="size-3.5" /> Messages
-                        </Button>
-                        <span className="h-4 w-px shrink-0 bg-border" />
+                        <button type="button" onClick={onBack} title={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
+                            className="flex min-w-0 max-w-[12rem] shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-base text-muted-foreground hover:bg-accent/60 hover:text-foreground">
+                            {space.kind === 'direct' ? null : space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
+                            <span className="truncate">{space.kind === 'direct' ? 'Conversation' : space.name}</span>
+                        </button>
+                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
                     </>
                 )}
-                <span className="pl-1 text-[15px] font-semibold">{topic ? 'Discussion' : session ? 'Session' : 'Thread'}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                <span className="flex min-w-0 shrink items-center gap-2 pl-1">
                     {editingTitle !== null ? (
                         <input
                             autoFocus
@@ -1069,14 +1124,15 @@ export function ThreadPane({
                             }}
                             onBlur={() => setEditingTitle(null)}
                             placeholder={titleFor === 'session' ? 'Session title' : topic ? 'Discussion goal' : 'What needs to get resolved?'}
-                            className="w-full min-w-0 rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 text-xs text-foreground outline-none"
+                            className="w-72 min-w-0 rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 text-base text-foreground outline-none"
                         />
                     ) : (
-                        <>
-                            {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : 'from a message'}
-                            {groups.length > 0 ? ` · ${groups.length} ${groups.length === 1 ? 'file' : 'files'} changed` : ''}
-                        </>
+                        <span className="min-w-0 truncate text-base font-semibold text-foreground" title={paneTitle}>
+                            {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
+                        </span>
                     )}
+                    {kindLabel && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{kindLabel}</span>}
+                    {groups.length > 0 && <span className="shrink-0 text-sm text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
                 </span>
                 {topic?.documentAssetId && (() => {
                     // The org projects the link as an id even while the file is
@@ -1088,7 +1144,7 @@ export function ThreadPane({
                             disabled={!linked}
                             onClick={() => onOpenFile(topic.documentAssetId!)}
                             title={linked ? `Open ${linked.path} beside this discussion` : 'The linked file is in Trash'}
-                            className="inline-flex h-6 max-w-[12rem] shrink-0 items-center gap-1 rounded-md border border-border bg-background px-1.5 text-[11px] text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-60 disabled:hover:bg-background"
+                            className="inline-flex h-6 max-w-[12rem] shrink-0 items-center gap-1 rounded-md border border-border bg-background px-1.5 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-60 disabled:hover:bg-background"
                         >
                             <FileText className="size-3 shrink-0" />
                             <span className="truncate font-mono">{linked ? linked.path.split('/').pop() : 'linked file'}</span>
@@ -1105,15 +1161,34 @@ export function ThreadPane({
                     </Button>
                 )}
                 {root && (
-                    <Button
-                        variant="ghost"
-                        size="xs"
-                        className={cn('gap-1 px-2', following ? 'text-foreground' : 'text-muted-foreground')}
-                        onClick={() => void toggleFollow()}
-                        title={following ? 'Following — new replies here badge you. Click to stop.' : 'Follow — new replies here will badge you.'}
-                    >
-                        {following ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />} {following ? 'Following' : 'Follow'}
-                    </Button>
+                    <>
+                        <Button
+                            variant="ghost"
+                            size="xs"
+                            className={cn('gap-1 px-2', followState === 'unfollowed' ? 'text-muted-foreground' : 'text-foreground')}
+                            disabled={!member} onClick={() => void setFollowState(followState === 'unfollowed' ? 'followed' : 'unfollowed')}
+                            aria-pressed={followState !== 'unfollowed'}
+                            title={followState === 'unfollowed'
+                                ? 'Follow: show this thread in your messages and sidebar again'
+                                : 'Following: this thread shows in your messages and sidebar. Unfollow to hide it, and its notifications, from you'}
+                        >
+                            {/* The button's gap spaces icon and word; no text space beside it (2026-12-07, "alignments are off" in rowboat). */}
+                            {followState === 'unfollowed' ? <Plus className="size-3.5" /> : <Check className="size-3.5" />}
+                            <span>{followState === 'unfollowed' ? 'Follow' : 'Following'}</span>
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="xs"
+                            className={cn('px-1.5', following ? 'text-foreground' : 'text-muted-foreground')}
+                            disabled={!member} onClick={() => void setFollowState(following ? 'followed' : 'notify')}
+                            aria-pressed={following} aria-label={following ? 'Notifications on' : 'Notifications off'}
+                            title={following
+                                ? 'Notifications on: every reply here notifies you. Click to turn off'
+                                : 'Notify me of every reply here'}
+                        >
+                            {following ? <BellRing className="size-3.5" /> : <BellOff className="size-3.5" />}
+                        </Button>
+                    </>
                 )}
                 {session && !root?.archived && (
                     <Button variant="ghost" size="xs" className="gap-1 px-2 text-muted-foreground" disabled={!writable} onClick={() => void archiveThread(true)}
@@ -1121,7 +1196,7 @@ export function ThreadPane({
                         <CircleCheck className="size-3.5" /> End session
                     </Button>
                 )}
-                {(topic ? topic.archived : root?.archived) && <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10.5px] text-muted-foreground">{session ? 'ended' : 'archived'}</span>}
+                {(topic ? topic.archived : root?.archived) && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{session ? 'ended' : 'archived'}</span>}
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" aria-label="Thread options" className="size-8 shrink-0 text-muted-foreground"><MoreHorizontal className="size-4" /></Button>
@@ -1177,7 +1252,8 @@ export function ThreadPane({
                                 )}
                             </>
                         )}
-                        {!showBack && (
+                        {/* Under a task there is nothing to close: the thread is part of the task's view (2026-12-01). */}
+                        {!showBack && !taskId && (
                             <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onClick={onBack}><X className="size-3.5 mr-2" /> Close</DropdownMenuItem>
@@ -1197,7 +1273,7 @@ export function ThreadPane({
                         {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
                     </Button>
                 )}
-                {!showBack && (
+                {!showBack && !taskId && (
                     <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" onClick={onBack} aria-label="Close thread">
                         <X className="size-4" />
                     </Button>
@@ -1244,7 +1320,7 @@ export function ThreadPane({
                 }}
             >
                 <div ref={contentRef}>
-                {!loaded && !root && <div className="px-2 py-2 text-sm text-muted-foreground">Loading…</div>}
+                {!loaded && !root && <div className="px-2 py-2 text-base text-muted-foreground">Loading…</div>}
 
                 {/* Reply-to-activity-row provenance: the change this root answers. */}
                 {anchorChange && (
@@ -1254,18 +1330,18 @@ export function ThreadPane({
                         className="mb-2 flex w-full items-start gap-2.5 rounded-lg border border-border bg-muted/30 px-3 py-2 text-left hover:border-foreground/20"
                     >
                         <Anchor className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
-                        <div className="min-w-0 flex-1 text-xs">
-                            <div className="text-[12.5px]">
+                        <div className="min-w-0 flex-1 text-sm">
+                            <div className="text-sm">
                                 <span className="font-semibold">{attributionLabel(anchorChange.attribution, memberNames)}</span>
-                                <span className="text-muted-foreground"> · 1 change · </span><code className="text-[11.5px]">{anchorChange.assetPath}</code>
+                                <span className="text-muted-foreground"> · 1 change · </span><code className="text-sm">{anchorChange.assetPath}</code>
                                 <span className="text-muted-foreground"> · {formatFeedTime(anchorChange.committedAt)} · v{anchorChange.resultVersion}</span>
                             </div>
                             {anchorChange.reason && <div className="mt-0.5 text-muted-foreground">“{anchorChange.reason}”</div>}
-                            <div className="mt-1 text-[11px] text-muted-foreground">anchored to {shortId(anchorChange.id)} · open file</div>
+                            <div className="mt-1 text-xs text-muted-foreground">anchored to {shortId(anchorChange.id)} · open file</div>
                         </div>
                     </button>
                 )}
-                {root && (
+                {root && !(taskId && root.task?.id === taskId) && (
                     <div className="spaces-thread-root flex items-start gap-3">
                         <MemberProfilePopover id={root.author.memberId}>
                             <button type="button" aria-label={`${parentName}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
@@ -1273,9 +1349,9 @@ export function ThreadPane({
                             </button>
                         </MemberProfilePopover>
                         <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline gap-1.5 text-xs">
+                            <div className="flex items-baseline gap-1.5 text-sm">
                                 <MemberProfilePopover id={root.author.memberId}>
-                                    <button type="button" className="cursor-pointer text-[15px] font-bold hover:underline">{parentName}</button>
+                                    <button type="button" className="cursor-pointer text-base font-bold hover:underline">{parentName}</button>
                                 </MemberProfilePopover>
                                 <AgentMark id={root.author.memberId} />
                                 {root.author.actingMode !== 'direct' && (
@@ -1286,10 +1362,20 @@ export function ThreadPane({
                             <div className={MESSAGE_PROSE}>
                                 {root.deletedAt ? (
                                     <span className="italic text-muted-foreground">This message was deleted</span>
-                                ) : (
+                                ) : root.calendarEntry ? (
+                                    // A calendar event's thread opens on its card, as the stream shows it (2026-11-28).
+                                    <CalendarCard entry={root.calendarEntry} />
+                                ) : root.task ? (
+                                    // A task's thread opens on its card, as the stream shows it (2026-12-01).
+                                    <TaskCard task={root.task} />
+                                ) : root.chartProposal ? (
+                                    // A chart proposal's thread opens on its card, as the stream shows it (2026-12-01).
+                                    <ChartProposalCard proposal={root.chartProposal} />
+                                ) : rootCard ? null : (
                                     <SpaceMarkdown body={root.body} />
                                 )}
                             </div>
+                            {!root.deletedAt && rootCard && <HuddleMessageCard card={rootCard} memberNames={memberNames} />}
                         </div>
                     </div>
                 )}
@@ -1305,14 +1391,14 @@ export function ThreadPane({
                 />
 
                 <div className="mx-5 flex items-center gap-2 pb-2 pt-4">
-                    <span className="text-[11px] font-medium text-muted-foreground">
+                    <span className="text-xs font-medium text-muted-foreground">
                         {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
                     </span>
                     <span className="h-px flex-1 bg-border" />
                     {hasMore && (
                         <button
                             type="button"
-                            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                             disabled={loadingOlder}
                             onClick={() => void loadOlderReplies()}
                         >
@@ -1329,7 +1415,7 @@ export function ThreadPane({
                             type="button"
                             onClick={() => void openTopicSession()}
                             title="Open the agent session to review the request"
-                            className="flex items-center gap-1.5 rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+                            className="flex items-center gap-1.5 rounded-full border border-warning/50 bg-warning/10 px-2 py-0.5 text-sm font-medium text-warning hover:bg-warning/20"
                         >
                             <ShieldAlert className="size-3" />
                             Your Rowboat needs permission — {permissionWait[0]}
@@ -1338,6 +1424,7 @@ export function ThreadPane({
                     </div>
                 )}
                 {/* Typing-indicator position: below the last message, where eyes rest. */}
+                <AgentActivity threadRootId={rootMessageId} />
                 {spinningAgents.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 pl-10 pt-1">
                         {spinningAgents.map((memberId) => {
@@ -1345,12 +1432,12 @@ export function ThreadPane({
                             const label = own ? 'Your Rowboat is working…' : <><MemberName id={memberId} />’s Rowboat is working…</>
                             return own ? (
                                 <span key={memberId} className="flex items-center gap-1">
-                                    <button className="flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground" title="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
+                                    <button className="flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground" title="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
                                         <Loader2 className="size-3 animate-spin" />{label}
                                         <span className="font-medium text-[var(--stream-link)]">Open chat</span>
                                     </button>
                                     <button
-                                        className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-60"
+                                        className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-60"
                                         title="Stop your Rowboat"
                                         disabled={!writable || stopping}
                                         onClick={() => void stopRowboat()}
@@ -1359,7 +1446,7 @@ export function ThreadPane({
                                     </button>
                                 </span>
                             ) : (
-                                <span key={memberId} className="flex items-center gap-1.5 rounded-full border border-border/60 px-2 py-0.5 text-xs text-muted-foreground"><Bot className="size-3" />{label}</span>
+                                <span key={memberId} className="flex items-center gap-1.5 rounded-full border border-border/60 px-2 py-0.5 text-sm text-muted-foreground"><Bot className="size-3" />{label}</span>
                             )
                         })}
                     </div>
@@ -1371,7 +1458,7 @@ export function ThreadPane({
                 <button
                     type="button"
                     onClick={jumpToNew}
-                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-orange-500/40 bg-background/95 px-3 py-1 text-xs font-medium text-orange-600 shadow-md hover:bg-accent"
+                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-warning/40 bg-background/95 px-3 py-1 text-sm font-medium text-warning shadow-md hover:bg-accent"
                 >
                     <ArrowUp className="size-3" />
                     {newCount} new — jump to unread
@@ -1384,7 +1471,7 @@ export function ThreadPane({
                     type="button"
                     onClick={() => void snapToLatest()}
                     disabled={snapping}
-                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-[var(--rowboat-raised)] px-3 py-1 text-xs font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent disabled:opacity-60"
+                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-md hover:bg-accent disabled:opacity-60"
                 >
                     {newerCount ? `Jump to latest · ${newerCount} new` : 'Jump to latest'}
                     <ArrowDown className="size-3" />
@@ -1425,10 +1512,11 @@ export function ThreadPane({
                     dismissTitle="Looks right: keep it here as a draft"
                 />
             )}
-            {writable && followUp && !draftMentions && (
-                <FollowUpLine agentName={followUp.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
-            )}
             {writable ? <Composer
+                above={followUp && !draftMentions
+                    ? <FollowUpLine agentId={followUp.id} agentName={followUp.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
+                    : undefined}
+                threadRootId={rootMessageId}
                 placeholder="Reply…"
                 busy={false}
                 onSend={post}
@@ -1526,7 +1614,7 @@ export function ThreadPane({
                         hint: 'Copy an invite link to this space',
                         run: async () => {
                             try {
-                                const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceId: space.id })
+                                const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
                                 await navigator.clipboard.writeText(result.link)
                                 analytics.spacesInviteLinkCopied()
                                 toast('Invite link copied to clipboard', 'success')
@@ -1536,7 +1624,7 @@ export function ThreadPane({
                         },
                     },
                 ]}
-            /> : <ArchivedNotice />}
+            /> : <JoinSpacePrompt />}
 
         </div>
     )

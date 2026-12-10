@@ -36,6 +36,7 @@ const MENU: Record<string, string> = {
   'Downloading Update…': 'Téléchargement de la mise à jour…',
   'Check for Updates…': 'Rechercher des mises à jour…',
   'Check for Updates on GitHub…': 'Rechercher des mises à jour sur GitHub…',
+  'The new version was downloaded but could not be installed. Download it from the website.': 'La nouvelle version a été téléchargée mais n’a pas pu être installée. Téléchargez-la sur djazzi.com.',
   'Background Agents': 'Agents en arrière-plan',
   'Chat History': 'Historique des discussions',
   'Live Notes': 'Notes vivantes',
@@ -66,13 +67,30 @@ const MENU: Record<string, string> = {
   Enter: 'Enter',
 };
 
+// DJAZZI(08/12/2026): the notifications the system shows, written in English
+// in the core (agent runtime, to-dos, scheduler, coding agent, mail sync).
+// The brand rename has already put the app's name in them (scripts/brand.mjs).
+const NOTIFICATIONS: Record<string, string> = {
+  'Response ready': 'Réponse prête',
+  'Your agent finished responding.': 'Votre agent a fini de répondre.',
+  'Permission needed': 'Autorisation requise',
+  'Scheduled message failed': 'Échec du message programmé',
+  '✓ To-do finished': '✓ Tâche terminée',
+  'Djazzi needs an approval': 'Djazzi a besoin de votre accord',
+  'The coding agent needs your approval.': 'L’agent de code a besoin de votre accord.',
+  'The coding agent finished its turn.': 'L’agent de code a terminé son tour.',
+  'Coding session': 'Session de code',
+};
+
 /** The French the main process uses: the screens' dictionary, the menu's words on top. */
 export const FR_MAIN: Dictionary = {
-  exact: { ...FR.exact, ...MENU },
+  exact: { ...FR.exact, ...MENU, ...NOTIFICATIONS },
   templates: {
     ...FR.templates,
     'Restart to Update$1': 'Redémarrer pour mettre à jour$1',
     'Your notes for "$1" are ready.': 'Vos notes pour « $1 » sont prêtes.',
+    'New email from $1': 'Nouvel e-mail de $1',
+    '$1 wants to run "$2". Review to continue.': '$1 veut exécuter « $2 ». Vérifiez pour continuer.',
     '$1 on $2': '$1 on $2',
     'Mozilla/5.0 ($1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$2.0.0.0 Safari/537.36': 'Mozilla/5.0 ($1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$2.0.0.0 Safari/537.36',
   },
@@ -189,13 +207,16 @@ export function installMainTranslation(electron: Electron): void {
   });
 
   guard('the notifications', () => {
-    // Title and body stay settable until shown: translated just before.
-    const proto = electron.Notification.prototype as { show: () => void; title: string; body: string };
+    // Title, body and buttons stay settable until shown: translated just before.
+    type Shown = { title: string; body: string; actions?: { type: 'button'; text: string }[] };
+    const proto = electron.Notification.prototype as unknown as { show: () => void } & Shown;
     const show = proto.show;
-    proto.show = function (this: { title: string; body: string }) {
+    proto.show = function (this: Shown) {
       if (french()) {
         this.title = fr(this.title) ?? this.title;
         this.body = fr(this.body) ?? this.body;
+        // DJAZZI(08/12/2026): the buttons (« Open », « Review ») too.
+        if (this.actions?.length) this.actions = this.actions.map((a) => ({ ...a, text: fr(a.text) ?? a.text }));
       }
       return show.call(this);
     };

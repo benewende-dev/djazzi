@@ -181,6 +181,26 @@ describe('/v1/llm proxy', () => {
     expect(store.usage).toHaveLength(0);
   });
 
+  it('serves only the routes the apps call, never our OpenRouter account', async () => {
+    const { call, seen, store } = setup(() => json({ data: {} }));
+    for (const path of ['/v1/llm/key', '/v1/llm/credits', '/v1/llm/generation?id=gen_1']) expect((await call(path)).status).toBe(404);
+    for (const path of ['/v1/llm/completions', '/v1/llm/responses', '/v1/llm/embeddings', '/v1/llm/videos']) expect((await call(path, chat())).status).toBe(404);
+    expect((await call('/v1/llm/chat/completions', { ...chat(), method: 'PUT' })).status).toBe(404);
+    expect(seen).toHaveLength(0);
+    expect(await store.quotaState('acc')).toBeNull();
+  });
+
+  it('relays core\'s image tool, only with a model the plan opens', async () => {
+    const { call, seen } = setup(() => json({ data: [{ b64_json: 'aGk=' }], usage: { cost: 0.04 } }));
+    const image = (model: string) => call('/v1/llm/images', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, prompt: 'un chat' }) });
+    expect((await image('openai/gpt-image-1')).status).toBe(200);
+    expect(seen[0].url).toBe('https://openrouter.ai/api/v1/images');
+    const closed = await image('openrouter/space-bunny-alpha');
+    expect(closed.status).toBe(403);
+    expect((await closed.json()).error.code).toBe('not_in_plan');
+    expect(seen).toHaveLength(1);
+  });
+
   it('answers 502 when OpenRouter is unreachable', async () => {
     const { call, store } = setup(() => { throw new Error('down'); });
     expect((await call('/v1/llm/chat/completions', chat())).status).toBe(502);
@@ -211,7 +231,8 @@ describe('/v1/llm on a plan with a model policy (Découverte)', () => {
     const image = await call('/v1/llm/chat/completions', chat({ modalities: ['image', 'text'] }));
     expect(image.status).toBe(403);
     expect((await image.json()).error.code).toBe('not_in_plan');
-    expect((await call('/v1/llm/embeddings', chat())).status).toBe(403);
+    expect((await call('/v1/llm/embeddings', chat())).status).toBe(404);
+    expect((await call('/v1/llm/images', chat({ model: 'openai/gpt-image-1', prompt: 'un chat' }))).status).toBe(403);
     expect(seen).toHaveLength(0);
     expect(await store.quotaState('acc')).toBeNull();
   });
@@ -244,6 +265,21 @@ describe('/v1/llm on a plan with a model policy (Découverte)', () => {
     expect(sent(seen[0]).model).toBe('anthropic/claude-opus-4.7');
     expect(sent(seen[0]).models).toBeUndefined();
   });
+  it('keeps OpenRouter\'s fallbacks to the models the plan opens', async () => {
+    const { call, seen } = setup(() => json({ usage: { cost: 0.0001 } }));
+    await call('/v1/llm/chat/completions', chat({ models: ['openrouter/space-bunny-alpha', 'anthropic/claude-opus-4.7', 'typesafe/jev-router'] }));
+    expect(sent(seen[0])).toMatchObject({ model: 'vendor/model', models: ['anthropic/claude-opus-4.7'] });
+    await call('/v1/llm/chat/completions', chat({ models: ['openrouter/space-bunny-alpha'] }));
+    expect(sent(seen[1]).models).toBeUndefined();
+  });
+
+  it('sends a call naming no model to the plan\'s default', async () => {
+    const { call, seen } = setup(() => json({ usage: { cost: 0.0001 } }));
+    await call('/v1/llm/chat/completions', chat({ model: undefined, models: ['openrouter/space-bunny-alpha'] }));
+    expect(sent(seen[0]).model).toBe('typesafe/jev-router');
+    expect(sent(seen[0]).models).toBeUndefined();
+  });
+
   it('sends a call whose model is saturated upstream to the plan\'s default, once', async () => {
     const { call, seen, store } = setup((s) =>
       sent(s).model === 'anthropic/claude-opus-4.7' ? json({ error: { code: 429, message: 'temporarily rate-limited upstream' } }, 429) : json({ usage: { cost: 0.0001 } }),

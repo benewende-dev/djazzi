@@ -1,3 +1,4 @@
+import { ulid } from 'ulid';
 import type { SqlDb } from './sql.js';
 
 // Versioned schema migrations, in code (no files, no CLI — Harbor stays a
@@ -15,6 +16,7 @@ import type { SqlDb } from './sql.js';
 export interface Migration {
   id: string;
   statements: string[];
+  finish?: (db: Pick<SqlDb, 'query'>) => Promise<void>;
 }
 
 export const MIGRATIONS: Migration[] = [
@@ -1562,6 +1564,396 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    // Orgs return (2026-11-24). Adopt flat data in one org so self-hosters can
+    // upgrade without a snapshot. Rowboat splits its orgs after this transaction.
+    id: '067-orgs-return',
+    statements: [
+      `create table if not exists orgs (
+        id text primary key,
+        name text not null,
+        created_at text not null,
+        issuer text,
+        allowed_email_domains jsonb
+      )`,
+      `create table if not exists org_domains (
+        domain text primary key,
+        org_id text not null
+      )`,
+      `create table if not exists org_settings (
+        org_id text primary key,
+        invite_policy text not null default 'members' check (invite_policy in ('members', 'admins')),
+        set_by text not null,
+        set_at text not null
+      )`,
+      `create table if not exists org_logos (
+        org_id text primary key,
+        hash text not null,
+        set_by text not null,
+        set_at text not null
+      )`,
+      `create table if not exists invite_spaces (
+        token text not null,
+        space_id text not null,
+        position int not null,
+        primary key (token, space_id),
+        constraint invite_spaces_token_fk foreign key (token) references invites(token) on delete cascade,
+        constraint invite_spaces_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `alter table images rename to org_images`,
+      `alter table org_images drop constraint if exists org_images_pkey`,
+      `alter table org_images drop constraint if exists images_pkey`,
+      `alter table agent_keys drop constraint if exists agent_keys_agent_id_fkey`,
+      `alter table agent_connection_credentials drop constraint if exists agent_connection_credentials_agent_id_fkey`,
+      `alter table agent_connection_threads drop constraint if exists agent_connection_threads_agent_id_fkey`,
+      `alter table agent_option_defaults drop constraint if exists agent_option_defaults_agent_id_fkey`,
+      `alter table agent_connector_keys drop constraint if exists agent_connector_keys_agent_id_fkey`,
+      `alter table agent_hooks drop constraint if exists agent_hooks_agent_id_fkey`,
+      `alter table members add column if not exists org_id text not null default 'org-default'`,
+      `alter table member_identities add column if not exists org_id text not null default 'org-default'`,
+      `alter table push_tokens add column if not exists org_id text not null default 'org-default'`,
+      `alter table push_prefs add column if not exists org_id text not null default 'org-default'`,
+      `alter table activity_seen add column if not exists org_id text not null default 'org-default'`,
+      `alter table agent_keys add column if not exists org_id text not null default 'org-default'`,
+      `alter table invocations add column if not exists org_id text not null default 'org-default'`,
+      `alter table agent_capabilities add column if not exists org_id text not null default 'org-default'`,
+      `alter table agent_connection_credentials add column if not exists org_id text not null default 'org-default'`,
+      `alter table agent_connection_threads add column if not exists org_id text not null default 'org-default'`,
+      `alter table approvals add column if not exists org_id text not null default 'org-default'`,
+      `alter table agent_option_defaults add column if not exists org_id text not null default 'org-default'`,
+      `alter table agent_connector_keys add column if not exists org_id text not null default 'org-default'`,
+      `alter table agent_hooks add column if not exists org_id text not null default 'org-default'`,
+      `alter table agent_hosting add column if not exists org_id text not null default 'org-default'`,
+      `alter table org_images add column if not exists org_id text not null default 'org-default'`,
+      `alter table spaces add column if not exists org_id text not null default 'org-default'`,
+      `alter table invites add column if not exists org_id text not null default 'org-default'`,
+      `alter table members drop constraint if exists members_pkey`,
+      `alter table members add primary key (org_id, id)`,
+      `alter table member_identities drop constraint if exists member_identities_pkey`,
+      `alter table member_identities add primary key (org_id, iss, sub)`,
+      `alter table push_tokens drop constraint if exists push_tokens_pkey`,
+      `alter table push_tokens add primary key (org_id, token)`,
+      `alter table push_prefs drop constraint if exists push_prefs_pkey`,
+      `alter table push_prefs add primary key (org_id, member_id)`,
+      `alter table activity_seen drop constraint if exists activity_seen_pkey`,
+      `alter table activity_seen add primary key (org_id, member_id)`,
+      `alter table agent_keys drop constraint if exists agent_keys_pkey`,
+      `alter table agent_keys add primary key (org_id, id)`,
+      `alter table invocations drop constraint if exists invocations_pkey`,
+      `alter table invocations add primary key (org_id, id)`,
+      `alter table agent_capabilities drop constraint if exists agent_capabilities_pkey`,
+      `alter table agent_capabilities add primary key (org_id, agent_id)`,
+      `alter table agent_connection_credentials drop constraint if exists agent_connection_credentials_pkey`,
+      `alter table agent_connection_credentials add primary key (org_id, agent_id)`,
+      `alter table agent_connection_threads drop constraint if exists agent_connection_threads_pkey`,
+      `alter table agent_connection_threads add primary key (org_id, agent_id, space_id, thread_root_id)`,
+      `alter table approvals drop constraint if exists approvals_pkey`,
+      `alter table approvals add primary key (org_id, id)`,
+      `alter table agent_option_defaults drop constraint if exists agent_option_defaults_pkey`,
+      `alter table agent_option_defaults add primary key (org_id, agent_id)`,
+      `alter table agent_connector_keys drop constraint if exists agent_connector_keys_pkey`,
+      `alter table agent_connector_keys add primary key (org_id, agent_id)`,
+      `alter table agent_hooks drop constraint if exists agent_hooks_pkey`,
+      `alter table agent_hooks add primary key (org_id, agent_id)`,
+      `alter table agent_hosting drop constraint if exists agent_hosting_pkey`,
+      `alter table agent_hosting add primary key (org_id, id)`,
+      `alter table org_images add primary key (org_id, hash)`,
+      `alter table agent_keys add foreign key (org_id, agent_id) references members(org_id, id)`,
+      `alter table agent_connection_credentials add foreign key (org_id, agent_id) references members(org_id, id)`,
+      `alter table agent_connection_threads add foreign key (org_id, agent_id) references members(org_id, id)`,
+      `alter table agent_option_defaults add foreign key (org_id, agent_id) references members(org_id, id)`,
+      `alter table agent_connector_keys add foreign key (org_id, agent_id) references members(org_id, id)`,
+      `alter table agent_hooks add foreign key (org_id, agent_id) references members(org_id, id)`,
+      `drop index if exists spaces_direct_key`,
+      `create unique index if not exists spaces_direct_key on spaces (org_id, direct_key) where kind = 'direct'`,
+      `drop index if exists push_tokens_member`,
+      `create index if not exists push_tokens_member on push_tokens (org_id, member_id)`,
+      `drop index if exists agent_keys_agent`,
+      `create index agent_keys_agent on agent_keys (org_id, agent_id)`,
+      `drop index if exists invocations_message_agent`,
+      `create unique index invocations_message_agent on invocations (org_id, message_id, agent_id)`,
+      `drop index if exists invocations_agent_state`,
+      `create index invocations_agent_state on invocations (org_id, agent_id, state)`,
+      `drop index if exists approvals_request`,
+      `create unique index approvals_request on approvals (org_id, invocation_id, request_key)`,
+      `drop index if exists approvals_agent_state`,
+      `create index approvals_agent_state on approvals (org_id, agent_id, state)`,
+      `drop index if exists agent_hosting_agent`,
+      `create unique index agent_hosting_agent on agent_hosting (org_id, agent_id) where agent_id is not null`,
+      `drop index if exists agent_hosting_status`,
+      `create index agent_hosting_status on agent_hosting (org_id, status)`,
+      `drop index if exists spaces_org`,
+      `create index if not exists spaces_org on spaces (org_id)`,
+      `drop index if exists invite_spaces_space`,
+      `create index invite_spaces_space on invite_spaces (space_id)`,
+      `alter table members add column if not exists role text not null default 'member' check (role in ('member','admin'))`,
+      `alter table members add constraint members_agent_not_admin_check check (kind <> 'agent' or role <> 'admin')`,
+      `update members set role = 'admin' where id = (select id from members where kind = 'human' and deactivated_at is null and removed_at is null order by id limit 1)`,
+      `alter table members add column if not exists personal boolean not null default false check (kind = 'agent' or not personal)`,
+      `update members m set personal = true where m.kind = 'agent' and (m.agent_connection = 'local' or
+        (exists (select 1 from memberships ms where ms.member_id = m.id) and
+         not exists (select 1 from memberships ms where ms.member_id = m.id and ms.invocable_by is distinct from 'owner')))`,
+      `alter table memberships drop column if exists invocable_by`,
+      `alter table memberships drop column if exists role`,
+      `alter table spaces add column if not exists visibility text not null default 'private' check (visibility in ('private','open'))`,
+      `alter table spaces add constraint spaces_direct_private_check check (kind <> 'direct' or visibility = 'private')`,
+      `alter table spaces add column if not exists is_default boolean not null default false`,
+      `alter table spaces add constraint spaces_default_general_check check (not is_default or (kind = 'shared' and name = 'general' and visibility = 'open' and not archived))`,
+      `create unique index if not exists spaces_default on spaces (org_id) where is_default`,
+      `update spaces set visibility = 'open', is_default = true where id = (
+         select id from spaces where kind = 'shared' and name = 'general' and not archived order by created_at, id limit 1)`,
+      `delete from invites where direct`,
+      `alter table invites drop column if exists direct`,
+      `insert into invite_spaces (token, space_id, position) select token, space_id, 0 from invites where space_id is not null on conflict do nothing`,
+      `update invites set space_id = null`,
+      `update schema_migrations set id = id || ':org-default' where id ~ '^backfill:[^:]+$'`,
+    ],
+    async finish(tx) {
+      const now = new Date().toISOString();
+      // Read deployment settings at migration time, including the outgoing flat host.
+      await tx.query("insert into orgs (id, name, created_at, issuer) values ('org-default', $1, $2, $3)", [
+        process.env.HARBOR_NAME || 'Rowboat Spaces', now, process.env.AUTH_ISSUER || null,
+      ]);
+      const host = process.env.APEX_DOMAIN || process.env.HARBOR_ADDRESS;
+      if (host) await tx.query("insert into org_domains (domain, org_id) values ($1, 'org-default')", [host.toLowerCase()]);
+      await tx.query(`insert into spaces (org_id, id, name, created_at, kind, visibility, is_default)
+        select 'org-default', $1, 'general', $2, 'shared', 'open', true
+        where not exists (select 1 from spaces where org_id = 'org-default' and is_default)`, [ulid(), now]);
+    },
+  },
+  {
+    // The space calendar (2026-11-28, "channel calendar" in rowboat): one row
+    // per entry, the entry itself in `data`. The columns beside it are what a
+    // range read filters on before occurrences are computed: where the entry
+    // starts and ends as stored, whether it repeats and until when. They are
+    // dates or UTC instants as text, compared bytewise so a date sorts before
+    // every instant on it. An entry's card keeps the entry as posted on its
+    // message row, as an approval's card does.
+    id: '068-calendar-entries',
+    statements: [
+      `create table if not exists calendar_entries (
+        space_id text not null,
+        id text not null,
+        starts text collate "C" not null,
+        ends text collate "C" not null,
+        repeats boolean not null default false,
+        repeats_until text collate "C",
+        deleted boolean not null default false,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint calendar_entries_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists calendar_entries_range on calendar_entries (space_id, starts) where not deleted`,
+      `alter table messages add column if not exists calendar_entry jsonb`,
+    ],
+  },
+  {
+    // Space connections (spec §8 Space connections, 2026-11-28): an app an
+    // admin connected to a space, and the events it sent. `sealed_key` is the
+    // connection's gateway key for the model that words its posts, sealed
+    // like a platform credential. An event keeps its payload only until it is
+    // decided, then what it was about. Both cascade from the space.
+    id: '069-space-connections',
+    statements: [
+      `create table space_connections (
+        id text primary key,
+        space_id text not null,
+        member_id text not null,
+        app_slug text not null,
+        app_name text not null,
+        app_logo text,
+        name text not null,
+        status text not null check (status in ('pending','active','failed')),
+        problem text,
+        account_id text,
+        triggers jsonb not null default '[]',
+        filter boolean not null default true,
+        paused boolean not null default false,
+        customer text not null,
+        sealed_key text,
+        created_by text not null,
+        created_at text not null,
+        constraint space_connections_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index space_connections_space on space_connections (space_id)`,
+      `create table space_connection_events (
+        connection_id text not null,
+        space_id text not null,
+        event_id text not null,
+        trigger_slug text not null,
+        received_at text not null,
+        outcome text not null check (outcome in ('pending','posted','skipped','failed')),
+        score double precision,
+        title text,
+        url text,
+        subject text,
+        message_id text,
+        root_message_id text,
+        payload jsonb,
+        attempts integer not null default 0,
+        primary key (connection_id, event_id),
+        constraint space_connection_events_connection_fk foreign key (connection_id) references space_connections(id) on delete cascade,
+        constraint space_connection_events_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index space_connection_events_recent on space_connection_events (connection_id, received_at desc)`,
+      `create index space_connection_events_pending on space_connection_events (received_at) where outcome = 'pending'`,
+    ],
+  },
+  {
+    // A space connection's tools (spec §8 Space connections, tools,
+    // 2026-12-01): whether the space's members may use the connected app, and
+    // each use. A call keeps who and which action; a write also keeps its
+    // result until the agent that asked has had time to read it.
+    id: '070-connection-tools',
+    statements: [
+      `alter table space_connections add column agent_access text not null default 'off' check (agent_access in ('off','read','write'))`,
+      `create table space_connection_calls (
+        id text primary key,
+        connection_id text not null,
+        space_id text not null,
+        tool text not null,
+        tool_name text,
+        read_only boolean not null,
+        called_by text not null,
+        asked_by text,
+        decided_by text,
+        approval_id text,
+        status text not null check (status in ('done','pending','denied')),
+        successful boolean,
+        result jsonb,
+        at text not null,
+        constraint space_connection_calls_connection_fk foreign key (connection_id) references space_connections(id) on delete cascade,
+        constraint space_connection_calls_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index space_connection_calls_recent on space_connection_calls (connection_id, at desc)`,
+      `create unique index space_connection_calls_approval on space_connection_calls (approval_id) where approval_id is not null`,
+    ],
+  },
+  {
+    // The space agent (spec §8 The space agent, 2026-12-02): which member a
+    // space's own agent is, and the turns Harbor runs for it. A turn is the
+    // agent loop's append-only event list (@rowboat/agent-runtime), one row
+    // per event in order; a thread's next turn reads the one before it, which
+    // is how the agent remembers a conversation. The agent's own working
+    // record, never part of the space's log, and gone with the space.
+    id: '071-space-agent',
+    statements: [
+      `alter table spaces add column agent_id text`,
+      `create table space_agent_turns (
+        org_id text not null,
+        space_id text not null,
+        turn_id text not null,
+        seq integer not null,
+        event jsonb not null,
+        primary key (org_id, turn_id, seq),
+        constraint space_agent_turns_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+    ],
+  },
+  {
+    // Tasks (2026-12-01, "pods, org charts and tasks" in rowboat): one row per
+    // task, the task itself in `data`. The columns beside it are what the
+    // reads filter on: a space's tasks by status and assignee, a member's own
+    // across spaces, and the tasks that name one as their parent, which may
+    // sit in another space. A task's card keeps the task as posted on its
+    // message row, as a calendar entry's card does.
+    id: '072-tasks',
+    statements: [
+      `create table if not exists tasks (
+        space_id text not null,
+        id text not null,
+        status text not null,
+        assignee text,
+        reviewer text,
+        parent_space text,
+        parent_id text,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint tasks_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists tasks_assignee on tasks (assignee) where assignee is not null and status not in ('done', 'cancelled')`,
+      `create index if not exists tasks_reviewer on tasks (reviewer) where reviewer is not null and status = 'in_review'`,
+      `create index if not exists tasks_parent on tasks (parent_space, parent_id) where parent_id is not null`,
+      `alter table messages add column if not exists task jsonb`,
+    ],
+  },
+  {
+    // Autonomous spaces (2026-12-02, "autonomous channels" in rowboat): a
+    // space its DRI, an agent, runs. Two columns on the space: whether it is
+    // autonomous, and its DRI, which is empty while the space has none (the
+    // DRI left). The charter is a file in the space, CHARTER.md, so nothing
+    // is stored for it. This replaced an org chart of pods and positions
+    // built the day before and never released.
+    id: '073-autonomous-spaces',
+    statements: [
+      `alter table spaces add column if not exists autonomous boolean not null default false`,
+      `alter table spaces add column if not exists dri text`,
+      `alter table spaces add constraint spaces_autonomous_shared_check check (not autonomous or kind = 'shared')`,
+    ],
+  },
+  {
+    // The org chart (2026-12-01, "pods, org charts and tasks" in rowboat),
+    // as one tree of positions with named teams (2026-12-02, Arjun: "a team
+    // is a named collection of positions … not every position is part of a
+    // named team"). Unreleased: it was pods for part of the day, and this
+    // entry replaced that one before any deployment ran it.
+    //
+    // A position is org-scoped and keyed by its own id; whom it reports to
+    // is a column, set null when that position is deleted (the chart moves
+    // its reports up first, so this is a backstop). Its holder is a column
+    // for the reads by member. A team is a name on one position, its head
+    // (unique, and gone with it), and points at its channel, which deletes
+    // it with the space: its positions then fall to the next team up. A
+    // position's channel is worked out from the teams, never stored, so the
+    // org's default space can change under it. A task records the position
+    // it follows, and a proposal's card keeps the proposal as posted on its
+    // message row, as a task's card does.
+    id: '074-org-chart',
+    statements: [
+      `create table if not exists positions (
+        id text primary key,
+        org_id text not null,
+        reports_to text,
+        holder text,
+        data jsonb not null,
+        constraint positions_reports_to_fk foreign key (reports_to) references positions(id) on delete set null
+      )`,
+      `create index if not exists positions_org on positions (org_id)`,
+      `create index if not exists positions_reports_to on positions (reports_to) where reports_to is not null`,
+      `create index if not exists positions_holder on positions (org_id, holder) where holder is not null`,
+      `create table if not exists teams (
+        id text primary key,
+        head_id text not null,
+        space_id text not null,
+        data jsonb not null,
+        constraint teams_head_fk foreign key (head_id) references positions(id) on delete cascade,
+        constraint teams_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create unique index if not exists teams_head on teams (head_id)`,
+      `create index if not exists teams_space on teams (space_id)`,
+      `create table if not exists chart_proposals (
+        space_id text not null,
+        id text not null,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint chart_proposals_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `alter table tasks add column if not exists position text`,
+      `create index if not exists tasks_position on tasks (space_id, position) where position is not null`,
+      `alter table messages add column if not exists chart_proposal jsonb`,
+    ],
+  },
+  {
+    // Follow and notify (2026-12-07, "follow and notify" in rowboat): a thread
+    // a member unfollowed is out of their world. `following` stays the bell;
+    // `unfollowed` rides the same row, so the follow and the bell change in one
+    // write and an unfollowed thread is never also belled (the core keeps it so).
+    id: '075-thread-unfollowed',
+    statements: [
+      `alter table thread_read_marks add column if not exists unfollowed boolean not null default false`,
+      `create index if not exists thread_read_marks_unfollowed on thread_read_marks (member_id, space_id) where unfollowed`,
+    ],
+  },
 ];
 
 /**
@@ -1578,6 +1970,7 @@ export async function migrate(db: SqlDb, opts: { upTo?: string } = {}): Promise<
       const done = await tx.query('select id from schema_migrations where id = $1', [m.id]);
       if (done.length > 0) return;
       for (const statement of m.statements) await tx.query(statement);
+      await m.finish?.(tx);
       await tx.query('insert into schema_migrations (id, applied_at) values ($1, $2)', [
         m.id,
         new Date().toISOString(),

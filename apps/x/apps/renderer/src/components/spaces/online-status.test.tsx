@@ -27,7 +27,7 @@ function Surfaces() {
     return <SpaceRefsProvider refs={{ orgId: fixture.org.id, orgAddress: 'spaces.test', spaceId: 'space' }}>
         <SpaceProfilesProvider members={[fixture.member as spaces.Member]} here={new Set(['me'])} selfId="me">
             <div data-testid="sidebar-avatar"><MemberAvatar id="me" name="Harsh" online={online.has('me')} /></div>
-            <div data-testid="directory"><MemberDirectory members={[fixture.member as spaces.SpaceMember]} here={online} selfId="me" /></div>
+            <div data-testid="directory"><MemberDirectory members={[fixture.member as spaces.Member]} here={online} selfId="me" /></div>
             <div data-testid="account"><SpacesAccountMenu email={null} variant="row" /></div>
             <div data-testid="availability"><AvailabilityMenu /></div>
             <MemberProfilePopover id="me"><button>Open profile</button></MemberProfilePopover>
@@ -45,8 +45,8 @@ it('updates every human status surface together from live presence, despite stal
         for (const id of ['sidebar-avatar', 'directory']) {
             const surface = within(screen.getByTestId(id))
             const dot = surface.getByRole('img', { name: label, hidden: true })
-            if (online) expect(dot).toHaveClass('bg-emerald-500')
-            else expect(dot).not.toHaveClass('bg-emerald-500')
+            if (online) expect(dot).toHaveClass('bg-success')
+            else expect(dot).not.toHaveClass('bg-success')
             expect(surface.queryByRole('img', { name: online ? 'Away' : 'Online', hidden: true })).toBeNull()
         }
         expect(screen.getByTestId('account')).toHaveTextContent(`${label} · set a status`)

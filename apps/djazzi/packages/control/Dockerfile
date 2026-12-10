@@ -11,10 +11,14 @@ RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
 WORKDIR /src
 
 COPY apps/harbor/package.json apps/harbor/pnpm-lock.yaml apps/harbor/pnpm-workspace.yaml apps/harbor/tsconfig.base.json apps/harbor/
+# DJAZZI(03/12/2026): @x/shared also links @rowboat/agent-runtime since the
+# upstream sync of 03/12 (#227); the instance image builds it already, this
+# one did not and the deploy of #215 failed on it.
 COPY apps/harbor/packages/protocol apps/harbor/packages/protocol
+COPY apps/harbor/packages/agent-runtime apps/harbor/packages/agent-runtime
 COPY apps/harbor/packages/server/package.json apps/harbor/packages/server/
-RUN cd apps/harbor && pnpm install --frozen-lockfile --filter @rowboat/spaces-protocol \
- && pnpm --filter @rowboat/spaces-protocol build
+RUN cd apps/harbor && pnpm install --frozen-lockfile --filter @rowboat/spaces-protocol --filter @rowboat/agent-runtime \
+ && pnpm --filter @rowboat/spaces-protocol --filter @rowboat/agent-runtime build
 
 # Only @x/shared: the control plane reads its schemas and constants.
 COPY apps/x apps/x

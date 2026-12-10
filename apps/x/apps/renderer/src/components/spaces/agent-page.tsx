@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, useMemo } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Bell, Clock, Folder, KeyRound, LayoutDashboard, ListChecks, Loader2, ScrollText, SlidersHorizontal, Sparkles, SquareTerminal, Terminal } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
@@ -6,11 +6,12 @@ import { Input } from '@/components/ui/input'
 import { CommandsScreen, EnvScreen, FilesScreen, LogsScreen, MachineBlock, SizeBlock, SkillsScreen, TriggersScreen } from '@/components/spaces/agent-hosting'
 import { HOME, useHostingState, type HostingState } from '@/components/spaces/agent-hosting-state'
 import { TerminalScreen } from '@/components/spaces/agent-terminal'
-import { SeatChoice, type Seat } from '@/components/spaces/agent-access'
+import { ChatGptSignIn } from '@/components/spaces/agent-sign-in'
+import { AccessChoice } from '@/components/spaces/agent-access'
 import { ConnectAgent, CopyField } from '@/components/spaces/agent-setup'
 import { AgentTabs, ConfirmButton, Empty, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
 import { refreshAgentCapabilities } from '@/hooks/use-space-invocations'
-import { refreshMembers, useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
+import { refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
 import { LocalAgentSection } from '@/components/spaces/local-agent'
 import { PersonalitySection } from '@/components/spaces/agent-personality'
 import { SuperAgentSection } from '@/components/spaces/agent-super'
@@ -61,17 +62,17 @@ function Section({ title, note, children }: { title: string; note?: string; chil
     )
 }
 
-export function AgentPage({ org, listing, onChanged }: {
+export function AgentPage({ org, listing, isAdmin, onChanged }: {
     org: OrgWithSpaces
     listing: spaces.AgentListing
+    isAdmin: boolean
     /** Reload the listing after a change to keys or the platform key. */
     onChanged: () => Promise<void>
 }) {
     const { agent, keys, credential, hook, hosting } = listing
     const setup = setupFor(agent)
     const mine = agent.ownerId === org.memberId
-    // Nothing stands above the owner (2026-11-09).
-    const canManage = mine
+    const canManage = mine || isAdmin
     const live = keys.filter((k) => !k.revokedAt)
     const ready = hosting?.status === 'ready'
     const gone = hosting?.status === 'deleting' || hosting?.status === 'deleted'
@@ -145,8 +146,8 @@ export function AgentPage({ org, listing, onChanged }: {
                     {/* Keyed on the saved values: a save elsewhere resets the form to them. */}
                     {agent.ownerId && <PersonalitySection key={`${agent.title ?? ''}|${agent.instructions ?? ''}`} orgId={org.id} agent={agent} canEdit={mine} onSaved={onChanged} />}
                     {isLocal && <LocalAgentSection orgId={org.id} agent={agent} mine={mine} ownerName={ownerName} />}
-                    {agent.ownerId && <SeatsSection org={org} agent={agent} mine={mine} ownerName={ownerName} />}
-                    {agent.ownerId && <SuperAgentSection orgId={org.id} agent={agent} canSwitch={mine} ownerName={ownerName} onChanged={onChanged} />}
+                    {agent.ownerId && !isLocal && <AccessSection orgId={org.id} agent={agent} canSwitch={mine || isAdmin} onChanged={onChanged} />}
+                    {agent.ownerId && <SuperAgentSection orgId={org.id} agent={agent} isAdmin={isAdmin} ownerName={ownerName} onChanged={onChanged} />}
                     {isLocal && (
                         <ScreenHeader title="Who can use it" note={`Personal: it runs on ${mine ? 'your' : `${ownerName}’s`} computer, so only ${mine ? 'you' : ownerName} can mention it or DM it. Everyone sees it and its replies.`} />
                     )}
@@ -184,7 +185,7 @@ export function AgentPage({ org, listing, onChanged }: {
                         )}
                         {credential && !hosting && <CredentialRow orgId={org.id} agent={agent} credential={credential} canReplace={mine} onReplaced={onChanged} />}
                         {agent.agentInstance && !hosting && (
-                            <p className="text-[11px] text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                                 {PLATFORMS[agent.agentConnection ?? '']?.label ?? 'Platform'} instance {agent.agentInstance}: this agent is that instance, and stays on it.
                             </p>
                         )}
@@ -218,7 +219,7 @@ export function AgentPage({ org, listing, onChanged }: {
                             )
                         }
                     />
-                    <ConnectAgent org={org} setup={setup} {...(agent.agentKind ? { agentKind: agent.agentKind } : {})} {...(agent.agentInstance ? { agentInstance: agent.agentInstance } : {})} agentId={agent.id} agentName={agent.displayName} agentKey={secret ?? KEY_PLACEHOLDER} canAddToSpaces={mine} />
+                    <ConnectAgent org={org} setup={setup} {...(agent.agentKind ? { agentKind: agent.agentKind } : {})} {...(agent.agentInstance ? { agentInstance: agent.agentInstance } : {})} agentId={agent.id} agentName={agent.displayName} agentKey={secret ?? KEY_PLACEHOLDER} canAddToSpaces={mine || !agent.personal} />
                 </>
             ),
         })
@@ -252,56 +253,41 @@ export function AgentPage({ org, listing, onChanged }: {
     return <AgentTabs tabs={tabs} value={tab} onChange={setTab} />
 }
 
-/**
- * Where it works, and who may ask it there (Harbor spec §4 Agent members,
- * 2026-11-09: a seat per space). The owner flips each seat between everyone
- * in the space and themselves alone; everyone else reads it. A local agent's
- * seats are the owner's alone wherever it sits, so they show without a switch.
- */
-function SeatsSection({ org, agent, mine, ownerName }: { org: OrgWithSpaces; agent: spaces.Member; mine: boolean; ownerName: string }) {
-    const spaceIds = useMemo(() => org.spaces.filter((s) => !s.archived).map((s) => s.id), [org.spaces])
-    const rosters = useSpaceRosters(org.id, spaceIds)
-    const [busy, setBusy] = useState<string | null>(null)
-    const seats = org.spaces
-        .filter((s) => !s.archived)
-        .map((space) => ({ space, row: rosters.get(space.id)?.find((m) => m.id === agent.id) }))
-        .filter((entry): entry is { space: spaces.Space; row: spaces.SpaceMember } => entry.row !== undefined)
-    const local = agent.agentConnection === LOCAL_CONNECTION
-    const setSeat = async (spaceId: string, seat: Seat) => {
+/** Channel or personal: its owner switches it; everyone else reads which it is. */
+function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; agent: spaces.Member; canSwitch: boolean; onChanged: () => Promise<void> }) {
+    const [busy, setBusy] = useState(false)
+    const personal = agent.personal === true
+    const choose = async (next: boolean) => {
         if (busy) return
-        setBusy(spaceId)
+        setBusy(true)
         try {
-            await window.ipc.invoke('spaces:setAgentAccess', { orgId: org.id, spaceId, agentId: agent.id, invocableBy: seat })
-            refreshMembers(org.id, spaceId, { force: true })
+            await window.ipc.invoke('spaces:setAgentPersonal', { orgId, agentId: agent.id, personal: next })
+            // Pickers read the roster: someone else's personal agent leaves them, a channel one comes back.
+            refreshOrgRoster(orgId)
+            await onChanged()
+            toast(next ? `${agent.displayName} is now personal` : `${agent.displayName} is now a channel agent`, 'success')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not change who can ask it', 'error')
+            toast(err instanceof Error ? err.message : 'Could not change who can use it', 'error')
         } finally {
-            setBusy(null)
+            setBusy(false)
         }
     }
+    if (canSwitch) {
+        return (
+            <AccessChoice
+                personal={personal}
+                onChange={(next) => void choose(next)}
+                disabled={busy}
+                note={personal ? 'It stays in its spaces; others see it and its replies but can’t ask it anything.' : 'Anyone who shares a space with it can mention it or DM it.'}
+            />
+        )
+    }
     return (
-        <div className="flex flex-col gap-2">
-            {seats.length === 0 ? (
-                <ScreenHeader title="Where it works" note={mine ? 'Not in any of your spaces yet. Add it from a space’s member list, or mention it there.' : `In none of the spaces you share with ${ownerName}.`} />
-            ) : (
-                <>
-                <ScreenHeader title="Where it works" />
-                <ul className="flex flex-col gap-2">
-                    {seats.map(({ space, row }) => (
-                        <li key={space.id} className="flex flex-col gap-1.5 rounded-lg border border-border px-3 py-2">
-                            <span className="text-sm font-medium">#{space.name}</span>
-                            {mine && !local ? (
-                                <SeatChoice seat={row.invocableBy ?? 'members'} disabled={busy === space.id} onChange={(seat) => void setSeat(space.id, seat)} />
-                            ) : (
-                                <span className="text-xs text-muted-foreground">
-                                    {(row.invocableBy ?? 'members') === 'owner' ? `Only ${mine ? 'you' : ownerName} can ask it here${local ? ' (it runs on their computer)' : ''}.` : 'Anyone in the group can mention it.'}
-                                </span>
-                            )}
-                        </li>
-                    ))}
-                </ul>
-                </>
-            )}
+        <div className="flex flex-col gap-0.5">
+            <h3 className="text-base font-semibold text-foreground">Who can use it</h3>
+            <p className="text-sm leading-snug text-muted-foreground">
+                {personal ? 'Personal: only its owner can mention it or DM it. You see it and its replies.' : 'Channel: anyone who shares a space with it can mention it or DM it.'}
+            </p>
         </div>
     )
 }
@@ -375,7 +361,7 @@ function HostingOverview({ orgId, agent, hosting, canManage, state, onChanged }:
                 <ScreenHeader title="Machine" note="Rowboat created this agent on its own Maritime account and runs each turn inside its VM, with the Spaces tools. Nothing to set up." />
                 {hosting.status === 'ready' && canManage && <MachineBlock orgId={orgId} agentId={agent.id} state={state} />}
                 {hosting.status === 'ready' && canManage && hosting.billed && <SizeBlock orgId={orgId} agentId={agent.id} />}
-                <p role="status" className={`text-[11px] ${hosting.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
+                <p role="status" className={`text-xs ${hosting.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
                     {moving && <Loader2 className="mr-1 inline size-3 animate-spin align-[-2px]" />}
                     {hostingLine(hosting)}
                 </p>
@@ -402,7 +388,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
 }) {
     const kind = agent.agentKind ?? ''
     const providers = LLM_PROVIDERS_FOR_KIND[kind] ?? []
-    // A ChatGPT sign-in (2026-10-30): Codex's owner makes it on the Terminal tab, and Harbor finds it when asked.
+    // A ChatGPT sign-in (2026-10-30; one click on this block since 2026-12-05), Codex only.
     const signInKind = kind === 'codex'
     const llm = hosting.llm
     const plan = llm?.provider === 'chatgpt'
@@ -411,7 +397,6 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     const [apiKey, setApiKey] = useState('')
     const [model, setModel] = useState(llm?.model ?? '')
     const [busy, setBusy] = useState(false)
-    const [checking, setChecking] = useState(false)
     const ready = hosting.status === 'ready'
     const closed = hosting.funding === 'trial' ? hosting.trial?.closedReason : undefined
     const spend = state.spend
@@ -438,48 +423,37 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
         }
     }
 
-    const checkSignIn = async () => {
-        if (checking) return
-        setChecking(true)
-        try {
-            const found = await window.ipc.invoke('spaces:checkHostingSignIn', { orgId, agentId: agent.id })
-            if (found.signedIn) {
+    // One click (2026-12-05): Harbor starts the device login on the VM, the page shows the code and finds the sign-in itself.
+    const signInButton = canManage && !editing && signInKind && (
+        <ChatGptSignIn
+            orgId={orgId}
+            agent={agent}
+            plan={plan}
+            ready={ready}
+            onSignedIn={async (wasOnPlan) => {
                 state.setSpend(undefined)
                 // Already on the plan: Harbor set the VM up again all the same, so a newer setup reaches it.
-                toast(plan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`, 'success')
+                toast(wasOnPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`, 'success')
                 await onChanged()
-            } else {
-                toast(`No ChatGPT sign-in on ${agent.displayName}'s VM yet. Run codex login --device-auth on the Terminal tab first.`, 'error')
-            }
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not check the sign-in', 'error')
-        } finally {
-            setChecking(false)
-        }
-    }
-
-    // On the plan too (2026-11-01): a check sets the VM up again, which is the way a newer setup reaches an agent signed in before it.
-    const checkButton = canManage && !editing && signInKind && (
-        <Button size="sm" variant="outline" disabled={!ready || checking} onClick={() => void checkSignIn()}>
-            {checking && <Loader2 className="size-3.5 animate-spin" />}
-            {plan ? 'Check again' : 'Check sign-in'}
-        </Button>
+            }}
+        />
     )
+    const keyVariant = signInKind ? 'outline' : 'default'
 
     const form = editing && (
         <FormCard title={llm && !plan ? 'Replace the key' : 'Your API key'} onSubmit={() => void save()}>
             <div className="flex flex-wrap items-center gap-1.5">
                 {providers.length > 1 ? (
-                    <select aria-label="Provider" value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as spaces.LlmProvider)} className="h-8 rounded-md border border-border bg-background px-2 text-xs">
+                    <select aria-label="Provider" value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as spaces.LlmProvider)} className="h-8 rounded-md border border-border bg-background px-2 text-sm">
                         {providers.map((p) => (
                             <option key={p} value={p}>{LLM_PROVIDER_INFO[p].label}</option>
                         ))}
                     </select>
                 ) : (
-                    <span className="text-xs text-foreground">{info.label}</span>
+                    <span className="text-sm text-foreground">{info.label}</span>
                 )}
-                <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label="API key" className="h-8 min-w-0 flex-1 basis-48 font-mono text-xs" autoComplete="off" autoFocus />
-                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Model, e.g. ${info.modelPlaceholder}`} aria-label="Model" className="h-8 w-52 font-mono text-xs" />
+                <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label="API key" className="h-8 min-w-0 flex-1 basis-48 font-mono text-sm" autoComplete="off" autoFocus />
+                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Model, e.g. ${info.modelPlaceholder}`} aria-label="Model" className="h-8 w-52 font-mono text-sm" />
                 <Button type="submit" size="sm" disabled={apiKey.trim().length < 8 || busy}>
                     {busy && <Loader2 className="size-3.5 animate-spin" />}
                     Use this key
@@ -488,7 +462,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     Cancel
                 </Button>
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
                 The key goes to {agent.displayName}'s environment on Maritime and nowhere else; Rowboat keeps its last characters.{' '}
                 {hosting.funding === 'trial' ? 'The trial ends the moment it is saved.' : hosting.funding === 'credits' ? 'From then on the model is on your provider, not your Rowboat credits.' : plan ? `${agent.displayName} is signed out of ChatGPT first; the key is what it runs on from then on.` : ''}
             </p>
@@ -500,21 +474,23 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             <div role="group" aria-label="Model access" className="flex flex-col gap-2">
                 <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3 ${llm ? 'border-border' : 'border-destructive/40 bg-destructive/5'}`}>
                     <div className="min-w-0 flex-1 basis-56">
-                        <p className="text-sm font-semibold text-foreground">
+                        <p className="text-base font-semibold text-foreground">
                             {plan ? 'Runs on your ChatGPT plan' : llm ? `Runs on your ${LLM_PROVIDER_INFO[llm.provider].label} key${llm.keyHint ? ` ${llm.keyHint}` : ''}` : 'No model access'}
                         </p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                             {plan
-                                ? `Signed in from the Terminal tab. Your plan covers the model; ${machinePays}.${thisMonth}`
+                                ? `Signed in with ChatGPT. Your plan covers the model; ${machinePays}.${thisMonth}`
                                 : llm
                                   ? `${llm.model ? `Model ${llm.model}. ` : ''}You pay the provider; ${machinePays}.${thisMonth}`
-                                  : `${agent.displayName} answers nothing until you add your own API key${signInKind ? ' or sign in with ChatGPT from the Terminal tab' : ''}.`}
+                                  : signInKind
+                                    ? `${agent.displayName} answers nothing until you sign in with ChatGPT or add an OpenAI key.`
+                                    : `${agent.displayName} answers nothing until you add your own API key.`}
                         </p>
                     </div>
-                    {checkButton}
+                    {signInButton}
                     {canManage && !editing && (
-                        <Button size="sm" variant={llm ? 'outline' : 'default'} disabled={!ready} onClick={() => setEditing(true)}>
-                            {plan ? 'Use a key instead' : llm ? 'Replace key' : 'Add your API key'}
+                        <Button size="sm" variant={llm ? 'outline' : keyVariant} disabled={!ready} onClick={() => setEditing(true)}>
+                            {plan ? 'Use a key instead' : llm ? 'Replace key' : signInKind ? 'Use an API key' : 'Add your API key'}
                         </Button>
                     )}
                     {canManage && !editing && plan && ready && <SignOutButton orgId={orgId} agent={agent} onChanged={onChanged} />}
@@ -530,8 +506,8 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             <div role="group" aria-label="Model access" className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border p-3">
                     <div className="min-w-0 flex-1 basis-56">
-                        <p className="text-sm font-semibold text-foreground">Runs on your Rowboat credits</p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-base font-semibold text-foreground">Runs on your Rowboat credits</p>
+                        <p className="text-xs text-muted-foreground">
                             Model calls and the machine draw from your Rowboat plan, the same credits as the desktop app.{thisMonth} Add your own key and the model is on your provider instead.
                         </p>
                     </div>
@@ -552,22 +528,22 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
         <div role="group" aria-label="Model access" className="flex flex-col gap-2">
             <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3 ${closed ? 'border-destructive/40 bg-destructive/5' : 'border-border'}`}>
                 <div className="min-w-0 flex-1 basis-56">
-                    <p className="text-sm font-semibold text-foreground">{closed === 'exhausted' ? 'Trial credit used up' : closed === 'expired' ? 'Trial ended' : "On Rowboat's trial credit"}</p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-base font-semibold text-foreground">{closed === 'exhausted' ? 'Trial credit used up' : closed === 'expired' ? 'Trial ended' : "On Rowboat's trial credit"}</p>
+                    <p className="text-xs text-muted-foreground">
                         {closed
-                            ? `${agent.displayName} answers nothing until you add your own API key${signInKind ? ', or sign in with ChatGPT from the Terminal tab and check here' : ''}.`
-                            : `${spend ? `${money(spend.spentCents)}${limit ? ` of ${money(limit)}` : ''} used this month. ` : ''}Ends ${when(hosting.trial?.endsAt)}, or the moment you add your own key${signInKind ? ' or sign in with ChatGPT from the Terminal tab' : ''}. There to try ${agent.displayName}; it runs on your ${signInKind ? 'key or plan' : 'key'} from then on.`}
+                            ? `${agent.displayName} answers nothing until you ${signInKind ? 'sign in with ChatGPT or add an OpenAI key' : 'add your own API key'}.`
+                            : `${spend ? `${money(spend.spentCents)}${limit ? ` of ${money(limit)}` : ''} used this month. ` : ''}Ends ${when(hosting.trial?.endsAt)}, or the moment you ${signInKind ? 'sign in with ChatGPT or add your own key' : 'add your own key'}. There to try ${agent.displayName}; it runs on your ${signInKind ? 'key or plan' : 'key'} from then on.`}
                     </p>
                     {pct !== undefined && !closed && (
-                        <div role="progressbar" aria-label="Trial credit used" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1.5 w-full max-w-64 overflow-hidden rounded bg-muted">
-                            <div className="h-full rounded bg-foreground" style={{ width: `${pct}%` }} />
+                        <div role="progressbar" aria-label="Trial credit used" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1.5 w-full max-w-64 overflow-hidden rounded-xs bg-muted">
+                            <div className="h-full rounded-xs bg-foreground" style={{ width: `${pct}%` }} />
                         </div>
                     )}
                 </div>
-                {checkButton}
+                {signInButton}
                 {canManage && !editing && (
-                    <Button size="sm" disabled={!ready} onClick={() => setEditing(true)}>
-                        <KeyRound className="size-3.5" /> Add your API key
+                    <Button size="sm" variant={keyVariant} disabled={!ready} onClick={() => setEditing(true)}>
+                        <KeyRound className="size-3.5" /> {signInKind ? 'Use an API key' : 'Add your API key'}
                     </Button>
                 )}
                 {!canManage && closed && <Tag tone="warn">owner needed</Tag>}
@@ -644,14 +620,14 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
             <div className="flex flex-col gap-2">
                 {state.options.map((option) =>
                     option.type === 'select' ? (
-                        <label key={option.key} className="flex items-center justify-between gap-3 text-xs">
+                        <label key={option.key} className="flex items-center justify-between gap-3 text-sm">
                             <span className="text-foreground">{option.label}</span>
                             <select
                                 aria-label={`Default ${option.label}`}
                                 value={String(state.defaults[option.key] ?? '')}
                                 disabled={!canEdit || saving}
                                 onChange={(e) => void save(option.key, e.target.value)}
-                                className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-xs disabled:opacity-60"
+                                className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-sm disabled:opacity-60"
                             >
                                 <option value="">No default (ask)</option>
                                 {option.choices.map((choice) => (
@@ -660,7 +636,7 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
                             </select>
                         </label>
                     ) : (
-                        <label key={option.key} className="flex items-center justify-between gap-3 text-xs">
+                        <label key={option.key} className="flex items-center justify-between gap-3 text-sm">
                             <span className="text-foreground">{option.label}</span>
                             <input
                                 type="checkbox"
@@ -731,7 +707,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
         <>
             <ScreenHeader title="Alerts" note={url ? `This is the only time this address is shown. ${note}` : note} />
             {hook && !url && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                     Posting to #{spaceName(hook.spaceId)} since {when(hook.setAt)}. A new address stops the old one.
                 </p>
             )}
@@ -743,7 +719,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
                         value={spaceId}
                         disabled={busy}
                         onChange={(e) => setSpaceId(e.target.value)}
-                        className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-xs disabled:opacity-60"
+                        className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-sm disabled:opacity-60"
                     >
                         <option value="">Pick a space {agent.displayName} is in</option>
                         {org.spaces.map((s) => (
@@ -790,14 +766,14 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
         }
     }
     return (
-        <div className="mt-1 flex flex-col gap-1 text-[11px]">
+        <div className="mt-1 flex flex-col gap-1 text-xs">
             <div className="flex items-center justify-between gap-2 text-muted-foreground">
                 <span className="min-w-0 truncate">
                     {platform} key {credential.hint}
                     {credential.rejectedAt && <span className="text-destructive"> · Key rejected: replace it to bring the agent back</span>}
                 </span>
                 {canReplace && !editing && (
-                    <button type="button" onClick={() => setEditing(true)} className="shrink-0 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground">
+                    <button type="button" onClick={() => setEditing(true)} className="shrink-0 rounded-xs px-1.5 py-0.5 hover:bg-accent hover:text-foreground">
                         Replace
                     </button>
                 )}
@@ -816,7 +792,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         onChange={(e) => setSecret(e.target.value)}
                         placeholder={`New ${platform} key`}
                         aria-label={`New ${platform} key`}
-                        className="h-7 text-xs"
+                        className="h-7 text-sm"
                         autoFocus
                     />
                     <Button type="submit" size="sm" className="h-7" disabled={!secret.trim() || saving}>
