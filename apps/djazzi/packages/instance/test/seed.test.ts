@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import { CAD_SKILL_SECTION } from '../src/cad-skill.js';
+import { DESIGN_SKILL } from '../src/design-skill.js';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -88,6 +89,10 @@ describe('seedWorkdir', () => {
     expect(images).toBe(IMAGES_SKILL);
     expect(images).toMatch(/^---\nname: Images\n[\s\S]*\ntools: \[generate-image\]\n---\n/);
     expect(images).toContain('`generate-image`');
+    // App design: the founder's look and flows, attached to file tools only.
+    const design = await fs.readFile(path.join(dir, 'skills', 'djazzi-app-design', 'SKILL.md'), 'utf8');
+    expect(design).toBe(DESIGN_SKILL);
+    expect(design).toMatch(/^---\nname: App design\ndescription: .+\ntools: \[file-readText, file-writeText, file-mkdir\]\n---\n/);
     expect(skill).toMatch(/^---\nname: .+\ndescription: .+\ntools: \[listMcpTools, executeMcpTool\]\n---/);
     expect(skill).toContain('`djazzi-media` MCP server');
     // No secret in mcp.json: the server reads the session from oauth.json.

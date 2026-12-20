@@ -4,6 +4,7 @@ import { KIT_DOC } from './motion-kit.js';
 import { CAD_SKILL_SECTION } from './cad-skill.js';
 import { REA_SERVER_NAME, type ReaServer } from './rea.js';
 import { REA_SKILL, REA_SKILL_DIR } from './rea-skill.js';
+import { DESIGN_SKILL, DESIGN_SKILL_DIR } from './design-skill.js';
 import { seedLibrary } from './library.js';
 
 // Prepares an instance workdir before rowboat-server boots (roadmap phase 0,
@@ -239,6 +240,11 @@ export async function seedWorkdir(opts: SeedOptions): Promise<void> {
   const imagesDir = path.join(opts.workDir, 'skills', IMAGES_SKILL_DIR);
   await fs.mkdir(imagesDir, { recursive: true });
   await fs.writeFile(path.join(imagesDir, 'SKILL.md'), IMAGES_SKILL);
+
+  // App design (30/11/2026): the look, flows and system basics, ours too.
+  const designDir = path.join(opts.workDir, 'skills', DESIGN_SKILL_DIR);
+  await fs.mkdir(designDir, { recursive: true });
+  await fs.writeFile(path.join(designDir, 'SKILL.md'), DESIGN_SKILL);
 
   // The skill library (28/11/2026), and the one skill that points to it.
   if (opts.librarySource) await seedLibrary(opts.workDir, opts.librarySource);
