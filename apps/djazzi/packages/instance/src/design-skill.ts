@@ -1,5 +1,6 @@
-// How Djazzi designs an app (30/11/2026, the founder's references): the soft,
-// light look of the screens they liked, the flows behind them, and the
+// How Djazzi designs an app (30/11/2026, the founder's references; opened to
+// several looks on 22/12/2026, so that apps do not all look alike): the soft
+// look of the screens they liked among others, the flows behind them, and the
 // system-design basics an app needs once it has users. Written in our own
 // words, rewritten on every boot like the Images skill (seed.ts). A disk
 // skill may only name existing builtins (core disk-loader.ts).
@@ -16,9 +17,30 @@ tools: [file-readText, file-writeText, file-mkdir]
 
 Two parts: how the screens look and flow, then how the system behind them holds up. Answer in the user's language.
 
-## 1. The look: soft, light, calm
+## 1. The look: choose a direction, do not repeat one
 
-The default style, unless the user or their brand asks for another:
+There is no house style to apply to every app. A look comes from the subject, the people who use it, where they use it (sunlight, a small phone, a slow network) and the brand.
+
+- **The user has a brand, a reference or an existing app**: follow it. Do not add a style of your own.
+- **The look is open**: show the same main screen, with the same content, in two or three directions that differ in more than colour (layout, type, density, shape, navigation), one of which the user would not expect. Say in one line who each suits, and let them choose or mix before drawing the other screens.
+- **The user asked for something quick**: choose one direction, name it, and say others are possible.
+
+Directions to start from. They are examples, not a list to stay within: combine them, or make a new one from the subject.
+
+| Direction | Suits | What makes it |
+|---|---|---|
+| **Soft** | wellbeing, daily tools, an assistant | airy light grey, frosted rounded cards, light large figures, black pill button (details below) |
+| **Editorial** | media, food, culture, a brand with a story | strong type contrast (an expressive display face over a plain text face), wide margins, thin rules instead of cards, large images |
+| **Bold blocks** | shops, events, young audiences | flat areas of saturated colour edge to edge, very large heavy type, one action per block, square or fully round, nothing in between |
+| **Pro and dense** | dashboards, stock, trading, admin | small type in tables, aligned figures, thin separators, side navigation, keyboard use, colour only for state |
+| **Night** | video, music, developers, use after dark | near-black layers, one luminous accent, monospace for codes and figures, no shadow |
+| **Counter** | markets, field work, first-time phone users | huge buttons, one question per screen, pictures and numbers before words, very high contrast, works offline |
+| **Playful** | learning, children, games, habits | an own character or drawings, thick outlines, springy motion, bright limited palette |
+| **Plain** | public services, health, banking, forms | one column, system type, visible labels, underlined links, no decoration at all |
+
+Whatever the direction: one idea per screen, one main action, two typefaces at most, a small set of colours each with a job, one radius family, spacing on a 4 px grid, and a dark mode when the app is used often. Avoid what makes a design look generated: a purple gradient behind everything, cards inside cards, an icon on every line, decorative sparkles, three identical columns.
+
+### The Soft direction in detail
 
 - **Background**: an almost white, cool grey (around #F2F3F6), with one or two very soft pastel glows (peach and periwinkle blue, blurred, low opacity) behind the most important card. Never a loud gradient.
 - **Cards**: white, slightly translucent (frosted glass: background blur, 70–85 % opacity), large radius (24–28 px on phone), a hairline border lighter than the card, a wide very soft shadow. Cards hold other rounded cards; inner radius = outer radius − padding.
@@ -31,7 +53,7 @@ The default style, unless the user or their brand asks for another:
 - **Navigation on phone**: a floating pill bar at the bottom, four round icon buttons, the active one filled (black, or a soft gradient orb for the assistant). Content scrolls under it.
 - **Stats**: two by two grids of cards, each with icon, label, big figure and an optional delta pill or a one-line context ("96 orders today", "vs last month").
 - **Space**: 16–20 px screen margins, 12–16 px between cards, generous padding inside (20–24 px). Fewer elements, more air.
-- **Dark mode**: the same structure on #0E0F12 with cards at #1A1B1F and the glows dimmed; the primary button turns white with black text.
+- **Dark mode (Soft)**: the same structure on #0E0F12 with cards at #1A1B1F and the glows dimmed; the primary button turns white with black text.
 
 ## 2. The flows: say what happens, then do it
 
@@ -46,7 +68,7 @@ The default style, unless the user or their brand asks for another:
 - Build the mockup as a single HTML file (inline CSS, no build step) the user can open, at phone width (390 × 844) unless asked otherwise, and save it with \`file-writeText\`.
 - Use the user's real data when they have given it. Otherwise write example data and say plainly, on the mockup or in your answer, that it is an example. Never present a made-up figure as a fact.
 - Show one screen per frame, side by side for a flow. Then ask what to change before building anything.
-- Check contrast (text at least 4.5:1 on its background), touch targets of at least 44 px, and that nothing important hides under the floating bar.
+- Check contrast (text at least 4.5:1 on its background), touch targets of at least 44 px, and that nothing important hides under a floating bar.
 
 ## 4. The system behind it, once people use it
 
