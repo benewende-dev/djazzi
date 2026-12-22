@@ -40,7 +40,22 @@ const OWN_LIMIT_PATTERN = /quota_reached|usage limit reached/i
 export const BUSY_MODEL_TEXT = 'This model is busy right now. Try again in a moment, or choose Automatic.'
 
 export function isBusyModelError(message: string): boolean {
-  return BUSY_MODEL_PATTERN.test(message) && !OWN_LIMIT_PATTERN.test(message)
+  return BUSY_MODEL_PATTERN.test(message) && !OWN_LIMIT_PATTERN.test(message) && !isServiceRefusal(message)
+}
+
+/**
+ * Djazzi's own account at the AI provider refused the call (control
+ * llm-proxy.ts, code provider_credits). It travels as a 503 and read as a
+ * busy model: choosing another one changes nothing (22/12/2026). Same
+ * sentence as a routine's failure (run-failure.ts) and the phone.
+ */
+const SERVICE_REFUSAL_PATTERN = /provider_credits|Djazzi cannot answer right now/i
+
+export const SERVICE_REFUSAL_TEXT =
+  "Djazzi can't answer right now: the AI service refused the request. Please try again in a moment."
+
+export function isServiceRefusal(message: string): boolean {
+  return SERVICE_REFUSAL_PATTERN.test(message)
 }
 
 /**

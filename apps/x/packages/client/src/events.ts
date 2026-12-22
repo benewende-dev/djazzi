@@ -107,8 +107,10 @@ export function createEventsClient(opts: {
         ) => WebSocket)(wsUrl, null, { headers: { authorization: `Bearer ${opts.token}` } })
       : new WebSocket(`${wsUrl}?token=${encodeURIComponent(opts.token)}`);
     socket = ws;
+    let opened = false;
 
     ws.onopen = () => {
+      opened = true;
       send({
         type: 'hello',
         v: 1,
@@ -181,8 +183,13 @@ export function createEventsClient(opts: {
     };
 
     ws.onclose = (event: { code?: number }) => {
+      // A socket reconnectNow() already replaced: its late close must not
+      // mark the new one disconnected, nor open a second one beside it.
+      if (socket !== ws) return;
       if (event?.code === 4401) {
         closed = true;
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = null;
         setStatus('disconnected');
         opts.onUnauthorized?.();
         return;
@@ -190,7 +197,11 @@ export function createEventsClient(opts: {
       scheduleRetry();
     };
     ws.onerror = () => {
-      // onclose follows onerror; nothing else to do here.
+      // DJAZZI(22/12/2026): onclose does not always follow. Electron's Node
+      // (undici 6) reports a refused handshake — the 503 of an instance
+      // changing version — by an error alone, and the app stayed frozen until
+      // relaunched. Where onclose does follow, scheduleRetry ignores it.
+      if (socket === ws && !opened) scheduleRetry();
     };
   };
 
@@ -242,7 +253,9 @@ export function createEventsClient(opts: {
         retryTimer = null;
       }
       backoff = BACKOFF_MIN_MS;
-      socket?.close();
+      const previous = socket;
+      socket = null; // its last events are no longer ours (see onclose)
+      previous?.close();
       connect();
     },
     close() {

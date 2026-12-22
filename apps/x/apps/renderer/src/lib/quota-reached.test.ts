@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isBusyModelError, matchBillingError } from './billing-error'
+import { isBusyModelError, isServiceRefusal, matchBillingError } from './billing-error'
 import { quotaReached, quotaReachedTitle, quotaReachedWhen } from './usage-reset'
 
 // The text that reaches the chat, as core's errorMessage builds it from the
@@ -55,5 +55,13 @@ describe('quotaReached', () => {
     const busy = 'Failed after 3 attempts. Last error: AI_APICallError: [Alibaba] qwen/qwen3.8-flash is temporarily rate-limited upstream. [status 429 — {"error":{"code":429}}]'
     expect(quotaReached(busy)).toBeNull()
     expect(isBusyModelError(busy)).toBe(true)
+    expect(isServiceRefusal(busy)).toBe(false)
+  })
+
+  it('does not call the model busy when our provider account refused (22/12/2026)', () => {
+    const refused = 'Failed after 3 attempts. Last error: AI_APICallError: Djazzi cannot answer right now. Please try again in a few minutes. [status 503 — {"error":{"code":"provider_credits"}}]'
+    expect(isServiceRefusal(refused)).toBe(true)
+    expect(isBusyModelError(refused)).toBe(false)
+    expect(quotaReached(refused)).toBeNull()
   })
 })
