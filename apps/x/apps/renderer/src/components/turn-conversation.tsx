@@ -22,7 +22,7 @@ import { TerminalOutput } from '@/components/terminal-output'
 import { ChatMessageAttachments } from '@/components/chat-message-attachments'
 import { BillingErrorNotice } from '@/components/billing-error-notice'
 import { TokenUsageMenu } from '@/components/token-usage-menu'
-import { BUSY_MODEL_TEXT, isBusyModelError, matchBillingError } from '@/lib/billing-error'
+import { BUSY_MODEL_TEXT, isBusyModelError, isServiceRefusal, matchBillingError, SERVICE_REFUSAL_TEXT } from '@/lib/billing-error'
 import { QuotaReachedNotice } from '@/components/quota-reached-notice'
 import { quotaReached } from '@/lib/usage-reset'
 import { shownSteps } from '@/lib/chat-steps'
@@ -423,11 +423,12 @@ export function TurnConversation({
       if (billingMatch) {
         return <BillingErrorNotice key={item.id} id={item.id} match={billingMatch} />
       }
-      if (isBusyModelError(item.message)) {
+      const serviceRefusal = isServiceRefusal(item.message)
+      if (serviceRefusal || isBusyModelError(item.message)) {
         return (
           <Message key={item.id} from="assistant" data-message-id={item.id}>
             <MessageContent className="rounded-lg border border-border bg-muted/40 px-4 py-3">
-              <p className="text-base">{BUSY_MODEL_TEXT}</p>
+              <p className="text-base">{serviceRefusal ? SERVICE_REFUSAL_TEXT : BUSY_MODEL_TEXT}</p>
               <details className="mt-2 text-sm text-muted-foreground">
                 <summary className="cursor-pointer select-none">Details</summary>
                 <pre className="mt-1 whitespace-pre-wrap font-mono" data-no-translate>{item.message}</pre>
