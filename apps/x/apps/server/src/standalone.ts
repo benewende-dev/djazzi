@@ -17,6 +17,7 @@ import { createRowboatServer } from './server.js';
 import { capabilityBroker } from './capabilities.js';
 import { createPhonePush } from './djazzi-phone-push.js';
 import { watchApprovals } from './djazzi-approvals.js';
+import { activityFile, watchActivity } from './djazzi-activity.js';
 import type { ITurnEventBus } from '@x/core/dist/runtime/turns/event-hub.js';
 import { isNotificationCategoryEnabled } from '@x/core/dist/config/notification_config.js';
 import { registerUrlOpener } from '@x/core/dist/auth/url-opener.js';
@@ -65,6 +66,10 @@ async function main(): Promise<void> {
   });
   // DJAZZI(07/11/2026): a turn waiting for a yes reaches the phone, with its buttons (djazzi-approvals.ts).
   watchApprovals({ subscribeAll: (l) => container.resolve<ITurnEventBus>('turnEventBus').subscribeAll(l), send: phones.send, enabled: () => isNotificationCategoryEnabled('agent_permission') });
+  // DJAZZI(23/12/2026): a cloud instance stays awake while turns run (djazzi-activity.ts); its launcher names the file.
+  if (process.env.DJAZZI_ACTIVITY_FILE) {
+    watchActivity({ subscribeAll: (l) => container.resolve<ITurnEventBus>('turnEventBus').subscribeAll(l), write: activityFile(process.env.DJAZZI_ACTIVITY_FILE) });
+  }
   registerBrowserControlService({
     execute: async (input, ctx) => {
       void ctx;
