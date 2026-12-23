@@ -196,6 +196,28 @@ function rebuildMenu(): void {
         click: () => sendCommand({ command: "new-note" }),
       },
       {
+        // The renderer binds the key, as for New Chat; the menu shows it and
+        // opens the same box (2026-12-22, sprint T4).
+        label: "New To-do…",
+        accelerator: key("quickAddTodo"),
+        registerAccelerator: false,
+        click: () => sendCommand({ command: "new-todo" }),
+      },
+      {
+        // Today's scratch note and the box that adds to it (2026-12-23, sprint
+        // B5). The renderer binds both keys, as for New To-do….
+        label: "Today's Note",
+        accelerator: key("openDailyNote"),
+        registerAccelerator: false,
+        click: () => sendCommand({ command: "open-daily-note" }),
+      },
+      {
+        label: "Capture to Today's Note…",
+        accelerator: key("captureDailyNote"),
+        registerAccelerator: false,
+        click: () => sendCommand({ command: "capture-daily-note" }),
+      },
+      {
         label: "New Presentation…",
         click: () => sendCommand({ command: "new-presentation" }),
       },

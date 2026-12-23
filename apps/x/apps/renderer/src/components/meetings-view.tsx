@@ -64,8 +64,13 @@ type MeetingNoteRow = {
   mtimeMs: number
 }
 
+/** A meeting to open on arrival: a to-do's source chip (2026-12-22, sprint
+ * T6). `n` changes on every request, so the same meeting opens again. */
+export type MeetingFocus = { source: string; n: number }
+
 type MeetingsViewProps = {
   onOpenNote: (path: string) => void
+  focusEvent?: MeetingFocus | null
   onTakeMeetingNotes: () => void
   meetingState: MeetingTranscriptionState
   meetingSummarizing?: boolean
@@ -574,7 +579,7 @@ function InlineMeetingPrep({ event, onOpenNote }: { event: UpcomingEvent; onOpen
   )
 }
 
-function UpcomingEvents({ onOpenNote, captureDisabled }: { onOpenNote: (path: string) => void; captureDisabled: boolean }) {
+function UpcomingEvents({ onOpenNote, captureDisabled, focusEvent }: { onOpenNote: (path: string) => void; captureDisabled: boolean; focusEvent?: MeetingFocus | null }) {
   const [events, setEvents] = useState<UpcomingEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -721,6 +726,18 @@ function UpcomingEvents({ onOpenNote, captureDisabled }: { onOpenNote: (path: st
   }, [events])
 
   const totalVisible = visibleDays.reduce((s, d) => s + d.events.length, 0)
+
+  // A to-do's source chip asked for a meeting (sprint T6). Once the events
+  // are in, an upcoming one opens on its row; one that has passed is no
+  // longer listed, so its calendar entry opens as a file instead.
+  const [focused, setFocused] = useState<MeetingFocus | null>(null)
+  const handledFocusRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (!focusEvent || loading || handledFocusRef.current === focusEvent.n) return
+    handledFocusRef.current = focusEvent.n
+    if (visibleDays.some((d) => d.events.some((ev) => ev.source === focusEvent.source))) setFocused(focusEvent)
+    else onOpenNote(focusEvent.source)
+  }, [focusEvent, loading, visibleDays, onOpenNote])
   const now = new Date()
   const todayKey = localDateKey(now)
 
@@ -770,6 +787,7 @@ function UpcomingEvents({ onOpenNote, captureDisabled }: { onOpenNote: (path: st
                 prepEventId={prepEventId}
                 onOpenNote={onOpenNote}
                 captureDisabled={captureDisabled}
+                focused={focused}
               />
             ))}
           </div>
@@ -780,7 +798,7 @@ function UpcomingEvents({ onOpenNote, captureDisabled }: { onOpenNote: (path: st
   )
 }
 
-function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisabled }: { day: DayGroup; isToday: boolean; prepEventId: string | null; onOpenNote: (path: string) => void; captureDisabled: boolean }) {
+function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisabled, focused }: { day: DayGroup; isToday: boolean; prepEventId: string | null; onOpenNote: (path: string) => void; captureDisabled: boolean; focused?: MeetingFocus | null }) {
   const dayNum = day.date.getDate()
   const month = day.date.toLocaleDateString([], { month: 'short' })
   const weekday = day.date.toLocaleDateString([], { weekday: 'short' })
@@ -819,6 +837,7 @@ function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisable
             isPrepTarget={ev.id === prepEventId}
             onOpenNote={onOpenNote}
             captureDisabled={captureDisabled}
+            focusN={focused?.source === ev.source ? focused.n : undefined}
           />
         ))
       )}
@@ -834,8 +853,19 @@ function NowBadge() {
   )
 }
 
-function UpcomingEventItem({ event, isPrepTarget, onOpenNote, captureDisabled }: { event: UpcomingEvent; isPrepTarget: boolean; onOpenNote: (path: string) => void; captureDisabled: boolean }) {
+function UpcomingEventItem({ event, isPrepTarget, onOpenNote, captureDisabled, focusN }: { event: UpcomingEvent; isPrepTarget: boolean; onOpenNote: (path: string) => void; captureDisabled: boolean; focusN?: number }) {
   const [open, setOpen] = useState(false)
+  // Opened from a to-do's source chip (sprint T6): scroll to it and open it.
+  // Each request opens it once, followed while rendering (no effect).
+  const rowRef = useRef<HTMLLIElement>(null)
+  const [answeredFocus, setAnsweredFocus] = useState<number | undefined>(undefined)
+  if (focusN !== undefined && focusN !== answeredFocus) {
+    setAnsweredFocus(focusN)
+    setOpen(true)
+  }
+  useEffect(() => {
+    if (focusN !== undefined) rowRef.current?.scrollIntoView?.({ block: 'center' })
+  }, [focusN])
   // The next meeting auto-expands its prep; any other meeting with attendees
   // can be expanded on demand via the Prep toggle (resolves lazily on open).
   const prepEligible = !event.isAllDay && event.attendees.some((a) => !a.self)
@@ -857,7 +887,7 @@ function UpcomingEventItem({ event, isPrepTarget, onOpenNote, captureDisabled }:
       >
         {/* The popover hangs from the whole row; the row's target opens it. */}
         <PopoverAnchor asChild>
-          <ListRow size="lg" title={titleAndLocation} className="gap-4">
+          <ListRow ref={rowRef} size="lg" title={titleAndLocation} className="gap-4">
             <span className="shrink-0 text-sm tabular-nums text-muted-foreground" style={{ width: 118 }}>
               {formatEventTimeRangeCompact(event)}
             </span>
@@ -1152,7 +1182,7 @@ function getMeetingButtonLabel(state: MeetingTranscriptionState): string {
   }
 }
 
-export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, meetingSummarizing = false }: MeetingsViewProps) {
+export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, meetingSummarizing = false, focusEvent }: MeetingsViewProps) {
   const [notes, setNotes] = useState<MeetingNoteRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -1274,7 +1304,7 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
         </Button>
       }
     >
-        <UpcomingEvents onOpenNote={onOpenNote} captureDisabled={isBusy || isRecording} />
+        <UpcomingEvents onOpenNote={onOpenNote} captureDisabled={isBusy || isRecording} focusEvent={focusEvent} />
         <div className="pt-6">
         {loading ? (
           <LoadingState />

@@ -12,8 +12,6 @@ let tmpDir: string;
 let workspaceDir: string;
 
 beforeEach(async () => {
-  // DJAZZI(03/12/2026): the real path, as the workspace resolves it: macOS's
-  // tmpdir is /var/…, a symlink to /private/var/….
   tmpDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "rowboat-workspace-test-")));
   workspaceDir = path.join(tmpDir, "workspace");
   await fs.mkdir(workspaceDir, { recursive: true });

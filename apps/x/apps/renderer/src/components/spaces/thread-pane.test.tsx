@@ -106,6 +106,7 @@ vi.mock('@/lib/analytics', () => ({
     spacesTopicStarted: vi.fn(),
 }))
 
+import { huddleWarmBody } from '@/lib/huddle-ask'
 import { ThreadPane } from './thread-pane'
 import { requestJump } from '@/lib/spaces-jump'
 import { toast } from '@/components/kit/toast'
@@ -170,11 +171,11 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message } = {}) {
+function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message; onShowInChannel?: () => void } = {}) {
     const props = {
         org, space, rootMessageId: 'root', rootFromStream: root, topicFromStream: undefined, changeSets: [], entries: [], presence,
         members: [], memberNames: new Map([['alex', 'Alex']]), showBack: true, onBack: vi.fn(), onOpenFile: vi.fn(),
-        artifactsRailOpen: false, onToggleArtifactsRail: vi.fn(), ...extra,
+        onOpenFiles: vi.fn(), ...extra,
     }
     const utils = render(<ThreadPane {...props} visible={visible} />)
     const list = document.querySelector<HTMLElement>('.spaces-message-list')!
@@ -197,6 +198,19 @@ function grow(box: { scrollHeight: number }, by: number) {
     })
 }
 
+// An agent's "Ready." to a huddle starting is nothing to read, and isn't counted (2026-12-20).
+it('leaves out the reply to a huddle’s wake-up, and keeps the rest', async () => {
+    const woke = { ...root, body: huddleWarmBody({ id: 'A1', name: 'mimi' }), replyCount: 2 } as spaces.Message
+    const from = (m: spaces.Message) => ({ ...m, author: { memberId: 'A1', actingMode: 'direct' } }) as spaces.Message
+    const said = [from(message('ready', 'Ready.', 20, 'root')), from(message('answer', 'It is in pane.tsx.', 21, 'root'))]
+    ;(window as unknown as { ipc: { invoke: unknown } }).ipc.invoke = vi.fn(async (channel: string) =>
+        channel === 'spaces:listThread' ? { root: woke, topic: null, messages: said, hasMore: false, following: false, readOffset: null } : channel === 'spaces:topicSession' ? { sessionId: null } : {})
+    mount(true, { rootFromStream: woke })
+    expect(await screen.findByText(/It is in pane.tsx/)).toBeInTheDocument()
+    expect(screen.queryByText('Ready.')).toBeNull()
+    expect(screen.getByText('1 reply')).toBeInTheDocument()
+})
+
 it('wires a copy action for each reply that links to the reply, not its thread root', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
@@ -210,6 +224,23 @@ it('wires a copy action for each reply that links to the reply, not its thread r
         if (previous) Object.defineProperty(navigator, 'clipboard', previous)
         else Reflect.deleteProperty(navigator, 'clipboard')
     }
+})
+
+it('offers "Show in channel" only when the parent can show it (2026-12-17)', async () => {
+    const onShowInChannel = vi.fn()
+    const openMenu = async () => {
+        const trigger = await screen.findByRole('button', { name: 'Thread options' })
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+        await screen.findByRole('menuitem', { name: /Copy link/ })
+    }
+    mount(true, { onShowInChannel })
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Show in channel/ }))
+    expect(onShowInChannel).toHaveBeenCalledTimes(1)
+    cleanup()
+    mount()
+    await openMenu()
+    expect(screen.queryByRole('menuitem', { name: /Show in channel/ })).toBeNull()
 })
 
 // One conversation (2026-12-12, "structure" in rowboat): the thread's opening message is a MessageRow
@@ -514,5 +545,67 @@ describe('ThreadPane live events', () => {
             emitLive({ type: 'reaction', action: 'added', reaction: { messageId: 'root', emoji: '👍', by: { memberId: 'alex', actingMode: 'direct' } } }, 33)
         })
         expect(fetched()).toBe(before + 1)
+    })
+})
+
+// Opening lands on your first unread reply (2026-12-15, threadLanding): a reply
+// on the newest page is jumped to in place; one further back is read around
+// your mark, detached like any jump.
+describe('ThreadPane opens on the first unread reply', () => {
+    function markedOrg(readOffset: number, newest: Page) {
+        const invoke = vi.fn(async (channel: string, args: { aroundOffset?: number }) => {
+            if (channel === 'spaces:listThread') {
+                const page: Page = args.aroundOffset !== undefined ? { messages: [oldReply], hasMore: false, hasMoreAfter: true } : newest
+                return { root, topic: null, ...page, following: true, readOffset }
+            }
+            if (channel === 'spaces:topicSession') return { sessionId: null }
+            return {}
+        })
+        Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
+        return { calls: (channel: string) => invoke.mock.calls.filter(([c]) => c === channel) }
+    }
+
+    it('lands on the first unread reply the newest page holds, without another read', async () => {
+        const org = markedOrg(20, { messages: replies, hasMore: false })
+        mount()
+        await screen.findByText('reply 2')
+        await act(async () => {})
+        expect(scrollIntoView.mock.instances).toContain(rowOf('r2'))
+        expect(org.calls('spaces:listThread').every(([, a]) => (a as { aroundOffset?: number }).aroundOffset === undefined)).toBe(true)
+        expect(org.calls('spaces:listThread')[0]?.[1]).toMatchObject({ limit: 50 })
+    })
+
+    it('reads around the mark when the first unread is older than the newest page', async () => {
+        const org = markedOrg(1, { messages: replies, hasMore: true })
+        mount()
+        await screen.findByText('reply 0')
+        expect(org.calls('spaces:listThread').at(-1)?.[1]).toMatchObject({ aroundOffset: 2 })
+        expect(screen.queryByText('reply 2')).toBeNull()
+        expect(scrollIntoView.mock.instances).toContain(rowOf('r0'))
+        expect(screen.getByText('Jump to latest')).toBeTruthy()
+    })
+
+    it('opens a thread with nothing unread on the newest replies', async () => {
+        const org = markedOrg(21, { messages: replies, hasMore: true })
+        mount()
+        await screen.findByText('reply 2')
+        await act(async () => {})
+        expect(scrollIntoView).not.toHaveBeenCalled()
+        expect(org.calls('spaces:listThread')).toHaveLength(1)
+    })
+})
+
+// Standing alone (2026-12-17, Arjun in rowboat): a titled thread says it is a thread, so
+// the full view is not mistaken for the channel. Beside Messages it needs no prefix.
+describe('the header names a standing-alone thread as a thread', () => {
+    it('prefixes "Thread" to a titled thread opened on its own', async () => {
+        mount(true, { taskId: 'task-1', showBack: true })
+        const header = (await screen.findByRole('button', { name: /Back to/ })).parentElement!
+        expect(header.textContent).toMatch(/^Thread/)
+    })
+    it('leaves the prefix off beside Messages', async () => {
+        mount(true, { taskId: 'task-1', showBack: false })
+        await waitFor(() => expect(document.querySelector('.spaces-message-list')).toBeInTheDocument())
+        expect(screen.queryByText('Thread', { selector: 'span.text-muted-foreground' })).toBeNull()
     })
 })

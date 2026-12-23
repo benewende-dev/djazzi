@@ -727,14 +727,14 @@ export function WebTasks() {
   const open = items.filter((it) => !it.checked);
   const done = items.filter((it) => it.checked);
 
-  const save = async (next: TodoList) => {
-    if (!rpc) return;
-    setList(next);
-    try { const res = await rpc.call('todo:save', { list: next as never }); if (res.list) setList(res.list as TodoList); } catch { void load(); }
-  };
-  const toggle = (key: string) => {
-    if (!list) return;
-    void save({ blocks: list.blocks.map((b) => (b.kind === 'item' && b.item.key === key ? { ...b, item: { ...b.item, checked: !b.item.checked } } : b)) });
+  // 23/12/2026: upstream replaced todo:save (the whole list) with edits by item.
+  const toggle = async (key: string) => {
+    if (!list || !rpc) return;
+    const item = items.find((it) => it.key === key);
+    if (!item) return;
+    const checked = !item.checked;
+    setList({ blocks: list.blocks.map((b) => (b.kind === 'item' && b.item.key === key ? { ...b, item: { ...b.item, checked } } : b)) });
+    try { const res = await rpc.call('todo:toggle', { key, checked }); if (!res.success) void load(); } catch { void load(); }
   };
   const add = async () => {
     const text = draft.trim();

@@ -22,6 +22,7 @@ import {
 import { WorkDir } from '@x/core/dist/config/config.js';
 import { createRelayAuthServer } from '@x/core/dist/auth/loopback-server.js';
 import type { Server as HttpServer } from 'node:http';
+import { followRelayedWorkspaceEvents } from '@x/core/dist/knowledge/follow_workspace.js';
 import { broadcastToWindows, findMainAppWindow, onWorkspaceChange, sessionsIndexReady } from './ipc.js';
 import { ElectronNotificationService } from './notification/electron-notification-service.js';
 import { ElectronBrowserControlService } from './browser/control-service.js';
@@ -126,7 +127,7 @@ function closeRelayListeners(): void {
 // The client half shared by child and remote modes: WS events relay to
 // renderer windows plus the Electron-side capability handlers for the
 // server's reverse calls.
-function createDesktopEventsClient(baseUrl: string, key: string): EventsClient {
+function createDesktopEventsClient(baseUrl: string, key: string, { localDisk }: { localDisk: boolean }): EventsClient {
   const notificationService = new ElectronNotificationService(Date.now());
   const browserControl = new ElectronBrowserControlService();
   const events = createEventsClient({
@@ -217,6 +218,12 @@ function createDesktopEventsClient(baseUrl: string, key: string): EventsClient {
     }
   });
   events.onResync(catchUp);
+  // A child server watches this machine's disk in main's place (main runs no
+  // watcher then), so its events keep main's note index current: until
+  // 2026-12-23 nothing did, and ⌘K, [[, the graph and backlinks stayed as
+  // they were at launch. A remote server watches another machine's disk,
+  // which main's index never reads.
+  if (localDisk) followRelayedWorkspaceEvents((channel, listener) => events.on(channel, listener));
   return events;
 }
 
@@ -244,7 +251,7 @@ async function connectRemote(): Promise<RemoteServer> {
     }
     await new Promise((r) => setTimeout(r, 1000));
   }
-  const events = createDesktopEventsClient(baseUrl, key);
+  const events = createDesktopEventsClient(baseUrl, key, { localDisk: false });
   console.log(`[server-host] connected to remote rowboat-server at ${baseUrl}`);
   return { kind: 'remote', baseUrl, key, events };
 }
@@ -283,7 +290,7 @@ async function launchChild(): Promise<ChildServer> {
   }
   const key = (await fs.readFile(path.join(WorkDir, 'server-key'), 'utf8')).trim();
   const baseUrl = `http://127.0.0.1:${port}`;
-  const events = createDesktopEventsClient(baseUrl, key);
+  const events = createDesktopEventsClient(baseUrl, key, { localDisk: true });
   return { kind: 'child', child, baseUrl, port, key, lanEnabled: config.lanEnabled, events };
 }
 
