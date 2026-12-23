@@ -1588,10 +1588,8 @@ function App() {
         voice.warmup()
       }
     }).catch(() => {
-      voiceAvailableRef.current = false
-      ttsAvailableRef.current = false
-      setVoiceAvailable(false)
-      setTtsAvailable(false)
+      // DJAZZI(23/12/2026): no answer is not « no voice »: what was known stays
+      // (false until a first answer), now that a reconnect asks again.
     })
     voiceProbeRef.current = probe
     return probe
@@ -1617,7 +1615,9 @@ function App() {
     const cleanup = window.ipc.on('oauth:didConnect', () => {
       refreshVoiceAvailability()
     })
-    return cleanup
+    // DJAZZI(23/12/2026): a question asked while the server started read as « no voice ».
+    const cleanupResync = window.ipc.on('server:resync', () => void refreshVoiceAvailability())
+    return () => { cleanup(); cleanupResync() }
   }, [refreshVoiceAvailability])
 
   // One-time Composio→native Google migration check. Runs on mount and again

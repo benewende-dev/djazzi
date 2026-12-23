@@ -581,14 +581,17 @@ function UpcomingEvents({ onOpenNote, captureDisabled }: { onOpenNote: (path: st
         const oauthState = await window.ipc.invoke('oauth:getState', null)
         if (!cancelled) setCalendarConnected(oauthState.config?.google?.connected ?? false)
       } catch {
-        if (!cancelled) setCalendarConnected(false)
+        // No answer is not « no calendar »: what was known stays.
       }
     }
     void check()
     const cleanupOAuthConnect = window.ipc.on('oauth:didConnect', () => { void check() })
+    // DJAZZI(23/12/2026): a question asked while the server started read as « no calendar ».
+    const cleanupResync = window.ipc.on('server:resync', () => { void check() })
     return () => {
       cancelled = true
       cleanupOAuthConnect()
+      cleanupResync()
     }
   }, [])
 
