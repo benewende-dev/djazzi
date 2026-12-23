@@ -1,17 +1,21 @@
 # Harbor, our Spaces server, on Fly, Paris (decided 02/10/2026: we host
-# Spaces ourselves). One server at spaces.djazzi.com since the upstream
-# dissolved orgs (harbor SPEC §4, 2026-11-09; synced 23/11/2026): a person
-# sees the spaces they were invited to, nothing above them. Sign-in is the
-# control plane's (https://app.djazzi.com/auth/v1): Harbor only checks its
-# tokens. Before the first deploy of that build, the files' bytes move off
-# their per-team prefixes once: scripts/flatten-blobs.ts (harbor server).
+# Spaces ourselves). One deployment, several organizations: each has its own
+# address under *.spaces.djazzi.com (orgs came back upstream on 24/11/2026).
+# HARBOR_MODE=deployment is required: without it Harbor starts its single-org
+# development server and seeds the upstream's demo team in this database
+# (found 23/12/2026, before any deploy; test/fly-config.test.ts guards it).
+# Sign-in is the control plane's (https://app.djazzi.com/auth/v1): Harbor only
+# checks its tokens. Going to production: docs/djazzi/UPSTREAM.md §4 ter.
 # Secrets (fly secrets): DATABASE_URL (Neon, its own database), and
 # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY from `fly storage create`.
 app = "baarali-spaces"
 primary_region = "cdg"
 
 [env]
-  HARBOR_ADDRESS = "spaces.djazzi.com"
+  HARBOR_MODE = "deployment"
+  APEX_DOMAIN = "spaces.djazzi.com"
+  # The name migration 067 gives the organization that takes in older data.
+  HARBOR_NAME = "Djazzi"
   AUTH_ISSUER = "https://app.djazzi.com/auth/v1"
   BLOBS_S3_BUCKET = "baarali-spaces-files"
   BLOBS_S3_ENDPOINT = "https://fly.storage.tigris.dev"

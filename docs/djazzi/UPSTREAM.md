@@ -105,6 +105,13 @@ La synchro du 03/12/2026 apportait les deux pièges d'une mise en production : l
 4. le bureau et le téléphone qui suivent le nouveau serveur sont publiés le même jour, pour que les versions installées ne restent pas face à une route disparue ;
 5. on vérifie dans l'app installée : connexion, un espace, ajouter quelqu'un, une mention de @djazzi.
 
+**Harbor, relevé du 23/12/2026** (production à la migration 026, 68 à jouer). Une production qui part d'avant la 062 demande en plus, avant l'étape 3 :
+
+- **répéter la mise à niveau** sur la sauvegarde restaurée en local (`migrate(db, { upTo: '026-agent-keys' })`, puis `migrate(db)`) ;
+- lancer `apps/harbor/packages/server/scripts/flatten-blobs.ts` une fois sur le seau : la 062 lit les fichiers sans préfixe d'équipe ;
+- savoir que la 062 et la 067 réunissent toutes les organisations en une seule (`org-default`), que la 067 lui donne l'adresse `APEX_DOMAIN`, et que la 064 supprime les invitations. S'il y en avait plusieurs : `scripts/split-orgs.ts`, Harbor arrêté, avec la copie d'avant en schéma `nov9` ;
+- comparer `member_identities.iss` à `AUTH_ISSUER` : une personne enregistrée sous une autre adresse de connexion n'est pas reconnue.
+
 Les écrans que l'upstream ajoute ne vont pas au grand public dans son style : ils attendent une maquette validée à notre style, comme tout changement visuel (`apps/djazzi/AGENTS.md`).
 
 ### Réglages GitHub à faire une fois (🧑)
