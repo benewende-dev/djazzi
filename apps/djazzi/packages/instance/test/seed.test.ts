@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises';
 import { CAD_SKILL_SECTION } from '../src/cad-skill.js';
+import { CRYPTO_SKILL } from '../src/crypto-skill.js';
+import { DESIGN_SKILL } from '../src/design-skill.js';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -88,6 +90,14 @@ describe('seedWorkdir', () => {
     expect(images).toBe(IMAGES_SKILL);
     expect(images).toMatch(/^---\nname: Images\n[\s\S]*\ntools: \[generate-image\]\n---\n/);
     expect(images).toContain('`generate-image`');
+    // App design: several looks and the flows, attached to file tools only.
+    const design = await fs.readFile(path.join(dir, 'skills', 'djazzi-app-design', 'SKILL.md'), 'utf8');
+    expect(design).toBe(DESIGN_SKILL);
+    expect(design).toContain('two or three directions');
+    // The request before any style of ours (22/12/2026).
+    expect(design).toContain('There is no default style');
+    expect(design.indexOf('A style named by the user wins')).toBeLessThan(design.indexOf('| Direction |'));
+    expect(design).toMatch(/^---\nname: App design\ndescription: .+\ntools: \[file-readText, file-writeText, file-mkdir\]\n---\n/);
     expect(skill).toMatch(/^---\nname: .+\ndescription: .+\ntools: \[listMcpTools, executeMcpTool\]\n---/);
     expect(skill).toContain('`djazzi-media` MCP server');
     // No secret in mcp.json: the server reads the session from oauth.json.
@@ -142,6 +152,14 @@ describe('seedWorkdir', () => {
     } finally {
       process.env.HOME = before;
     }
+  });
+
+  it('registers the crypto server and its skill, with no secret', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'seed-crypto-'));
+    const cryptoServer = { command: 'node', args: ['crypto.js'], env: { ROWBOAT_WORKDIR: dir } };
+    await seedWorkdir({ workDir: dir, instanceToken: 't', assistantModel: 'm', cryptoServer });
+    expect(await read(dir, 'mcp.json')).toEqual({ mcpServers: { 'djazzi-crypto': { type: 'stdio', ...cryptoServer } } });
+    expect(await fs.readFile(path.join(dir, 'skills', 'djazzi-crypto', 'SKILL.md'), 'utf8')).toBe(CRYPTO_SKILL);
   });
 
   it('registers the motion design server beside the media one, with its skill', async () => {

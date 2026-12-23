@@ -100,6 +100,7 @@ import type { SpaceSelection } from "@/components/spaces-view"
 import { DjazziLogo } from "@/components/djazzi-logo"
 import { extractConferenceLink } from "@/lib/calendar-event"
 import { useBilling } from "@/hooks/useBilling"
+import { useRowboatConnection } from "@/hooks/use-rowboat-connection"
 import { toast } from "@/components/kit/toast"
 import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
@@ -505,7 +506,7 @@ export function SidebarContentPanel({
   const hasWorkingProjectSession = projectSessions.some((session) => projectSessionStatusOf(session.id) === 'working')
   const unreadProjectSessions = useUnreadCodeSessions()
   const unreadProjectCount = projectSessions.filter((session) => unreadProjectSessions.has(session.id)).length
-  const [hasOauthError, setHasOauthError] = useState(false)
+  const { connected: isRowboatConnected, hasOauthError, recheck } = useRowboatConnection()
   const [showOauthAlert, setShowOauthAlert] = useState(true)
   const [connectionsSettingsOpen, setConnectionsSettingsOpen] = useState(false)
   const [usageSettingsOpen, setUsageSettingsOpen] = useState(false)
@@ -517,13 +518,12 @@ export function SidebarContentPanel({
   }, [])
   const [openConnectionsAfterClose, setOpenConnectionsAfterClose] = useState(false)
   const connectorsButtonRef = useRef<HTMLButtonElement | null>(null)
-  const [isRowboatConnected, setIsRowboatConnected] = useState(false)
   const [creditPopoverOpen, setCreditPopoverOpen] = useState(false)
   const [outOfCredits, setOutOfCredits] = useState(false)
   const outOfCreditsRef = useRef(false)
   const creditPopoverAutoShownRef = useRef(false)
   const [loggingIn, setLoggingIn] = useState(false)
-  const { billing, refresh: refreshBilling } = useBilling(isRowboatConnected)
+  const { billing, refresh: refreshBilling } = useBilling(isRowboatConnected, recheck)
   const currentBillingPlan = billing ? getBillingPlanData(billing.catalog, billing.subscriptionPlanId) : null
 
   // Nav previews: unread important emails + next upcoming meetings (top 2 each).
@@ -742,46 +742,9 @@ export function SidebarContentPanel({
     }
   }, [])
 
-  useEffect(() => {
-    let mounted = true
-
-    const refreshOauthError = async () => {
-      try {
-        const result = await window.ipc.invoke('oauth:getState', null)
-        const config = result.config || {}
-        const hasError = Object.values(config).some((entry) => Boolean(entry?.error))
-        const connected = config['rowboat']?.connected ?? false
-        if (mounted) {
-          setHasOauthError(hasError)
-          setIsRowboatConnected(connected)
-          if (!hasError) {
-            setShowOauthAlert(true)
-          }
-        }
-      } catch (error) {
-        console.error('Failed to fetch OAuth state:', error)
-        if (mounted) {
-          setHasOauthError(false)
-          setIsRowboatConnected(false)
-          setShowOauthAlert(true)
-        }
-      }
-    }
-
-    refreshOauthError()
-    const cleanup = window.ipc.on('oauth:didConnect', () => {
-      refreshOauthError()
-      setLoggingIn(false)
-    })
-    // Back from a drop: a check that failed meanwhile read as signed out.
-    const cleanupResync = window.ipc.on('server:resync', () => refreshOauthError())
-
-    return () => {
-      mounted = false
-      cleanup()
-      cleanupResync()
-    }
-  }, [])
+  // Once every account works again, the next failure may show its alert.
+  if (!hasOauthError && !showOauthAlert) setShowOauthAlert(true)
+  useEffect(() => window.ipc.on('oauth:didConnect', () => setLoggingIn(false)), [])
 
   // Re-anchor the warning whenever billing (re)loads — billing is authoritative.
   useEffect(() => {
@@ -1394,8 +1357,8 @@ export function SidebarContentPanel({
         // Otherwise the usage is a ring in the bottom row (UsagePopover), not a block.
         return null
       })() : null}
-      {/* Sign in CTA */}
-      {!isRowboatConnected && (
+      {/* Sign in CTA: only once the server says so, never while it starts (Djazzi, 23/12/2026). */}
+      {isRowboatConnected === false && (
         <div className="px-3 py-2">
           <button
             onClick={handleRowboatLogin}
@@ -1409,11 +1372,11 @@ export function SidebarContentPanel({
       {/* Bottom: who is signed in, the tour and the settings (Djazzi, 02/10/2026). */}
       <div className="border-t border-border px-2 py-2">
         <div className="flex items-center gap-2 px-1">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold uppercase text-primary-foreground">
-            {(billing?.userEmail ?? '?').slice(0, 2)}
+          <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold uppercase text-primary-foreground', !billing && isRowboatConnected !== false && 'animate-pulse')}>
+            {(billing?.userEmail ?? (isRowboatConnected === false ? '?' : '')).slice(0, 2)}
           </span>
           <div className="min-w-0 flex-1 leading-tight">
-            <div className="truncate text-sm font-medium text-sidebar-foreground">{billing?.userEmail ?? ''}</div>
+            <div className="truncate text-sm font-medium text-sidebar-foreground">{billing?.userEmail ?? (isRowboatConnected === false ? '' : 'Connecting…')}</div>
             {currentBillingPlan?.displayName && <div className="truncate text-xs text-muted-foreground">{currentBillingPlan.displayName}</div>}
           </div>
           {isRowboatConnected && billing && (

@@ -5,6 +5,7 @@ import { MediaCreditsPanel } from '@/components/settings/media-credits'
 import { getBillingPlanData } from '@x/shared/dist/billing.js'
 import { Button } from '@/components/ui/button'
 import { useBilling } from '@/hooks/useBilling'
+import { useRowboatConnection } from '@/hooks/use-rowboat-connection'
 import { openPlans } from '@/lib/plans-window'
 import {
   nextSessionText, sessionResetText, sessionStartedText, usageHeadline, weekPaceText, weekResetText,
@@ -145,25 +146,15 @@ export function UsageView({ billing, media, loadedAt, onRefresh, refreshing }: {
 }
 
 export function UsageSettings({ dialogOpen }: { dialogOpen: boolean }) {
-  const [connected, setConnected] = useState<boolean | null>(null)
-  useEffect(() => {
-    if (!dialogOpen) return
-    void window.ipc.invoke('oauth:getState', null).then(
-      (result) => setConnected(result.config?.rowboat?.connected ?? false),
-      () => setConnected(false),
-    )
-  }, [dialogOpen])
-  const { billing, isLoading, refresh } = useBilling(connected === true)
-  // When the numbers on screen were fetched: « Last updated » counts from it.
-  const [loadedAt, setLoadedAt] = useState(() => Date.now())
+  const { connected, recheck } = useRowboatConnection(dialogOpen)
+  const { billing, loadedAt, isLoading, refresh } = useBilling(connected, recheck)
   const [media, setMedia] = useState<MediaCredits | null>(null)
   const reload = useCallback(async () => {
     const [, nextMedia] = await Promise.all([
       refresh(),
       window.ipc.invoke('billing:getMedia', null).catch(() => null),
     ])
-    setMedia(nextMedia)
-    setLoadedAt(Date.now())
+    if (nextMedia) setMedia(nextMedia)
   }, [refresh])
   // The media credits once the page opens; the minute refresh brings them again.
   useEffect(() => {

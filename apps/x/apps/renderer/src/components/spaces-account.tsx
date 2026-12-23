@@ -18,7 +18,10 @@ function useRowboatEmail(): { signedIn: boolean; email: string | null; refresh: 
   }, [])
   useEffect(() => {
     refresh()
-    return window.ipc.on('oauth:didConnect', ({ provider }) => { if (provider === 'rowboat') refresh() })
+    const off = window.ipc.on('oauth:didConnect', ({ provider }) => { if (provider === 'rowboat') refresh() })
+    // DJAZZI(23/12/2026): a question asked while the server started read as signed out.
+    const offResync = window.ipc.on('server:resync', refresh)
+    return () => { off(); offResync() }
   }, [refresh])
   return { ...account, refresh }
 }

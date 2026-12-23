@@ -4,6 +4,8 @@ import { KIT_DOC } from './motion-kit.js';
 import { CAD_SKILL_SECTION } from './cad-skill.js';
 import { REA_SERVER_NAME, type ReaServer } from './rea.js';
 import { REA_SKILL, REA_SKILL_DIR } from './rea-skill.js';
+import { CRYPTO_SERVER_NAME, CRYPTO_SKILL, CRYPTO_SKILL_DIR } from './crypto-skill.js';
+import { DESIGN_SKILL, DESIGN_SKILL_DIR } from './design-skill.js';
 import { seedLibrary } from './library.js';
 
 // Prepares an instance workdir before rowboat-server boots (roadmap phase 0,
@@ -28,6 +30,8 @@ export interface SeedOptions {
   mediaServer?: { command: string; args: string[]; env: Record<string, string> };
   /** How it starts the motion design MCP server (motion-mcp-main.ts, 08/10/2026). */
   motionServer?: { command: string; args: string[]; env: Record<string, string> };
+  /** How it starts the crypto MCP server (crypto-mcp-main.ts, 22/12/2026). */
+  cryptoServer?: { command: string; args: string[]; env: Record<string, string> };
   /** Managed REA runtime; null explicitly disables it on the next boot. */
   reaServer?: ReaServer | null;
   /** The generated skill library to copy into the workdir (library.ts LIBRARY_SOURCE); unset: left as it is. */
@@ -219,6 +223,16 @@ export async function seedWorkdir(opts: SeedOptions): Promise<void> {
     await fs.writeFile(path.join(skillDir, 'SKILL.md'), MOTION_SKILL + CAD_SKILL_SECTION);
   }
 
+  if (opts.cryptoServer) {
+    const mcpFile = path.join(config, 'mcp.json');
+    const mcp = (await readJson(mcpFile)) ?? {};
+    const servers = (mcp.mcpServers && typeof mcp.mcpServers === 'object' ? mcp.mcpServers : {}) as Record<string, unknown>;
+    await writeJson(mcpFile, { ...mcp, mcpServers: { ...servers, [CRYPTO_SERVER_NAME]: { type: 'stdio', ...opts.cryptoServer } } });
+    const skillDir = path.join(opts.workDir, 'skills', CRYPTO_SKILL_DIR);
+    await fs.mkdir(skillDir, { recursive: true });
+    await fs.writeFile(path.join(skillDir, 'SKILL.md'), CRYPTO_SKILL);
+  }
+
   if (opts.reaServer !== undefined) {
     const mcpFile = path.join(config, 'mcp.json');
     const mcp = (await readJson(mcpFile)) ?? {};
@@ -239,6 +253,11 @@ export async function seedWorkdir(opts: SeedOptions): Promise<void> {
   const imagesDir = path.join(opts.workDir, 'skills', IMAGES_SKILL_DIR);
   await fs.mkdir(imagesDir, { recursive: true });
   await fs.writeFile(path.join(imagesDir, 'SKILL.md'), IMAGES_SKILL);
+
+  // App design (30/11/2026): the looks, flows and system basics, ours too.
+  const designDir = path.join(opts.workDir, 'skills', DESIGN_SKILL_DIR);
+  await fs.mkdir(designDir, { recursive: true });
+  await fs.writeFile(path.join(designDir, 'SKILL.md'), DESIGN_SKILL);
 
   // The skill library (28/11/2026), and the one skill that points to it.
   if (opts.librarySource) await seedLibrary(opts.workDir, opts.librarySource);

@@ -7,6 +7,7 @@ import { Card } from "@/components/kit/card"
 import { ConfirmDialog } from "@/components/kit/confirm-dialog"
 import { Separator } from "@/components/kit/separator"
 import { useBilling } from "@/hooks/useBilling"
+import { useRowboatConnection } from "@/hooks/use-rowboat-connection"
 import { useRowboatConfig } from "@/hooks/use-rowboat-config"
 import { CreditRewards } from "@/components/settings/credit-rewards"
 import { PartnerCode } from "@/components/settings/partner-code"
@@ -30,8 +31,7 @@ const initials = (email: string | null | undefined) =>
   (email ?? '').split('@')[0].replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase() || '?'
 
 export function AccountSettings({ dialogOpen, onOpenUsage }: AccountSettingsProps) {
-  const [isRowboatConnected, setIsRowboatConnected] = useState(false)
-  const [connectionLoading, setConnectionLoading] = useState(true)
+  const { connected: isRowboatConnected, setConnected: setIsRowboatConnected, recheck } = useRowboatConnection(dialogOpen)
   const [loggingOut, setLoggingOut] = useState(false)
   const [connecting, setConnecting] = useState(false)
   // A Rowboat session that exists only for Spaces (one session, two uses):
@@ -39,7 +39,7 @@ export function AccountSettings({ dialogOpen, onOpenUsage }: AccountSettingsProp
   // browser trip — so the copy says so.
   const [spacesOnlySession, setSpacesOnlySession] = useState(false)
   const appUrl = useRowboatConfig()?.appUrl ?? null
-  const { billing, isLoading: billingLoading, refresh: refreshBilling } = useBilling(isRowboatConnected)
+  const { billing, isLoading: billingLoading, refresh: refreshBilling } = useBilling(isRowboatConnected, recheck)
   // When the numbers on screen were fetched: « Last updated » counts from it.
   const [billingLoadedAt, setBillingLoadedAt] = useState(() => Date.now())
   const [seenBilling, setSeenBilling] = useState(billing)
@@ -63,37 +63,19 @@ export function AccountSettings({ dialogOpen, onOpenUsage }: AccountSettingsProp
   const offer = offers?.find((o) => o.levels.some((l) => l.id === billing?.subscriptionPlanId)) ?? null
   const hasPaidSubscription = currentPlan?.category === 'starter' || currentPlan?.category === 'pro'
 
-  const checkConnection = useCallback(async () => {
-    try {
-      setConnectionLoading(true)
-      const result = await window.ipc.invoke('oauth:getState', null)
-      const connected = result.config?.rowboat?.connected ?? false
-      setIsRowboatConnected(connected)
-      const account = await window.ipc.invoke('spaces:accountState', null).catch(() => null)
-      setSpacesOnlySession(!!account && account.hasSession && !account.appSignedIn)
-    } catch {
-      setIsRowboatConnected(false)
-    } finally {
-      setConnectionLoading(false)
-    }
-  }, [])
-
   useEffect(() => {
-    if (dialogOpen) {
-      checkConnection()
-    }
-  }, [dialogOpen, checkConnection])
-
-  // Back from a drop: a check that failed meanwhile read as signed out.
-  useEffect(() => {
-    if (!dialogOpen) return
-    return window.ipc.on('server:resync', () => void checkConnection())
-  }, [dialogOpen, checkConnection])
+    if (!dialogOpen || isRowboatConnected === null) return
+    let live = true
+    void window.ipc.invoke('spaces:accountState', null).then(
+      (account) => { if (live) setSpacesOnlySession(!!account && account.hasSession && !account.appSignedIn) },
+      () => { if (live) setSpacesOnlySession(false) },
+    )
+    return () => { live = false }
+  }, [dialogOpen, isRowboatConnected])
 
   useEffect(() => {
     const cleanup = window.ipc.on('oauth:didConnect', (event) => {
       if (event.provider === 'rowboat') {
-        setIsRowboatConnected(event.success)
         setConnecting(false)
         if (event.success) {
           toast.success('Logged in to Rowboat')
@@ -131,9 +113,10 @@ export function AccountSettings({ dialogOpen, onOpenUsage }: AccountSettingsProp
     if (!result.success) throw new Error('Could not log out of Rowboat')
     setIsRowboatConnected(false)
     toast.success('Logged out of Rowboat')
-  }, [])
+  }, [setIsRowboatConnected])
 
-  if (connectionLoading) {
+  // Not answered yet, as while the server starts: neither in nor out.
+  if (isRowboatConnected === null) {
     return (
       <LoadingState align="center" />
     )

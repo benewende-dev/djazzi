@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-    FORMER_TEMPLATE_IDS, TEMPLATE_PLAYBOOKS, TEMPLATES, isUnnamed, personaInstructions, templateOf, templateToBaarasseur,
+    FORMER_TEMPLATE_IDS, TEMPLATE_PLAYBOOKS, TEMPLATES, idForNew, isUnnamed, personaInstructions, templateOf, templateToBaarasseur,
     type Baarasseur,
 } from "./baarasseur.js";
 
@@ -17,6 +17,16 @@ describe("the bot templates", () => {
         const named = personaInstructions({ ...b, name: "Léa" });
         expect(named).not.toContain("You have no name yet");
         expect(named).toContain("# You are Léa, Community manager");
+    });
+
+    it("stay found by a bot saved under any name, in both languages", () => {
+        for (const lang of ["fr", "en"] as const) for (const t of TEMPLATES) {
+            const draft = templateToBaarasseur(t, [], lang);
+            for (const name of [draft.name, "Fatou"]) expect(templateOf({ id: idForNew({ ...draft, name }, []) })?.id, `${t.id} ${lang}`).toBe(t.id);
+        }
+        expect(idForNew({ id: "sales", name: "Fatou" }, ["sales"])).toBe("sales-2");
+        // Its own bot, prepared or made by hand, is called by its name.
+        expect(idForNew({ id: "baarasseur", name: "Fatou" }, [])).toBe("fatou");
     });
 
     it("give every bot the playbooks of its job, former names and copies included", () => {
