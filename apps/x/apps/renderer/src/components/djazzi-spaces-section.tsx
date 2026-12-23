@@ -117,7 +117,8 @@ export function DjazziSpacesSection({ active, activeSpace, onOpenSpace, onOpenSp
 
 // DJAZZI(03/12/2026): the upstream removed its « new chat » dialog when it
 // brought organizations back (sync of 03/12/2026); « + » opens its new-space
-// dialog, fed the org roster as its own sidebar does.
+// dialog; the roster only tells whether we are an org admin (23/12/2026:
+// upstream's dialog now takes the org and reads its directory itself).
 function NewGroupDialog({ org, open, onOpenChange, onOpenSpace }: {
     org: OrgWithSpaces
     open: boolean
@@ -127,6 +128,6 @@ function NewGroupDialog({ org, open, onOpenChange, onOpenSpace }: {
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
     const selfIsAdmin = roster.find((m) => m.id === org.memberId)?.role === 'admin'
-    return <NewSpaceDialog orgId={org.id} open={open} onOpenChange={onOpenChange} roster={roster} selfIsAdmin={selfIsAdmin}
+    return <NewSpaceDialog org={org} open={open} onOpenChange={onOpenChange} selfIsAdmin={selfIsAdmin}
         onCreated={(space) => onOpenSpace(org.id, space.id)} />
 }

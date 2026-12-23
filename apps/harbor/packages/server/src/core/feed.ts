@@ -13,6 +13,7 @@ import {
   type MembershipEvent,
   type MentionStamps,
   type Member,
+  type LinkPreview,
   type Message,
   type MessageSecrets,
   type Poll,
@@ -38,6 +39,7 @@ import type { MessageWindow, SearchScope, StoredPollVote, StoredReaction } from 
 import type { Assets } from './assets.js';
 import { forPeople, type InvocationOutbox, type Invocations } from './invocations.js';
 import { Kernel, type ActorCtx } from './kernel.js';
+import type { LinkCards } from './link-cards.js';
 import { followStateOf } from './read-state.js';
 
 // The conversation (the annotation model, spec §7): one stream of root
@@ -48,6 +50,14 @@ import { followStateOf } from './read-state.js';
 const MESSAGES_PAGE_DEFAULT = 100;
 
 const MESSAGES_PAGE_MAX = 200;
+
+/**
+ * A thread's page is smaller (2026-12-15, the long-thread jumping on iOS): a
+ * client opens on one page and pages either way as the reader scrolls, so no
+ * page needs to be large. Asking for more is clamped, not refused: phones
+ * already shipped ask for 200.
+ */
+const THREAD_PAGE_MAX = 50;
 
 export type NewMessage = z.infer<Routes['postMessage']['request']>;
 
@@ -99,6 +109,8 @@ export interface PostOptions {
 export interface PostBatch {
   outbox: InvocationOutbox;
   posted: Message[];
+  /** Every message the lock wrote, quiet ones too: their link cards are fetched once it commits (2026-12-20, link-cards.ts). */
+  written: Message[];
 }
 
 /** Poll duration when the create request names none — Discord's default. */
@@ -126,6 +138,8 @@ export class Feed {
     private readonly notifier?: Notifier,
     /** Absent = no agent invocations (core/invocations.ts). */
     private readonly invocations?: Invocations,
+    /** Absent = no link cards on reads (2026-12-20, link-cards.ts). */
+    private readonly cards?: LinkCards,
   ) {}
 
   // --- mentions (protocol mentions.ts, 2026-09-10) -----------------------------
@@ -191,6 +205,8 @@ export class Feed {
     // A chart proposal's card shows the proposal as it stands (2026-12-01).
     const proposals = new Map<string, ChartProposal>();
     for (const p of await this.k.store.listChartProposalsByIds(spaceId, messages.flatMap((m) => (m.chartProposal ? [m.chartProposal.id] : [])))) proposals.set(p.id, p);
+    // The link cards Harbor already has (2026-12-20), so a row lands at its final height.
+    const cards = (await this.cards?.forMessages(spaceId, messages, { backfill: true })) ?? new Map<string, LinkPreview[]>();
     return messages.map((m) => ({
       ...m,
       reactions: foldReactions(byMessage.get(m.id) ?? []),
@@ -199,11 +215,13 @@ export class Feed {
       ...(m.calendarEntry ? { calendarEntry: entries.get(m.calendarEntry.id) ?? m.calendarEntry } : {}),
       ...(m.task ? { task: tasks.get(m.task.id) ?? m.task } : {}),
       ...(m.chartProposal ? { chartProposal: proposals.get(m.chartProposal.id) ?? m.chartProposal } : {}),
+      ...(cards.has(m.id) ? { linkPreviews: cards.get(m.id)! } : {}),
     }));
   }
 
-  private pageLimit(limit?: number): number {
-    return Math.min(Math.max(limit ?? MESSAGES_PAGE_DEFAULT, 1), MESSAGES_PAGE_MAX);
+  /** The page a caller gets: what it asked for, or the default, within the cap (a thread's cap is also its default). */
+  private pageLimit(limit?: number, max = MESSAGES_PAGE_MAX): number {
+    return Math.min(Math.max(limit ?? MESSAGES_PAGE_DEFAULT, 1), max);
   }
 
   async listTopics(ctx: ActorCtx, spaceId: string, includeArchived = false): Promise<TopicListing[]> {
@@ -242,10 +260,11 @@ export class Feed {
   private async pageOf(
     fetch: (window: MessageWindow) => Promise<Message[]>,
     opts?: PageOpts,
+    max = MESSAGES_PAGE_MAX,
   ): Promise<{ rows: Message[]; hasMore: boolean; hasMoreAfter: boolean; span: PageSpan }> {
     const given = [opts?.beforeOffset, opts?.afterOffset, opts?.aroundOffset].filter((v) => v !== undefined).length;
     if (given > 1) throw new HarborError('invalid_request', 'pass at most one of beforeOffset, afterOffset, aroundOffset');
-    const limit = this.pageLimit(opts?.limit);
+    const limit = this.pageLimit(opts?.limit, max);
     if (opts?.aroundOffset !== undefined) {
       // Half the window below the anchor (exclusive); the rest from the anchor
       // up (inclusive: an exclusive edge one below it) — each side fetched one
@@ -354,7 +373,7 @@ export class Feed {
   }> {
     await this.k.requireReadableSpace(ctx, spaceId);
     const root = await this.resolveRoot(spaceId, rootMessageId);
-    const { rows: replies, hasMore, hasMoreAfter } = await this.pageOf((w) => this.k.store.listThread(spaceId, root.id, w), opts);
+    const { rows: replies, hasMore, hasMoreAfter } = await this.pageOf((w) => this.k.store.listThread(spaceId, root.id, w), opts, THREAD_PAGE_MAX);
     const [foldedRoot] = await this.foldPage(spaceId, [root]);
     const mark = await this.k.store.getThreadReadMark(spaceId, root.id, ctx.memberId);
     return {
@@ -399,6 +418,8 @@ export class Feed {
     if (message.chartProposal) {
       folded.chartProposal = (await this.k.store.getChartProposal(spaceId, message.chartProposal.id)) ?? message.chartProposal;
     }
+    const cards = (await this.cards?.forMessages(spaceId, [message]))?.get(message.id);
+    if (cards) folded.linkPreviews = cards;
     return folded;
   }
 
@@ -425,18 +446,19 @@ export class Feed {
 
   /** Collects what posts made inside one space lock leave to do after it (settle). */
   newBatch(): PostBatch {
-    return { outbox: [], posted: [] };
+    return { outbox: [], posted: [], written: [] };
   }
 
   /**
    * After the lock returns: the invocation frames leave, then the
    * notification decisions run, never blocking the reply (notify.ts: the
    * `notify` frame to every connection, push to phones; the notifier logs
-   * its own failures).
+   * its own failures). Then the link cards are fetched, fire and forget.
    */
   settle(space: Space, batch: PostBatch): void {
     this.invocations?.flush(batch.outbox);
     if (this.notifier) for (const message of batch.posted) void this.notifier.onMessage(space, message);
+    this.cards?.warm(batch.written);
   }
 
   /**
@@ -520,6 +542,7 @@ export class Feed {
           ...stampFields(stamps),
         };
         await this.k.store.appendMessage(message);
+        batch.written.push(message);
         await this.sealSecrets(message, secrets);
         if (raising && message.approval) await this.invocations!.raiseWithin(raising, message.approval, outbox);
         await this.k.store.refreshReplyStats(spaceId, root.id);
@@ -585,6 +608,7 @@ export class Feed {
         ...stampFields(stamps),
       };
       await this.k.store.appendMessage(message);
+      batch.written.push(message);
       await this.sealSecrets(message, secrets);
       await this.k.append(spaceId, offset, at, { type: 'message', message });
       // Posting directly reads the stream up to your own message (read state, 2026-09-09).
@@ -884,7 +908,8 @@ export class Feed {
     const by = this.k.attributionOf(ctx, input);
 
     const stamps = await this.stampsFor(spaceId, input.body);
-    return this.k.lockedAs(ctx, spaceId, async () => {
+    let edited: Message | undefined;
+    const result = await this.k.lockedAs(ctx, spaceId, async () => {
       const message = await this.k.store.getMessage(spaceId, messageId);
       if (!message) throw new HarborError('not_found', 'no such message');
       enforce(isAuthor(ctx, message, 'edit a message'));
@@ -904,11 +929,14 @@ export class Feed {
       if (message.body === input.body && message.summary === summary) return this.foldLive(spaceId, message);
 
       const at = this.k.now();
-      const edited = await this.applyEdit(spaceId, message, input.body, stamps, by, at, summary);
+      edited = await this.applyEdit(spaceId, message, input.body, stamps, by, at, summary);
       // A newly mentioned member follows the thread from the edit on.
       await this.followMentioned(spaceId, message.threadRoot ?? message.id, stamps, ctx.memberId, at);
       return this.foldLive(spaceId, edited);
     });
+    // An edit's links get their cards as a post's do, once it commits (2026-12-20).
+    if (edited) this.cards?.warm([edited]);
+    return result;
   }
 
   /**
@@ -1200,7 +1228,7 @@ export class Feed {
     } else {
       await this.k.requireOrgMember(ctx);
       scope = { memberId: ctx.memberId };
-      roster = await this.k.store.listAllMembers();
+      roster = await this.k.rosterFor(ctx.memberId); // a guest's filters name only people they can see (2026-12-10)
     }
     const limit = Math.min(opts?.limit ?? 10, 50);
     const kinds = new Set<SearchKind>(opts?.kinds ?? ['messages', 'topics', 'assets', 'threads']);
@@ -1281,6 +1309,7 @@ export class Feed {
           titleMatch,
           ...(root.deletedAt === undefined && root.body ? { rootText: root.body.slice(0, 280) } : {}),
           replyCount: root.replyCount,
+          participants: [...new Set([root.author.memberId, ...root.replyAuthors])],
           matches,
           ...(best ? {
             hit: {

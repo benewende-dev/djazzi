@@ -13,7 +13,16 @@ type Entry = Chord | { readonly mac: Chord; readonly other: Chord }
 export const SHORTCUTS = {
     newChat: ['mod', 'N'],
     newNote: ['mod', 'shift', 'N'],
+    // Capture a to-do from anywhere (2026-12-22, sprint T4): a small box, not a trip to Home.
+    quickAddTodo: ['mod', 'shift', 'T'],
+    // Today's scratch note (2026-12-23, sprint B5): J for journal, opened from anywhere,
+    // and D for daily: a line added to it from anywhere, in a small box, as ⌘⇧T is for a to-do.
+    openDailyNote: ['mod', 'shift', 'J'],
+    captureDailyNote: ['mod', 'shift', 'D'],
     search: ['mod', 'K'],
+    // Find on the open page, as Finder and Drive find a file (2026-12-21, Gagan in rowboat: "use a
+    // diff shortcut for search on files cause cmd k is for the whole space"). ⌘K searches everything.
+    findInPage: ['mod', 'F'],
     settings: ['mod', ','],
     // The open view's sidebar, Spaces or Local (2026-11-13).
     toggleSidebar: ['mod', 'B'],
@@ -21,6 +30,8 @@ export const SHORTCUTS = {
     toggleChat: ['mod', 'L'],
     // A space's whiteboard (B for board; it was ⌘4, which is Todo, until 2026-12-10).
     toggleWhiteboard: ['mod', 'shift', 'B'],
+    // A note's backlinks and unlinked mentions (2026-12-22, sprint B4): L for links, beside ⌘L's chat.
+    toggleBacklinks: ['mod', 'shift', 'L'],
     undo: ['mod', 'Z'],
     redo: ['mod', 'shift', 'Z'],
     zoomIn: ['mod', 'Plus'],

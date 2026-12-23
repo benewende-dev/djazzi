@@ -37,17 +37,23 @@ export function List({ variant = 'card', className, ...props }: ComponentProps<'
     )
 }
 
-/** Column titles over a card list's rows; give it the rows' grid. Hidden from a screen reader, which reads each row. */
-export function ListHeader({ className, ...props }: ComponentProps<'li'>) {
-    return <li aria-hidden="true" data-slot="list-header" className={cn('bg-muted/30 px-4 py-3 text-sm text-muted-foreground', className)} {...props} />
+/**
+ * Column titles over a card list's rows; give it the rows' grid. Hidden from a
+ * screen reader, which reads each row, unless it is `sortable`: its titles are
+ * then buttons that sort the list (2026-12-17, the Files list), and a control
+ * must stay reachable.
+ */
+export function ListHeader({ sortable = false, className, ...props }: ComponentProps<'li'> & { sortable?: boolean }) {
+    return <li aria-hidden={sortable ? undefined : 'true'} data-slot="list-header" className={cn('bg-muted/30 px-4 py-3 text-sm text-muted-foreground', className)} {...props} />
 }
 
 const row = cva(
     // The hover is the theme's; the ring is inset so a card's rounded edge never clips it.
     'group/row relative flex min-w-0 items-center gap-3 text-left text-base transition-colors has-[[data-slot=list-row-target]]:hover:bg-accent '
     + 'has-[[data-slot=list-row-target]:focus-visible]:ring-2 has-[[data-slot=list-row-target]:focus-visible]:ring-inset has-[[data-slot=list-row-target]:focus-visible]:ring-ring '
-    // A row whose menu or popover is open stays lit while it is.
-    + 'data-[state=open]:bg-accent has-[[aria-expanded=true]]:bg-accent '
+    // A row whose menu or popover is open stays lit while it is: a trigger with a popup, not a
+    // folder opened in a tree (2026-12-21, the Files list), which says aria-expanded too.
+    + 'data-[state=open]:bg-accent has-[[aria-haspopup][aria-expanded=true]]:bg-accent '
     // A link in the row's text (a task's result) stays a link, above the target.
     + '[&_a]:relative [&_a]:z-10',
     {

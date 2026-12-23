@@ -14,6 +14,8 @@ import type { Member } from '@rowboat/spaces-protocol';
 import { AddSecretSheet, DraftSecretChips } from '@/components/message-secrets';
 import { ComposerLinkPreviews } from '@/components/link-preview-card';
 import { draftImages } from '@/lib/spaces/draft-gallery';
+import { GifSheet, gifsEnabled } from '@/components/gif-sheet';
+import { klipyGifMarkdown } from '@x/spaces-client';
 import { FIXED_MENTIONS, tokenizeMentions, type MentionPick } from '@/lib/spaces/mention-tokens';
 import { secretReaders, valueInBody, withSecret, type DraftSecret } from '@/lib/spaces/message-secrets';
 import { previewUrls, withoutPreviews } from '@/lib/spaces/unfurl';
@@ -90,7 +92,9 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   draftKey?: string;
   /** Opens poll creation from the "+" menu (absent = no Poll item). */
   onCreatePoll?: () => void;
-}>(function SpaceComposer({ placeholder, members, me, sending, onSend, onPickMedia, onEdit, onDraftChange, draftKey, onCreatePoll, secrets: allowSecrets = false, directWith }, ref) {
+  /** A word after a suggestion's name, by member id: where a visiting agent is from (2026-12-22, #1774). */
+  notes?: ReadonlyMap<string, string>;
+}>(function SpaceComposer({ placeholder, members, me, sending, onSend, onPickMedia, onEdit, onDraftChange, draftKey, onCreatePoll, notes, secrets: allowSecrets = false, directWith }, ref) {
   const colors = useColors();
   const inputRef = useRef<TextInput>(null);
   const [text, setText] = useState('');
@@ -109,6 +113,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
   // never in the saved unsent copy, cleared on send and gone with the screen.
   const [secrets, setSecrets] = useState<DraftSecret[]>([]);
   const [secretSheet, setSecretSheet] = useState<{ name?: string } | null>(null);
+  const [gifOpen, setGifOpen] = useState(false);
   const memberNames = useMemo(() => new Map(members.map((m) => [m.id, m.displayName])), [members]);
   const previewImages = useMemo(() => draftImages(attachments).map((a) => ({ key: a.key, source: { uri: a.uri } })), [attachments]);
   // Links whose preview the author removed in this draft (2026-12-12, desktop
@@ -134,12 +139,14 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
     if (!onPickMedia || uploading) return;
     const offerSecret = allowSecrets && !editing;
     if (process.env.EXPO_OS !== 'ios') {
-      if (!onCreatePoll && !offerSecret) {
+      const offerGif = gifsEnabled && !editing;
+      if (!onCreatePoll && !offerSecret && !offerGif) {
         void pickMedia();
         return;
       }
       Alert.alert('Add', undefined, [
         { text: 'Photo or video', onPress: () => void pickMedia() },
+        ...(offerGif ? [{ text: 'GIF', onPress: () => setGifOpen(true) }] : []),
         ...(onCreatePoll ? [{ text: 'Poll', onPress: onCreatePoll }] : []),
         ...(offerSecret ? [{ text: 'Secret', onPress: () => setSecretSheet({}) }] : []),
         { text: 'Cancel', style: 'cancel' as const },
@@ -147,10 +154,11 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
       return;
     }
     const clip = await Clipboard.hasImageAsync().catch(() => false);
-    const options = ['Photo or video', 'File', ...(clip ? ['Paste image'] : []), ...(onCreatePoll ? ['Poll'] : []), ...(offerSecret ? ['Secret'] : []), 'Cancel'];
+    const options = ['Photo or video', ...(gifsEnabled && !editing ? ['GIF'] : []), 'File', ...(clip ? ['Paste image'] : []), ...(onCreatePoll ? ['Poll'] : []), ...(offerSecret ? ['Secret'] : []), 'Cancel'];
     ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: options.length - 1 }, (i) => {
       const picked = options[i];
       if (picked === 'Photo or video') void pickMedia();
+      else if (picked === 'GIF') setGifOpen(true);
       else if (picked === 'File') void pickFile();
       else if (picked === 'Paste image') void pasteImage();
       else if (picked === 'Poll') onCreatePoll?.();
@@ -469,6 +477,7 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
                 )}
               </View>
               <Text style={{ fontSize: 14, color: colors.label }}>@{s.label}</Text>
+              {notes?.get(s.id) ? <Text style={{ fontSize: 12, color: colors.secondaryLabel }}>{notes.get(s.id)}</Text> : null}
             </Pressable>
           ))}
         </ScrollView>
@@ -533,6 +542,17 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
               </View>
             ))}
           </ScrollView>
+        ) : null}
+        {/* A picked GIF goes out at once as its own message (2026-12-15), as on the desktop; the draft stays. */}
+        {gifsEnabled ? (
+          <GifSheet
+            visible={gifOpen}
+            onClose={() => setGifOpen(false)}
+            onPick={(gif) => {
+              setGifOpen(false);
+              void Promise.resolve(onSend(klipyGifMarkdown(gif), {})).catch(() => {});
+            }}
+          />
         ) : null}
         <AddSecretSheet
           visible={secretSheet !== null}

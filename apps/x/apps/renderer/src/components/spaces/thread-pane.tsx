@@ -1,14 +1,15 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { HuddleDoneLine, HuddleMoreLine, HuddleTaskCard } from '@/components/spaces/huddle-task-card'
+import { isHuddleReady } from '@/lib/huddle-message'
 import { huddleDoneIn, parseHuddleMore, parseHuddleTasks, withHuddleMore, type HuddleTaskItem } from '@/lib/huddle-tasks'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, ChevronsDownUp, ChevronsUpDown, BellRing, Check, Bot, FileText, Link as LinkIcon, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, ArrowLeft, CircleCheck, ArrowDown, ArrowUp, BellOff, ChevronsDownUp, ChevronsUpDown, BellRing, Check, Bot, FileText, Link as LinkIcon, LocateFixed, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
-import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
+import { mentionsAnyone, messageUrl, THREAD_PAGE_WEB, threadLanding } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/kit/badge'
@@ -86,7 +87,7 @@ const EXPAND_LONG_KEY = 'spaces.thread.expandLong'
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames,
-    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true, taskId,
+    showBack, onBack, expanded = false, onToggleExpanded, onShowInChannel, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, onOpenFiles, onFolding, visible = true, taskId,
 }: {
     org: OrgWithSpaces
     space: spaces.Space
@@ -103,6 +104,12 @@ export function ThreadPane({
     onBack: () => void
     expanded?: boolean
     onToggleExpanded?: () => void
+    /**
+     * Set when the channel is not beside the thread (the Threads list, a thread
+     * opened on its own): shows the channel at the thread's root, the thread
+     * staying open beside it (2026-12-17, "opening thread" in rowboat).
+     */
+    onShowInChannel?: () => void
     /** Set while a doc column sits beside the chat: closes the chat column, the doc takes the width. */
     onCloseColumn?: () => void
     /** Opens a file of this space by asset id (beside the thread, with a crumb back). */
@@ -113,8 +120,8 @@ export function ThreadPane({
     /** Opens a thread in any space of this org: /session jumps to sessions elsewhere (2026-11-05). */
     onOpenThreadIn?: (spaceId: string, rootMessageId: string) => void
     /** Whether the artifacts rail is showing; the summary line under the opener toggles it. */
-    artifactsRailOpen: boolean
-    onToggleArtifactsRail: () => void
+    /** Opens the pane listing the files this thread changed, in place of the thread. */
+    onOpenFiles: () => void
     /** Lets a parent (the rail) share the fold-busy state. */
     onFolding?: (busy: boolean) => void
     /** False while kept mounted but off screen (read mode, hidden Spaces view) — no presence, no read marks. */
@@ -372,7 +379,7 @@ export function ThreadPane({
         const detachedAt = hasMoreAfterRef.current ? newestOffset(messagesRef.current, 0) : null
         const gen = windowGenRef.current
         void invokeSpace('spaces:listThread', {
-                orgId: org.id, spaceId: space.id, rootMessageId, ...(detachedAt !== null ? { afterOffset: detachedAt } : {}),
+                orgId: org.id, spaceId: space.id, rootMessageId, limit: THREAD_PAGE_WEB, ...(detachedAt !== null ? { afterOffset: detachedAt } : {}),
             })
             .then((res) => {
                 if (cancelled) return
@@ -399,6 +406,10 @@ export function ThreadPane({
                     setHasMore(res.hasMore)
                 }
                 setLoaded(true)
+                if (!landedRef.current) {
+                    landedRef.current = true
+                    landOnFirstUnread(res)
+                }
                 if (member && visibleRef.current) markThreadRead(org.id, space.id, rootMessageId, newestOffset(res.messages, res.root.offset))
             })
             .catch(() => {})
@@ -436,7 +447,7 @@ export function ThreadPane({
         const gen = windowGenRef.current
         try {
             const res = await invokeSpace('spaces:listThread', {
-                orgId: org.id, spaceId: space.id, rootMessageId, beforeOffset: oldest.offset,
+                orgId: org.id, spaceId: space.id, rootMessageId, beforeOffset: oldest.offset, limit: THREAD_PAGE_WEB,
             })
             if (gen !== windowGenRef.current) return
             setMessages((prev) => mergeMessages(prev, res.messages))
@@ -456,7 +467,7 @@ export function ThreadPane({
         const gen = windowGenRef.current
         try {
             const res = await invokeSpace('spaces:listThread', {
-                orgId: org.id, spaceId: space.id, rootMessageId, afterOffset: newest,
+                orgId: org.id, spaceId: space.id, rootMessageId, afterOffset: newest, limit: THREAD_PAGE_WEB,
             })
             if (gen !== windowGenRef.current) return
             setMessages((prev) => mergeMessages(prev, res.messages))
@@ -477,7 +488,7 @@ export function ThreadPane({
         if (!hasMoreAfterRef.current) return
         setSnapping(true)
         try {
-            const res = await invokeSpace('spaces:listThread', { orgId: org.id, spaceId: space.id, rootMessageId })
+            const res = await invokeSpace('spaces:listThread', { orgId: org.id, spaceId: space.id, rootMessageId, limit: THREAD_PAGE_WEB })
             windowGenRef.current += 1
             noteNewestPage(res)
             setMessages(res.messages)
@@ -515,6 +526,40 @@ export function ThreadPane({
     // a window that still lacks it after that is a real miss — give up.
     const pendingJumpRef = useRef<{ anchor: JumpAnchor; sought: boolean; settled: boolean } | null>(null)
     const [jumpNonce, setJumpNonce] = useState(0)
+    // Opening lands on your first unread reply, the same rule as the phone
+    // (2026-12-15, threadLanding): a jump to it, once the newest page has
+    // answered. Further back than that page, its page is read around your mark
+    // and replaces the window, detached like any jump. Nothing moves once you
+    // have scrolled, or when a jump already claimed the landing.
+    const landedRef = useRef(false)
+    const landOnFirstUnread = (res: spaces.SpacesThreadPage) => {
+        const where = threadLanding(res, org.memberId)
+        if (where.kind === 'latest' || pendingJumpRef.current || parkedTopRef.current !== null) return
+        const jumpTo = (message: spaces.Message | undefined) => {
+            if (!message || pendingJumpRef.current || parkedTopRef.current !== null) return
+            pendingJumpRef.current = { anchor: { messageId: message.id, offset: message.offset }, sought: false, settled: false }
+            setJumpNonce((n) => n + 1)
+        }
+        if (where.kind === 'reply') {
+            jumpTo(res.messages.find((m) => m.offset === where.offset))
+            return
+        }
+        const gen = windowGenRef.current
+        void invokeSpace('spaces:listThread', {
+            orgId: org.id, spaceId: space.id, rootMessageId, aroundOffset: where.offset, limit: THREAD_PAGE_WEB,
+        }).then((around) => {
+            if (gen !== windowGenRef.current || pendingJumpRef.current || parkedTopRef.current !== null) return
+            const first = around.messages.find((m) => m.offset >= where.offset && !m.deletedAt && m.author.memberId !== org.memberId)
+            if (!first) return
+            windowGenRef.current += 1
+            setMessages(around.messages)
+            oldestLoadedRef.current = around.messages[0]?.offset ?? null
+            setHasMore(around.hasMore)
+            setDetached(around.hasMoreAfter ?? false)
+            setNewerCount(0)
+            jumpTo(first)
+        }).catch(() => {})
+    }
     useEffect(() => {
         if (!visible) return
         const attempt = () => {
@@ -563,7 +608,7 @@ export function ThreadPane({
             try {
                 const offset = await resolveJumpOffset(org.id, space.id, jump.anchor)
                 const res = await invokeSpace('spaces:listThread', {
-                    orgId: org.id, spaceId: space.id, rootMessageId, aroundOffset: offset,
+                    orgId: org.id, spaceId: space.id, rootMessageId, aroundOffset: offset, limit: THREAD_PAGE_WEB,
                 })
                 if (pendingJumpRef.current !== jump) return
                 windowGenRef.current += 1
@@ -1068,7 +1113,9 @@ export function ThreadPane({
 
     // Replies with compaction and the New line. Deleted replies disappear
     // (nothing anchors to a reply, so no tombstone row is needed here).
-    const visibleReplies = replies.filter((m) => !m.deletedAt)
+    const standing = replies.filter((m) => !m.deletedAt)
+    const visibleReplies = standing.filter((m) => !isHuddleReady(root, m))
+    const readyCount = standing.length - visibleReplies.length
     // A huddle's tasks are their card, and the agent's replies that only say one is done are a line (2026-12-01).
     const huddleTasks = visibleReplies.reduce<{ message: spaces.Message; agentId: string; tasks: HuddleTaskItem[] } | null>((found, message) => {
         const parsed = found ? null : parseHuddleTasks(message.body)
@@ -1125,7 +1172,7 @@ export function ThreadPane({
     const typingNames = typingIds.map((id) => memberNames.get(id) ?? id)
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
-    const replyCountLabel = Math.max(visibleReplies.length, root?.replyCount ?? 0)
+    const replyCountLabel = Math.max(visibleReplies.length, (root?.replyCount ?? 0) - readyCount)
     const earlierReplies = Math.max(replyCountLabel - visibleReplies.length, 0)
     // The header's title and its kind (2026-12-07): a plain thread is named by its first line.
     // A plain thread is "Thread" (2026-12-11, "calm session view" in rowboat): its
@@ -1172,9 +1219,17 @@ export function ThreadPane({
                             className={cn('w-72 min-w-0', showBack || expanded ? 'text-lg' : 'text-base')}
                         />
                     ) : (
+                        <>
+                        {/* Standing alone the pane fills the window where the channel
+                            was, so the title says it is a thread (2026-12-17, Arjun in
+                            rowboat). An untitled thread's title already is "Thread". */}
+                        {(showBack || expanded) && paneTitle !== 'Thread' && (
+                            <span className="shrink-0 text-lg text-muted-foreground">Thread</span>
+                        )}
                         <span className={cn('min-w-0 truncate font-semibold text-foreground', showBack || expanded ? 'text-lg' : 'text-base')} title={paneTitle}>
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
                         </span>
+                        </>
                     )}
                     {plainThread && space.kind !== 'direct' && <span className="min-w-0 truncate text-sm text-muted-foreground">#{space.name}</span>}
                     {kindLabel && <Badge size="md" pill className="shrink-0">{kindLabel}</Badge>}
@@ -1234,6 +1289,12 @@ export function ThreadPane({
                         <IconButton size="lg" label="Thread options" className="shrink-0"><MoreHorizontal /></IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                        {/* In the menu, not the header (2026-12-17, "opening thread" in rowboat): the header stays calm. */}
+                        {onShowInChannel && (
+                            <DropdownMenuItem onSelect={onShowInChannel}>
+                                <LocateFixed className="size-3.5 mr-2" /> Show in channel
+                            </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
                             <LinkIcon className="size-3.5 mr-2" /> Copy link
                         </DropdownMenuItem>
@@ -1418,8 +1479,7 @@ export function ThreadPane({
                 {(groups.length > 0 || workingAgents.length > 0) && <ArtifactsSummary
                     groups={groups}
                     working={workingAgents.length > 0}
-                    railOpen={artifactsRailOpen}
-                    onToggleRail={onToggleArtifactsRail}
+                    onOpenFiles={onOpenFiles}
                     entries={entries}
                     onFold={(file) => void fold(file)}
                     folding={folding}

@@ -15,6 +15,7 @@ import { InstancePicker, type InstanceChoice } from '@/components/spaces/agent-i
 import { MaritimeAgentPicker } from '@/components/spaces/agent-maritime-picker'
 import { AccessChoice, accessLabel } from '@/components/spaces/agent-access'
 import { AgentLogo, ConnectAgent } from '@/components/spaces/agent-setup'
+import { needsWakeUrl } from '@/lib/agent-wake'
 import { EngineCard, LocalAgentFields, useLocalAgents, useLocalEngine } from '@/components/spaces/local-agent'
 import { PersonalityFields, saveAgentProfile } from '@/components/spaces/agent-personality'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
@@ -382,7 +383,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     // Picked from the agent list (2026-12-07): its one setup and kind, nothing to choose.
     const picked = screen.name === 'add' && screen.picked === true
     // A setup card asks for one way of reaching it: only that one is offered.
-    const offered = AGENT_SETUPS.filter((k) => (picked ? k.id === chosen : request?.connection ? k.connection === request.connection : addingBot ? k.bot === true : addingLocal ? k.local === true : !k.bot && !k.local))
+    const offered = AGENT_SETUPS.filter((k) => (picked ? k.id === chosen : request?.connection ? k.connection === request.connection : addingBot ? k.bot === true : addingLocal ? k.local === true : !k.bot && !k.local && !k.hidden))
     const setup = offered.find((k) => k.id === chosen) ?? offered[0]!
     // An agent that is one platform instance (Agent37) runs whatever its instance runs.
     const kind = setup.bindsInstance ? instance?.kind ?? setup.kinds[0]! : chosenKind && setup.kinds.includes(chosenKind) ? chosenKind : setup.kinds[0]!
@@ -712,6 +713,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                                             {' · '}
                                                                             {live.length === 0 ? 'no active keys' : live.length === 1 ? '1 key' : `${live.length} keys`}
                                                                             {credential?.rejectedAt && <span className="text-destructive">{' · '}Key rejected</span>}
+                                                                            {needsWakeUrl({ agent, credential }) && <span className="text-warning">{' · '}Setup not finished</span>}
                                                                             {hosting?.funding === 'trial' && (hosting.trial?.closedAt ? <span className="text-destructive">{' · '}trial over</span> : <span>{' · '}trial credit</span>)}
                                                                         </div>
                                                                     </div>
@@ -767,7 +769,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         />
                         <Body>
                             <div role="radiogroup" aria-label="What it runs on" className="flex flex-col gap-2">
-                                {chosenManaged === 'codex' && (
+                                {/* A Hermes signs in to ChatGPT too (2026-12-22, #1837). */}
+                                {(chosenManaged === 'codex' || chosenManaged === 'hermes') && (
                                     <ChoiceRow
                                         icon={<UserRound className="size-5" />}
                                         title="My ChatGPT subscription"
@@ -949,7 +952,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         }}
                     >
                         <Header
-                            title={addingBot ? 'Add a bot' : picked ? `${setup.id === 'custom' ? 'Custom agent' : kindInfo(chosenKind ?? kind).label} on ${setup.local ? 'this computer' : setup.id === 'hermes' ? 'your own server' : setup.id === 'custom' ? 'the agent contract' : setup.label}` : addingLocal ? 'Run an agent on this computer' : 'Connect an agent you run'}
+                            title={addingBot ? 'Add a bot' : picked ? setup.id === 'muse' ? 'Your Muse' : `${setup.id === 'custom' ? 'Custom agent' : kindInfo(chosenKind ?? kind).label} on ${setup.local ? 'this computer' : setup.id === 'hermes' ? 'your own server' : setup.id === 'custom' ? 'the agent contract' : setup.label}` : addingLocal ? 'Run an agent on this computer' : 'Connect an agent you run'}
                             description={
                                 addingBot
                                     ? 'Choose the service. It answers commands with your key for it.'

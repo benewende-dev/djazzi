@@ -94,6 +94,7 @@ import z from "zod"
 import { openPlans } from '@/lib/plans-window'
 import { sayFailed } from "@/lib/say-failed"
 import { Reveal } from "@/components/kit/reveal"
+import { activitySectionOf } from "@/lib/spaces-navigation"
 
 // The app's left navigation collapsed to a slim icon rail (Notion/Linear
 // style): a full-height strip of the same monochrome glyphs the panel sidebar
@@ -341,6 +342,7 @@ const SERVICE_LABELS: Record<string, string> = {
   calendar: "Syncing Calendar",
   fireflies: "Syncing Fireflies",
   granola: "Syncing Granola",
+  spaces: "Syncing Spaces",
   graph: "Updating knowledge",
   voice_memo: "Processing voice memo",
   email_labeling: "Labeling emails",
@@ -1983,7 +1985,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         // Everything for me across the org's spaces — the space rows' "for you", summed.
         let forYou = 0
         for (const [key, badge] of unread) if (key.startsWith(`${org.id}/`)) forYou += badge.forYou
-        const active = activeSpace?.orgId === org.id && activeSpace.view === 'activity'
+        const active = activeSpace?.orgId === org.id && activitySectionOf(activeSpace.view) !== null
         return (
           <RowButton
             type="button"
