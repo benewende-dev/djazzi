@@ -1268,6 +1268,9 @@ export function apply({ root = ROOT, only, write = false }) {
     for (const e of plan.edits) {
       const text = current(e.file);
       const count = text.split(e.from).length - 1;
+      // DJAZZI(23/12/2026): a shared package edit is in both plans (LOCAL_AGENT_HANDLE); after the
+      // desktop plan (CI applies it first) the phone finds it done and moves on.
+      if (count === 0 && e.file.startsWith('apps/x/packages/') && text.includes(e.to)) continue;
       if (count !== 1) throw new Error(`brand: ${e.file}: expected the anchor once, found it ${count} times:\n${e.from}`);
       pending.set(e.file, text.replace(e.from, () => e.to));
     }

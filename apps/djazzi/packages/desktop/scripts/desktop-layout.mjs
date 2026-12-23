@@ -117,6 +117,8 @@ export function desktopLayoutEdits() {
     // Keep the entire profile/usage/status footer unchanged; only the body differs.
     edit('components/djazzi-sidebar-content.tsx', '        {/* Chats */}\n        <SidebarGroup', '        {onCode && workspace.access === \'allowed\' && <div ref={workspace.setProjectHost} className="djazzi-project-host min-h-0 flex-1" />}\n        {/* Chats */}\n        <SidebarGroup hidden={onCode && workspace.access === \'allowed\'}'),
     edit('components/dock-sidebar.tsx', 'export function DockSidebar({', "import { useDesktopWorkspace } from './desktop-workspace'\nimport { Clapperboard } from 'lucide-react'\nimport { DjazziBotsIcon } from './djazzi-bots-icon'\n\nexport function DockSidebar({"),
+    // DJAZZI(23/12/2026): Studio is a section (app/view-state.ts), so the dock's activeNav takes it too.
+    edit('components/dock-sidebar.tsx', "| 'baarasseurs' | 'spaces' | 'workspaces' | null", "| 'baarasseurs' | 'studio' | 'spaces' | 'workspaces' | null"),
     edit('components/dock-sidebar.tsx', '  onOpenMeetings?: () => void', '  onOpenStudio?: () => void\n  onOpenBaarasseurs?: () => void\n  onNewWork?: () => void\n  onOpenMeetings?: () => void'),
     edit('components/dock-sidebar.tsx', '  onOpenMeetings,\n  onOpenBgTasks,', '  onOpenStudio, onOpenBaarasseurs, onNewWork,\n  onOpenMeetings,\n  onOpenBgTasks,'),
     edit('components/dock-sidebar.tsx', '  // ----- interaction state -----', "  const workspace = useDesktopWorkspace()\n  // ----- interaction state -----"),
