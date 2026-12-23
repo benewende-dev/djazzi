@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,11 @@ function required(name: string): string {
 
 const workDir = process.env.ROWBOAT_WORKDIR ?? '/data';
 const serverPort = 3220;
+// Where the server says that turns run (schedule-publisher.ts, 23/12/2026).
+// Off the workdir, and gone at each start: what an earlier run was doing
+// holds nothing.
+const activityFile = path.join(tmpdir(), 'djazzi-activity.json');
+rmSync(activityFile, { force: true });
 
 await seedWorkdir({
   workDir,
@@ -56,6 +62,7 @@ const child = spawn(process.execPath, [required('ROWBOAT_SERVER_ENTRY')], {
     ...process.env,
     ROWBOAT_WORKDIR: workDir,
     ROWBOAT_SERVER_PORT: String(serverPort),
+    DJAZZI_ACTIVITY_FILE: activityFile,
     API_URL: required('API_URL'),
     // Spaces cannot verify the instance token: core trades it there (core
     // auth/spaces-exchange.ts, control POST /v1/spaces/token).
@@ -88,6 +95,7 @@ startSchedulePublisher({
   serverKey,
   controlUrl: required('API_URL'),
   instanceToken: required('DJAZZI_INSTANCE_TOKEN'),
+  activityFile,
 });
 
 // A server stuck without dying is killed, so the exit below restarts it

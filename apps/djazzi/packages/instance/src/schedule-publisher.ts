@@ -1,11 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { ensureMorningBrief } from './morning-brief.js';
-import { nextWork, type AgentSchedules, type NextWork, type SessionSummary, type TaskSummary } from './schedule.js';
+import { nextWork, type AgentSchedules, type NextWork, type TaskSummary } from './schedule.js';
 
 // The instance's side of scheduled wakes (07/11/2026, schedule.ts): every
 // minute, read the routines from rowboat-server on the loopback, and tell
 // the control plane what changed. Said again every ten minutes anyway, and
-// every minute while a routine or a chat's answer runs: « at work » holds the machine up for
-// three minutes only (control wakes.ts BUSY_HOLD_MS).
+// every minute while a routine or a chat runs: « at work » holds the
+// machine up for three minutes only (control wakes.ts BUSY_HOLD_MS).
 
 export const PUBLISH_EVERY_MS = 60_000;
 /** Repeated unchanged this often: a control plane that restarted in memory learns it again. */
@@ -16,6 +17,8 @@ export interface PublisherDeps {
   rpc: (channel: string, args: unknown) => Promise<unknown>;
   /** PUT /v1/instance/schedule on the control plane. */
   publish: (body: { nextDueAt: string | null; reason: string | null; busy: boolean }) => Promise<void>;
+  /** The last sign of work of the turns running now (activeAtIn); null: none runs. */
+  activeAt: () => number | null;
   now: () => Date;
 }
 
@@ -37,14 +40,8 @@ export class SchedulePublisher {
       // Still starting, or restarting: the next minute reads again.
       return null;
     }
-    // Apart from the routines: a list of chats that cannot be read must not
-    // cost the next wake.
-    const sessions = await this.deps
-      .rpc('sessions:list', {})
-      .then((res) => (res as { sessions: SessionSummary[] }).sessions)
-      .catch(() => []);
     const now = this.deps.now();
-    const work = nextWork(tasks, agents, now, sessions);
+    const work = nextWork(tasks, agents, now, this.deps.activeAt());
     const body = { nextDueAt: work.dueAt ? work.dueAt.toISOString() : null, reason: work.reason, busy: work.busy };
     const said = JSON.stringify(body);
     if (said !== this.last || work.busy || now.getTime() - this.lastAt >= REPEAT_MS) {
@@ -60,8 +57,18 @@ export class SchedulePublisher {
   }
 }
 
+/** What rowboat-server wrote (its djazzi-activity.ts); null when it wrote nothing yet. */
+export function activeAtIn(file: string): number | null {
+  try {
+    const { activeAt } = JSON.parse(readFileSync(file, 'utf8')) as { activeAt?: unknown };
+    return typeof activeAt === 'number' ? activeAt : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The real wiring: rowboat-server on the loopback with its key, the control plane with the instance token. */
-export function startSchedulePublisher(opts: { workDir: string; serverUrl: string; serverKey: () => string | null; controlUrl: string; instanceToken: string }) {
+export function startSchedulePublisher(opts: { workDir: string; serverUrl: string; serverKey: () => string | null; controlUrl: string; instanceToken: string; activityFile: string }) {
   const rpc = async (channel: string, args: unknown): Promise<unknown> => {
     const key = opts.serverKey();
     if (!key) throw new Error('no server key yet');
@@ -85,6 +92,7 @@ export function startSchedulePublisher(opts: { workDir: string; serverUrl: strin
       });
       if (!res.ok) throw new Error(`schedule: ${res.status}`);
     },
+    activeAt: () => activeAtIn(opts.activityFile),
     now: () => new Date(),
   });
   // The morning brief is seeded once the server answers (morning-brief.ts).

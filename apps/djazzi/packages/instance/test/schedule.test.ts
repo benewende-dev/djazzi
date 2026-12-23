@@ -2,8 +2,8 @@
 process.env.TZ = 'UTC';
 
 import { describe, expect, it } from 'vitest';
-import { nextCron, nextWork, taskDue, type AgentSchedules, type SessionSummary, type TaskSummary } from '../src/schedule.js';
-import { SchedulePublisher } from '../src/schedule-publisher.js';
+import { nextCron, nextWork, taskDue, type AgentSchedules, type TaskSummary } from '../src/schedule.js';
+import { SchedulePublisher, activeAtIn } from '../src/schedule-publisher.js';
 
 const at = (iso: string) => new Date(iso);
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -88,30 +88,26 @@ describe('nextWork', () => {
     expect(nextWork([running], null, at('2026-11-07T06:10:00Z')).busy).toBe(false);
   });
 
-  it('is at work while a chat answers, not once it is over or waits for the person', () => {
-    const chat = (latestTurnStatus: string, updatedAt = '2026-11-07T05:20:00Z') => nextWork([], null, now, [{ latestTurnStatus, updatedAt }]).busy;
-    expect(chat('idle')).toBe(true);
-    for (const over of ['none', 'completed', 'failed', 'cancelled', 'suspended']) expect(chat(over)).toBe(false);
-    // A turn cut by a crash stays idle: it lets the machine sleep in the end.
-    expect(chat('idle', '2026-11-07T03:59:00Z')).toBe(false);
+  it('is at work while a turn runs, until one stays silent for hours', () => {
+    expect(nextWork([], null, now, at('2026-11-07T05:59:30Z').getTime()).busy).toBe(true);
+    expect(nextWork([], null, now, at('2026-11-07T04:01:00Z').getTime()).busy).toBe(true);
+    expect(nextWork([], null, now, at('2026-11-07T04:00:00Z').getTime()).busy).toBe(false);
+    expect(nextWork([], null, now, null).busy).toBe(false);
   });
 });
 
 describe('SchedulePublisher', () => {
-  function publisher(tasks: TaskSummary[], fail = false, sessions: SessionSummary[] | 'unreadable' = []) {
+  function publisher(tasks: TaskSummary[], fail = false, activity: { at: number | null } = { at: null }) {
     const sent: unknown[] = [];
     let clock = at('2026-11-07T06:00:00Z');
     const p = new SchedulePublisher({
       rpc: async (channel) => {
         if (fail) throw new Error('starting');
         if (channel === 'bg-task:list') return { items: tasks };
-        if (channel === 'sessions:list') {
-          if (sessions === 'unreadable') throw new Error('unreadable');
-          return { sessions };
-        }
         return { agents: {} };
       },
       publish: async (body) => void sent.push(body),
+      activeAt: () => activity.at,
       now: () => clock,
     });
     return { p, sent, tick: (ms: number) => void (clock = new Date(clock.getTime() + ms)) };
@@ -130,22 +126,28 @@ describe('SchedulePublisher', () => {
   });
 
   it('says it is at work every minute while a chat answers', async () => {
-    const chats = [{ latestTurnStatus: 'idle', updatedAt: '2026-11-07T05:59:00Z' }];
-    const { p, sent, tick } = publisher([], false, chats);
+    const activity: { at: number | null } = { at: at('2026-11-07T05:59:00Z').getTime() };
+    const { p, sent, tick } = publisher([], false, activity);
     await p.tick();
     tick(60_000);
     await p.tick();
     expect(sent).toEqual([{ nextDueAt: null, reason: null, busy: true }, { nextDueAt: null, reason: null, busy: true }]);
-    chats[0].latestTurnStatus = 'completed';
+    activity.at = null;
     tick(60_000);
     await p.tick();
     expect(sent[2]).toEqual({ nextDueAt: null, reason: null, busy: false });
   });
 
-  it('still publishes the next routine when the chats cannot be read', async () => {
-    const { p, sent } = publisher([task({ triggers: { cronExpr: '0 8 * * *' }, lastRunAt: '2026-11-06T08:00:30Z' })], false, 'unreadable');
-    await p.tick();
-    expect(sent).toEqual([{ nextDueAt: '2026-11-07T08:00:00.000Z', reason: 'routine', busy: false }]);
+  it('reads what the server wrote, and nothing from a missing or odd file', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const file = join(mkdtempSync(join(tmpdir(), 'activity-')), 'a.json');
+    expect(activeAtIn(file)).toBeNull();
+    for (const [text, read] of [['{"activeAt":42}', 42], ['{"activeAt":null}', null], ['{"activeAt":"42"}', null], ['', null], ['null', null]] as const) {
+      writeFileSync(file, text);
+      expect(activeAtIn(file)).toBe(read);
+    }
   });
 
   it('waits for the server without publishing', async () => {
