@@ -18,14 +18,17 @@ export function useVoiceInputAvailable(): boolean {
                 const rowboatConnected = oauthState.config?.rowboat?.connected ?? false
                 setAvailable(!!config.deepgram || rowboatConnected)
             }).catch(() => {
-                if (!disposed) setAvailable(false)
+                // No answer is not « no voice »: what was known stays.
             })
         }
         probe()
         const off = window.ipc.on('oauth:didConnect', probe)
+        // DJAZZI(23/12/2026): a question asked while the server started read as « no voice ».
+        const offResync = window.ipc.on('server:resync', probe)
         return () => {
             disposed = true
             off()
+            offResync()
         }
     }, [])
     return available

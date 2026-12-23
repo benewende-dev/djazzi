@@ -16,6 +16,7 @@ class FakeFly implements FlyApi {
   failCreateMachine = false;
   readonly volumes = new Map<string, Volume>();
   failUpdate = false;
+  updateLeaves = 'started';
   failVolume = false;
   private n = 0;
 
@@ -58,8 +59,9 @@ class FakeFly implements FlyApi {
   async updateMachine(_app: string, id: string, config: MachineConfig) {
     this.calls.push(`update ${id} ${config.image}`);
     if (this.failUpdate) throw new FlyApiError(422, 'fly refused the update');
-    // Fly launches a stopped or suspended machine on its new config.
-    const machine = { ...this.machines.get(id)!, config, state: 'started' };
+    // Fly launches a stopped or suspended machine on its new config — or, as
+    // seen on 23/12/2026, leaves it stopped.
+    const machine = { ...this.machines.get(id)!, config, state: this.updateLeaves };
     this.machines.set(id, machine);
     return machine;
   }
@@ -73,6 +75,7 @@ class FakeFly implements FlyApi {
   }
   async waitStarted(_app: string, id: string) {
     this.calls.push(`wait ${id}`);
+    if (this.machines.get(id)!.state !== 'started') throw new FlyApiError(408, 'deadline_exceeded');
   }
 }
 
@@ -287,6 +290,31 @@ describe('Instances keys and reach', () => {
     expect(fly.calls).toEqual([`get ${record.machineId}`, `update ${record.machineId} ${CONFIG.image}`, `wait ${record.machineId}`]);
     expect((await store.instance(ME.id))!.image).toBe(CONFIG.image);
     expect(fly.machines.get(record.machineId!)!.config.env.DJAZZI_SERVER_KEY).toBe(instances.serverKey(ME.id));
+  });
+
+  it('starts the machine itself when the update leaves it stopped', async () => {
+    const { store, fly, instances } = setup();
+    const record = await instances.ensure(ME);
+    const old = { ...record, image: 'registry.fly.io/baarali-instances:v1' };
+    await store.saveInstance(old);
+    fly.machines.get(record.machineId!)!.state = 'suspended';
+    fly.updateLeaves = 'stopped';
+    fly.calls.length = 0;
+    await instances.wake(old);
+    const id = record.machineId;
+    expect(fly.calls).toEqual([`get ${id}`, `update ${id} ${CONFIG.image}`, `wait ${id}`, `get ${id}`, `start ${id}`, `wait ${id}`]);
+    expect(fly.machines.get(id!)!.state).toBe('started');
+  });
+
+  it('gives up on a machine that never starts, so the app is told to ask again', async () => {
+    const { store, fly, instances } = setup();
+    const record = await instances.ensure(ME);
+    const old = { ...record, image: 'registry.fly.io/baarali-instances:v1' };
+    await store.saveInstance(old);
+    fly.machines.get(record.machineId!)!.state = 'suspended';
+    fly.updateLeaves = 'stopped';
+    fly.start = async () => { throw new FlyApiError(500, 'no room on the host'); };
+    await expect(instances.wake(old)).rejects.toThrow('deadline_exceeded');
   });
 
   it('follows the disk the machine really mounts when the record lags (a disk replaced by hand)', async () => {

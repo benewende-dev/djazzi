@@ -60,8 +60,15 @@ export interface InstancesDeps {
   now: () => number;
 }
 
-/** A suspended machine needs the time of its first request; a new one, its first boot. */
-const WAKE_TIMEOUT_S = 60;
+/**
+ * A suspended machine needs the time of its first request; a new one, its
+ * first boot. Under Fly's own limit (23/12/2026): its proxy cuts a request
+ * silent for 60 s, and the app then sees a network error instead of our
+ * `instance_waking`, which it knows to ask again.
+ */
+const WAKE_TIMEOUT_S = 40;
+/** Between two looks at a machine just updated (`bringUp`). */
+const WAKE_STEP_S = 5;
 /** Autostop needs minutes of silence: a machine seen started this recently is still up. */
 const AWAKE_MS = 30_000;
 /** After a refusal of Fly's API, how long before asking it again. */
@@ -292,13 +299,12 @@ export class Instances {
       const machine = await fly.machine(app, id);
       await this.adoptMountedDisk(record, machine.config.mounts);
       if (machine.state !== 'started') {
+        let moved = false;
         if (machine.state !== 'starting') {
           // Asleep on an old image (02/10/2026), or on a disk just grown
           // (05/10/2026): boot it afresh. Only now, while nobody is using it
           // — a running machine is never restarted under its person; it
           // waits for its next sleep, or for a device to connect (ensure).
-          // Fly launches it with the update.
-          let moved = false;
           const grown = await this.settleDisk(record);
           if (grown || (await this.outdated(record))) {
             // A refused update must not keep the person out: start it as it
@@ -314,7 +320,8 @@ export class Instances {
           }
           if (!moved) await fly.start(app, id);
         }
-        await fly.waitStarted(app, id, WAKE_TIMEOUT_S);
+        if (moved) await this.bringUp(app, id, fly);
+        else await fly.waitStarted(app, id, WAKE_TIMEOUT_S);
       }
     } catch (err) {
       // Fly's API refuses for now: its private network still starts the
@@ -326,6 +333,28 @@ export class Instances {
       return;
     }
     this.awakeUntil.set(id, this.deps.now() + AWAKE_MS);
+  }
+
+  /**
+   * After an update of a sleeping machine. Fly says it launches it, but it
+   * may leave it stopped (seen 23/12/2026: stopped for 57 s, then up in one
+   * once asked), and waiting alone waits for nothing. So: look again every
+   * few seconds, and start what is down.
+   */
+  private async bringUp(app: string, id: string, fly: FlyApi): Promise<void> {
+    for (let left = WAKE_TIMEOUT_S / WAKE_STEP_S; ; left--) {
+      try {
+        return await fly.waitStarted(app, id, WAKE_STEP_S);
+      } catch (err) {
+        if (!(err instanceof FlyApiError && err.status === 408) || left <= 1) throw err;
+      }
+      const { state } = await fly.machine(app, id);
+      if (state !== 'stopped' && state !== 'suspended') continue;
+      await fly.start(app, id).catch((err) => {
+        if (err instanceof FlyApiError && err.status === 429) throw err;
+        console.error(`[instances] ${id} would not start after its update; trying again`, err);
+      });
+    }
   }
 
   /**

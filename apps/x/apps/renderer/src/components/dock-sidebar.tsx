@@ -92,6 +92,7 @@ import { useOrgRoster, useOrgRosters, useSelfDisplayName } from "@/hooks/use-spa
 import { MascotFaceIcon } from "@/components/talking-head"
 import { extractConferenceLink } from "@/lib/calendar-event"
 import { useBilling } from "@/hooks/useBilling"
+import { useRowboatConnection } from "@/hooks/use-rowboat-connection"
 import { useRowboatConfig } from "@/hooks/use-rowboat-config"
 import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
@@ -640,13 +641,12 @@ export function DockSidebar({
   }, [railLeaving])
 
   // ----- data: account / billing -----
-  const [hasOauthError, setHasOauthError] = useState(false)
-  const [isRowboatConnected, setIsRowboatConnected] = useState(false)
+  const { connected: isRowboatConnected, hasOauthError, recheck } = useRowboatConnection()
   const [outOfCredits, setOutOfCredits] = useState(false)
   const outOfCreditsRef = useRef(false)
   const [loggingIn, setLoggingIn] = useState(false)
   const appUrl = useRowboatConfig()?.appUrl ?? null
-  const { billing, refresh: refreshBilling } = useBilling(isRowboatConnected)
+  const { billing, refresh: refreshBilling } = useBilling(isRowboatConnected, recheck)
   const currentBillingPlan = billing ? getBillingPlanData(billing.catalog, billing.subscriptionPlanId) : null
 
   // The avatar at the rail's foot: your first name from the Gmail account,
@@ -662,39 +662,11 @@ export function DockSidebar({
   const emailName = (billing?.userEmail?.split('@')[0] ?? '').split(/[._+-]/)[0] ?? ''
   const accountName = gmailName.trim().split(/\s+/)[0]
     || (emailName ? emailName.charAt(0).toUpperCase() + emailName.slice(1) : '')
-    || (isRowboatConnected ? 'Rowboat' : 'Not signed in')
-  const accountInitial = accountName === 'Not signed in' ? '?' : accountName.charAt(0).toUpperCase()
+    // Not answered yet is not signed out (Djazzi, 23/12/2026).
+    || (isRowboatConnected === null ? 'Connecting…' : isRowboatConnected ? 'Rowboat' : 'Not signed in')
+  const accountInitial = accountName === 'Not signed in' ? '?' : accountName === 'Connecting…' ? '' : accountName.charAt(0).toUpperCase()
 
-  useEffect(() => {
-    let mounted = true
-    const refreshOauthError = async () => {
-      try {
-        const result = await window.ipc.invoke('oauth:getState', null)
-        const config = result.config || {}
-        const hasError = Object.values(config).some((entry) => Boolean(entry?.error))
-        const connected = config['rowboat']?.connected ?? false
-        if (mounted) {
-          setHasOauthError(hasError)
-          setIsRowboatConnected(connected)
-        }
-      } catch (error) {
-        console.error('Failed to fetch OAuth state:', error)
-        if (mounted) {
-          setHasOauthError(false)
-          setIsRowboatConnected(false)
-        }
-      }
-    }
-    void refreshOauthError()
-    const cleanup = window.ipc.on('oauth:didConnect', () => {
-      void refreshOauthError()
-      setLoggingIn(false)
-    })
-    return () => {
-      mounted = false
-      cleanup()
-    }
-  }, [])
+  useEffect(() => window.ipc.on('oauth:didConnect', () => setLoggingIn(false)), [])
 
   // Re-anchor the warning whenever billing (re)loads — billing is authoritative.
   useEffect(() => {
@@ -967,11 +939,13 @@ export function DockSidebar({
     ? 'Out of credits'
     : hasOauthError
       ? 'Accounts need attention'
-      : !isRowboatConnected
-        ? 'Sign in to Rowboat'
-        : (isSyncing || hasServiceErrors)
-          ? syncStatusLabel
-          : (currentBillingPlan?.displayName ?? syncStatusLabel)
+      : isRowboatConnected === null
+        ? 'Connecting…'
+        : !isRowboatConnected
+          ? 'Sign in to Rowboat'
+          : (isSyncing || hasServiceErrors)
+            ? syncStatusLabel
+            : (currentBillingPlan?.displayName ?? syncStatusLabel)
   const settingsAlert = outOfCredits || hasOauthError || (!isSyncing && hasServiceErrors)
 
   // The most recently touched chat, for the Assistant tile (recency only —
@@ -1339,7 +1313,7 @@ export function DockSidebar({
                       : `${currentBillingPlan?.displayName ?? 'Plan'} · Manage`}
                 </ContextMenuItem>
               )
-            ) : (
+            ) : isRowboatConnected === false && (
               <ContextMenuItem disabled={loggingIn} onClick={() => void handleRowboatLogin()}>
                 <LogIn className="mr-2 size-3.5" />
                 {loggingIn ? 'Signing in…' : 'Sign in to Rowboat'}
@@ -1452,7 +1426,7 @@ export function DockSidebar({
                       <span className="sb-avatar size-8! text-sm!" aria-hidden="true">{accountInitial}</span>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold">{accountName}</div>
-                        <div className="truncate text-sm text-muted-foreground">{billing?.userEmail ?? 'Not signed in'}</div>
+                        <div className="truncate text-sm text-muted-foreground">{billing?.userEmail ?? (isRowboatConnected === false ? 'Not signed in' : 'Connecting…')}</div>
                       </div>
                     </div>
                     {isRowboatConnected ? (
@@ -1466,7 +1440,7 @@ export function DockSidebar({
                               : `${currentBillingPlan?.displayName ?? 'Plan'} · Manage`}
                         </DropdownMenuItem>
                       )
-                    ) : (
+                    ) : isRowboatConnected === false && (
                       <DropdownMenuItem disabled={loggingIn} onSelect={() => void handleRowboatLogin()}>
                         <LogIn />
                         {loggingIn ? 'Signing in…' : 'Sign in to Rowboat'}

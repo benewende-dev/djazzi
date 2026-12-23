@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { setGoogleCredentials, clearGoogleCredentials } from "@/lib/google-credentials-store"
 import { toast } from "sonner"
 import { showConnectLinkHelp } from "@/lib/connect-link-help" // DJAZZI(28/11/2026)
@@ -136,21 +136,19 @@ export function useConnectors(active: boolean) {
   const [googleCalendarConnecting, setGoogleCalendarConnecting] = useState(false)
 
   // Load available providers on mount
-  useEffect(() => {
-    async function loadProviders() {
-      try {
-        setProvidersLoading(true)
-        const result = await window.ipc.invoke('oauth:list-providers', null)
-        setProviders(result.providers || [])
-      } catch (error) {
-        console.error('Failed to get available providers:', error)
-        setProviders([])
-      } finally {
-        setProvidersLoading(false)
-      }
+  const loadProviders = useCallback(async () => {
+    try {
+      setProvidersLoading(true)
+      const result = await window.ipc.invoke('oauth:list-providers', null)
+      setProviders(result.providers || [])
+    } catch (error) {
+      console.error('Failed to get available providers:', error)
+      setProviders([])
+    } finally {
+      setProvidersLoading(false)
     }
-    loadProviders()
   }, [])
+  useEffect(() => { void loadProviders() }, [loadProviders])
 
   // (Composio Gmail/Calendar flag-check effect removed — flags are constant false now.)
 
@@ -681,6 +679,7 @@ export function useConnectors(active: boolean) {
   }, [])
 
   // Refresh all statuses
+  const statusesFailedRef = useRef(false)
   const refreshAllStatuses = useCallback(async () => {
     refreshGranolaConfig()
     refreshSlackConfig()
@@ -717,8 +716,10 @@ export function useConnectors(active: boolean) {
       }
 
       setProviderStatus(statusMap)
+      statusesFailedRef.current = false
     } catch (error) {
       console.error('Failed to check connection statuses:', error)
+      statusesFailedRef.current = true
       for (const provider of providers) {
         newStates[provider] = {
           isConnected: false,
@@ -738,6 +739,18 @@ export function useConnectors(active: boolean) {
       refreshAllStatuses()
     }
   }, [active, providers, refreshAllStatuses])
+
+  // DJAZZI(23/12/2026): questions asked while the server started read as « not
+  // connected ». Only those: asking again reloads the saved Slack channels over
+  // the ones being typed.
+  useEffect(() => {
+    if (!active) return
+    return window.ipc.on('server:resync', () => {
+      // The list itself failed: its arrival asks for the statuses (above).
+      if (providers.length === 0) void loadProviders()
+      else if (statusesFailedRef.current) void refreshAllStatuses()
+    })
+  }, [active, providers, loadProviders, refreshAllStatuses])
 
   // Listen for OAuth events
   useEffect(() => {
