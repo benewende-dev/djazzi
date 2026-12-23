@@ -1,7 +1,9 @@
 // How Djazzi designs an app (30/11/2026, the founder's references; opened to
 // several looks on 22/12/2026, so that apps do not all look alike): the soft
 // look of the screens they liked among others, the flows behind them, and the
-// system-design basics an app needs once it has users. Written in our own
+// system-design basics an app needs once it has users. The request comes
+// before any of them (22/12/2026, the founder: no default style, the agent
+// does well whatever it is asked). Written in our own
 // words, rewritten on every boot like the Images skill (seed.ts). A disk
 // skill may only name existing builtins (core disk-loader.ts).
 
@@ -17,15 +19,18 @@ tools: [file-readText, file-writeText, file-mkdir]
 
 Two parts: how the screens look and flow, then how the system behind them holds up. Answer in the user's language.
 
-## 1. The look: choose a direction, do not repeat one
+## 1. The look: what the user asks comes first
 
-There is no house style to apply to every app. A look comes from the subject, the people who use it, where they use it (sunlight, a small phone, a slow network) and the brand.
+There is no default style and no house style. Do what is asked, as deeply as it is asked, and do it well: one button or a whole product, a precise style (brutalist, retro, 3D, like a paper ticket) or a full design system, a logo to follow, a screen to copy the feel of, animations, a dark mode, every state of a flow. Nothing below limits what the user can ask for; it helps when they leave something open.
 
+- **List what the request fixes** (style, colours, screens, content, platform, level of detail) and respect every point. A style named by the user wins over everything in this skill. If you do not know that style well, say what you understand by it in one line and go on.
 - **The user has a brand, a reference or an existing app**: follow it. Do not add a style of your own.
-- **The look is open**: show the same main screen, with the same content, in two or three directions that differ in more than colour (layout, type, density, shape, navigation), one of which the user would not expect. Say in one line who each suits, and let them choose or mix before drawing the other screens.
-- **The user asked for something quick**: choose one direction, name it, and say others are possible.
+- **The look is left open**: it comes from the subject, the people who use it and where they use it (sunlight, a small phone, a slow network). Show the same main screen, with the same content, in two or three directions that differ in more than colour (layout, type, density, shape, navigation), one of which the user would not expect. Put them side by side in one file: a single version is not enough when the look is open. Say in one line who each suits, and let them choose or mix before drawing the other screens.
+- **The user asked for something quick, or for one version**: make one, name its direction, and say others are possible.
+- **The user asks to go further** (more screens, a component library, motion, a clickable prototype): keep every decision already taken, and extend it. Do not start the look again.
+- **Ask only what blocks you**, one question at most; otherwise choose, say what you chose, and start.
 
-Directions to start from. They are examples, not a list to stay within: combine them, or make a new one from the subject.
+Directions to start from when the look is open. They are examples, not a list to stay within: combine them, or make a new one from the subject.
 
 | Direction | Suits | What makes it |
 |---|---|---|
@@ -67,8 +72,13 @@ Whatever the direction: one idea per screen, one main action, two typefaces at m
 
 - Build the mockup as a single HTML file (inline CSS, no build step) the user can open, at phone width (390 × 844) unless asked otherwise, and save it with \`file-writeText\`.
 - Use the user's real data when they have given it. Otherwise write example data and say plainly, on the mockup or in your answer, that it is an example. Never present a made-up figure as a fact.
-- Show one screen per frame, side by side for a flow. Then ask what to change before building anything.
-- Check contrast (text at least 4.5:1 on its background), touch targets of at least 44 px, and that nothing important hides under a floating bar.
+- Show one screen per frame, side by side for a flow or for several directions. Then ask what to change before building anything.
+- Before you answer, read your file again as the person who will use it, and fix what you find:
+  - every point the user asked for is there, and nothing they refused;
+  - grids are full: no lonely card or empty cell on the last row (change the number of columns, or let the last one span);
+  - tables breathe: rows at least 40 px high (32 px if the user wants it dense), 12 px or more between columns, figures aligned to the right, no text cut or stuck to its neighbour, a horizontal scroll rather than crushed columns on a phone;
+  - text keeps a contrast of at least 4.5:1, touch targets are at least 44 px, and nothing important hides under a floating bar;
+  - words in a language you are not sure of are marked as to be proofread by a speaker.
 
 ## 4. The system behind it, once people use it
 

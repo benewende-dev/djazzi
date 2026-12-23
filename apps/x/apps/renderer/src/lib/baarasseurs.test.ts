@@ -66,13 +66,6 @@ describe('the Djazzi Bots page (26/11/2026)', () => {
     expect(update.entry.schedule.expression).toBe('0 8 * * 1')
   })
 
-  it('sorts every template into a category, and puts forward two of them', async () => {
-    const { BOT_CATEGORIES, FEATURED_TEMPLATES, templateCategory } = await import('./baarasseurs')
-    const ids = BOT_CATEGORIES.map((c) => c.id)
-    for (const t of TEMPLATES) expect(ids).toContain(templateCategory(t))
-    for (const id of FEATURED_TEMPLATES) expect(TEMPLATES.some((t) => t.id === id)).toBe(true)
-  })
-
   it('answers the bot where it asked, and starts a conversation to run it now', async () => {
     const calls: Array<[string, any]> = []
     ;(globalThis as any).window = { ...(globalThis as any).window, ipc: { invoke: async (channel: string, args: unknown) => {

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, ChevronLeft, Copy, FileText, Loader2, MoreHorizontal, Pause, Play, Plus, Search, SquarePen, Trash2, Users, X } from 'lucide-react'
-import { SHAPE_COLORS, SHAPE_IDS, baarasseurAgentId, baarasseurIdOf, DOCUMENTS_DIR, DOCUMENTS_LIMIT, nextRunAt } from '@x/shared/dist/baarasseur.js'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Copy, FileText, Loader2, MessageSquare, MoreHorizontal, Pause, Play, Settings2, SquarePen, Trash2, Users, X, Zap } from 'lucide-react'
+import { SHAPE_COLORS, SHAPE_IDS, baarasseurAgentId, DOCUMENTS_DIR, DOCUMENTS_LIMIT, nextRunAt } from '@x/shared/dist/baarasseur.js'
 import { AgentAvatarImage } from '@/components/agent-avatar'
 import { AgentShape, shapeFor } from '@/components/djazzi-agent-shape'
 import { SHAPE_FILL } from '@/lib/djazzi-d-mark'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -13,16 +14,16 @@ import { useModels } from '@/hooks/use-models'
 import { appLang } from '@/lib/prompt-library'
 import { cn } from '@/lib/utils'
 import {
-  BOT_CATEGORIES, BOT_IDEAS, DECIDED_WORDS, FEATURED_TEMPLATES, HOURS, TEMPLATES, TOOLS, WEEKDAYS, describeSystem, duplicateOf, templateOf, tryoutRequest, idFor, parseDescribed, templateCategory, templateToBaarasseur, tint,
+  HOURS, TEMPLATES, TOOLS, WEEKDAYS, describeSystem, duplicateOf, templateOf, idFor, parseDescribed, templateToBaarasseur, tint,
   markBaarasseurSeen, runBotNow, scheduleLabel, tokensWords, useApprovals, useBaarasseurs, useBaarasseurUnread, useBotUsage,
-  type Baarasseur, type BaarasseurApproval, type BaarasseurSchedule, type BotCategory,
+  type Baarasseur, type BaarasseurApproval, type BaarasseurSchedule,
 } from '@/lib/baarasseurs'
 
-// The Djazzi Bots page (the Baarasseurs page of 06/10/2026, renamed and
-// redone on 26/11/2026 from the founder's mockup): with none open, what waits
-// for approval, the bots and what they did, then the catalogue; one open,
-// its contacts take the sidebar's place, its conversation in the middle and
-// its card on the right; recruiting, the form beside a try-out.
+// The Djazzi Bots page (the Baarasseurs page of 06/10/2026, made very simple
+// on 22/12/2026 at the founder's request, after ChatGPT's dots and Grok Bot):
+// a bot is a contact. None open: one sentence to create one, then the bots as
+// a messenger lists them. One open: its conversation, everything else behind
+// its name. What waits for approval is answered one at a time, never listed.
 // A baarasseur's conversations are chats whose agent is `baarasseur-<id>`.
 // Strings are English and whole, for the French layer (fr.ts).
 
@@ -110,11 +111,17 @@ export function BaarasseursView({ runs, workingAgents, openAgent, onOpen, onClos
 }) {
   const { team, upsert, remove } = useBaarasseurs()
   const unread = useBaarasseurUnread(runs)
-  const { approvals, decide } = useApprovals()
-  const [editing, setEditing] = useState<{ draft: Baarasseur; isNew: boolean; sentence?: string } | null>(null)
+  const { pending, decide } = useApprovals()
+  const [editing, setEditing] = useState<{ draft: Baarasseur; isNew: boolean } | null>(null)
+  /** The approvals being answered: every bot's, or one's. */
+  const [reviewing, setReviewing] = useState<'all' | string | null>(null)
   const latest = useMemo(() => latestByAgent(runs), [runs])
   const taken = team.map((b) => b.id)
   const open = team.find((b) => baarasseurAgentId(b.id) === openAgent) ?? null
+  // The newest first: an old request is often out of date.
+  const waiting = pending
+    .filter((a) => team.some((b) => b.id === a.bot))
+    .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
 
   // The open one is read as its conversations move.
   const openLatest = openAgent ? latest.get(openAgent)?.modifiedAt : undefined
@@ -127,30 +134,34 @@ export function BaarasseursView({ runs, workingAgents, openAgent, onOpen, onClos
     const agentId = baarasseurAgentId(b.id)
     onOpen(agentId, latest.get(agentId)?.id ?? null)
   }
-
-  const runNow = async (b: Baarasseur) => {
-    const sessionId = await runBotNow(b)
-    onOpen(baarasseurAgentId(b.id), sessionId)
+  const create = async (b: Baarasseur) => {
+    const id = idFor(b.name, taken)
+    await upsert({ ...b, id })
+    setEditing(null)
+    onOpen(baarasseurAgentId(id), null)
   }
-  const togglePause = (b: Baarasseur) => upsert({ ...b, paused: !b.paused })
-  const duplicate = async (b: Baarasseur) => {
-    const copy = duplicateOf(b, taken, appLang())
-    await upsert(copy)
-    setEditing({ draft: copy, isNew: false })
-  }
+  const actions = (b: Baarasseur): BotActions => ({
+    onRunNow: async () => { onOpen(baarasseurAgentId(b.id), await runBotNow(b)) },
+    onTogglePause: () => upsert({ ...b, paused: !b.paused }),
+    onSettings: () => setEditing({ draft: b, isNew: false }),
+    onDuplicate: async () => {
+      const copy = duplicateOf(b, taken, appLang())
+      await upsert(copy)
+      setEditing({ draft: copy, isNew: false })
+    },
+    onOpenGroups,
+  })
 
   if (editing) {
     return (
-      <Recruit
+      <BotSettings
         initial={editing.draft}
         isNew={editing.isNew}
-        initialSentence={editing.sentence}
         onCancel={() => setEditing(null)}
         onSave={async (b, forgotten) => {
-          const id = editing.isNew ? idFor(b.name, taken) : b.id
-          await upsert({ ...b, id }, forgotten)
+          if (editing.isNew) { await create(b); return }
+          await upsert(b, forgotten)
           setEditing(null)
-          if (editing.isNew) onOpen(baarasseurAgentId(id), null)
         }}
         onRemove={editing.isNew ? undefined : async () => {
           await remove(editing.draft.id)
@@ -161,529 +172,418 @@ export function BaarasseursView({ runs, workingAgents, openAgent, onOpen, onClos
     )
   }
 
+  const review = reviewing && (
+    <ApprovalReview team={team} approvals={reviewing === 'all' ? waiting : waiting.filter((a) => a.bot === reviewing)}
+      onDecide={decide} onClose={() => setReviewing(null)}
+      onOpenConversation={(a) => { setReviewing(null); onOpen(baarasseurAgentId(a.bot), a.sessionId) }} />
+  )
+  const rows = { team, latest, unread, workingAgents, openAgent, waiting, onOpen: openOne, actions }
+
   if (open) {
+    const agentId = baarasseurAgentId(open.id)
     return (
       <div className="flex min-h-0 flex-1">
-        <Contacts team={team} latest={latest} unread={unread} workingAgents={workingAgents} openAgent={openAgent} onOpen={openOne} onBack={onClose} />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <Conversation b={open} chatHost={chatHost} hasChat={hasChat} runs={runs} working={workingAgents.has(baarasseurAgentId(open.id))}
-            onEdit={() => setEditing({ draft: open, isNew: false })}
-            onNew={() => onOpen(baarasseurAgentId(open.id), null)}
-            onOpenRun={(runId) => onOpen(baarasseurAgentId(open.id), runId)}
-            onRunNow={() => runNow(open)} onTogglePause={() => togglePause(open)} onDuplicate={() => duplicate(open)} />
-        </div>
+        <aside aria-label="Djazzi Bots" className="hidden w-[280px] shrink-0 flex-col border-r border-border bg-ground-soft lg:flex">
+          <button type="button" onClick={onClose}
+            className="mx-2 mt-3 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-base font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
+            <ChevronLeft className="size-4" /><span>Djazzi Bots</span>
+          </button>
+          <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-2"><BotList {...rows} /></nav>
+        </aside>
+        <Conversation key={open.id} b={open} chatHost={chatHost} hasChat={hasChat} runs={runs} working={workingAgents.has(agentId)}
+          waiting={waiting.filter((a) => a.bot === open.id).length} onReview={() => setReviewing(open.id)}
+          onBack={onClose} onNew={() => onOpen(agentId, null)} onOpenRun={(runId) => onOpen(agentId, runId)} actions={actions(open)} />
+        {review}
       </div>
     )
   }
 
   return (
-    <Overview team={team} runs={runs} latest={latest} unread={unread} workingAgents={workingAgents} taken={taken}
-      approvals={approvals} onDecide={decide} onOpen={openOne} onOpenRun={onOpen}
-      onRecruit={(draft) => setEditing({ draft, isNew: true })}
-      onDescribe={(sentence) => setEditing({ draft: blank(taken), isNew: true, sentence })}
-      onRunNow={runNow} onTogglePause={togglePause} onDuplicate={duplicate}
-      onEdit={(b) => setEditing({ draft: b, isNew: false })} onOpenGroups={onOpenGroups} />
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex max-w-2xl flex-col gap-6 px-6 py-10">
+        <h1 className="font-serif text-4xl font-medium leading-tight tracking-tight">Djazzi Bots</h1>
+        <NewBot taken={taken} team={team} onCreate={create} onSettings={(draft) => setEditing({ draft, isNew: true })}>
+          {waiting.length > 0 && (
+            <button type="button" onClick={() => setReviewing('all')}
+              className="flex w-full items-center gap-3 rounded-2xl border border-border px-4 py-3 text-left text-base font-medium hover:bg-accent">
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
+              <span className="flex-1">{waiting.length === 1 ? 'One thing to approve' : `${waiting.length} things to approve`}</span>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </button>
+          )}
+          {team.length > 0 && <BotList {...rows} />}
+        </NewBot>
+      </div>
+      {review}
+    </div>
   )
 }
 
-/** One open: the others as contacts, in the sidebar's place. */
-function Contacts({ team, latest, unread, workingAgents, openAgent, onOpen, onBack }: {
+interface BotActions {
+  onRunNow: () => Promise<void>
+  onTogglePause: () => Promise<void>
+  onSettings: () => void
+  onDuplicate: () => Promise<void>
+  onOpenGroups?: () => void
+}
+
+/** Everything one does to a bot besides talking to it, in one menu. */
+function BotMenu({ b, working, actions, className }: { b: Baarasseur; working: boolean; actions: BotActions; className?: string }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className={className} aria-label="More"><MoreHorizontal className="size-4" /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem disabled={working} onSelect={() => void actions.onRunNow()}><Zap className="size-4" /><span>Run now</span></DropdownMenuItem>
+        {(b.schedule || b.paused) && (
+          <DropdownMenuItem onSelect={() => void actions.onTogglePause()}>
+            {b.paused ? <Play className="size-4" /> : <Pause className="size-4" />}<span>{b.paused ? 'Resume' : 'Pause'}</span>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={actions.onSettings}><Settings2 className="size-4" /><span>Settings</span></DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void actions.onDuplicate()}><Copy className="size-4" /><span>Duplicate</span></DropdownMenuItem>
+        {actions.onOpenGroups && <DropdownMenuItem onSelect={actions.onOpenGroups}><Users className="size-4" /><span>Add to a group</span></DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** The bots as a messenger lists its contacts: the latest conversation first. */
+function BotList({ team, latest, unread, workingAgents, openAgent, waiting, onOpen, actions }: {
   team: Baarasseur[]
   latest: Map<string, BaarasseurRun>
   unread: Map<string, number>
   workingAgents: Set<string>
   openAgent: string | null
+  waiting: BaarasseurApproval[]
   onOpen: (b: Baarasseur) => void
-  onBack: () => void
+  actions: (b: Baarasseur) => BotActions
 }) {
-  const [query, setQuery] = useState('')
-  const q = query.trim().toLowerCase()
-  // As in a messenger: the latest conversation first.
-  const contacts = team
-    .filter((b) => !q || `${b.name} ${b.role}`.toLowerCase().includes(q))
-    .sort((a, b) => (latest.get(baarasseurAgentId(b.id))?.modifiedAt ?? b.createdAt).localeCompare(latest.get(baarasseurAgentId(a.id))?.modifiedAt ?? a.createdAt))
+  const moved = (b: Baarasseur) => latest.get(baarasseurAgentId(b.id))?.modifiedAt ?? b.createdAt
   return (
-    <aside aria-label="Djazzi Bots" className="flex w-[280px] shrink-0 flex-col border-r border-border bg-muted/30">
-      <button type="button" onClick={onBack}
-        className="mx-2 mt-3 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-base font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-        <ChevronLeft className="size-4" /><span>Djazzi Bots</span>
-      </button>
-      {team.length > 6 && (
-        <div className="px-3 pb-1 pt-2">
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search" className="h-8" />
-        </div>
-      )}
-      <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3 pt-2">
-        {contacts.map((b) => {
-          const agentId = baarasseurAgentId(b.id)
-          const run = latest.get(agentId)
-          const active = agentId === openAgent
-          return (
-            <button key={b.id} type="button" aria-current={active ? 'page' : undefined} onClick={() => onOpen(b)}
-              className={cn('flex items-center gap-3 rounded-xl px-2.5 py-2 text-left', active ? 'bg-selected' : 'hover:bg-muted')}>
-              <Avatar b={b} working={workingAgents.has(agentId)} />
+    <ul aria-label="Your bots" className="flex flex-col gap-0.5">
+      {[...team].sort((x, y) => moved(y).localeCompare(moved(x))).map((b) => {
+        const agentId = baarasseurAgentId(b.id)
+        const run = latest.get(agentId)
+        const active = agentId === openAgent
+        const working = workingAgents.has(agentId)
+        const asks = waiting.filter((a) => a.bot === b.id).length
+        return (
+          <li key={b.id} className={cn('group/bot relative rounded-xl', active ? 'bg-selected' : 'hover:bg-accent')}>
+            <button type="button" aria-current={active ? 'page' : undefined} onClick={() => onOpen(b)}
+              className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left">
+              <span className={cn(b.paused && 'opacity-55')}><Avatar b={b} working={working} /></span>
               <span className="min-w-0 flex-1">
                 <b className="block truncate text-base font-semibold" data-no-translate>{b.name}</b>
-                <span className="block truncate text-sm text-muted-foreground" data-no-translate>{run?.title || b.role}</span>
+                {working ? <span className="block truncate text-sm text-muted-foreground">Working</span>
+                  : asks > 0 ? <span className="block truncate text-sm font-medium text-foreground">{asks === 1 ? 'One thing to approve' : `${asks} things to approve`}</span>
+                    : b.paused ? <span className="block truncate text-sm text-muted-foreground">Paused</span>
+                      : <span className="block truncate text-sm text-muted-foreground" data-no-translate>{run?.title || b.role}</span>}
               </span>
-              <span className="flex shrink-0 flex-col items-end gap-1">
+              <span className="flex shrink-0 flex-col items-end gap-1 transition-opacity group-focus-within/bot:opacity-0 group-hover/bot:opacity-0">
                 {run && <span className="text-xs tabular-nums text-muted-foreground" data-no-translate>{when(run.modifiedAt)}</span>}
                 {!active && <UnreadBadge count={unread.get(agentId) ?? 0} />}
               </span>
             </button>
-          )
-        })}
-      </nav>
-    </aside>
+            <BotMenu b={b} working={working} actions={actions(b)}
+              className="absolute right-2 top-1/2 size-8 -translate-y-1/2 opacity-0 focus-visible:opacity-100 group-focus-within/bot:opacity-100 group-hover/bot:opacity-100 data-[state=open]:opacity-100" />
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
-/** The open conversation: its header, the chat, and its card beside it. */
-function Conversation({ b, chatHost, hasChat, runs, working, onEdit, onNew, onOpenRun, onRunNow, onTogglePause, onDuplicate }: {
+/**
+ * Creating one: a sentence, then a card that says what was understood. A
+ * ready-made bot opens the same card. The children (the bots there are) step
+ * aside meanwhile: one thing at a time.
+ */
+function NewBot({ taken, team, onCreate, onSettings, children }: {
+  taken: string[]
+  team: Baarasseur[]
+  onCreate: (b: Baarasseur) => Promise<void>
+  onSettings: (draft: Baarasseur) => void
+  children: ReactNode
+}) {
+  const lang = appLang()
+  const [sentence, setSentence] = useState('')
+  const [draft, setDraft] = useState<Baarasseur | null>(null)
+  const [busy, setBusy] = useState<'describe' | 'create' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [browsing, setBrowsing] = useState(false)
+  const ready = TEMPLATES.filter((t) => !team.some((b) => templateOf(b)?.id === t.id))
+
+  const describe = async () => {
+    if (!sentence.trim() || busy) return
+    setBusy('describe'); setError(null)
+    try {
+      const res = await window.ipc.invoke('llm:generate', { prompt: sentence.trim(), system: describeSystem(lang) })
+      const filled = res.text ? parseDescribed(res.text) : null
+      if (!filled?.name?.trim() || !filled.mission?.trim()) throw new Error(res.error ?? 'empty')
+      setDraft({ ...blank(taken), shape: shapeFor(filled.name, SHAPE_IDS), ...filled })
+    } catch {
+      setError('Djazzi could not prepare it. Try again, or set it up yourself.')
+    } finally {
+      setBusy(null)
+    }
+  }
+  const create = async () => {
+    if (!draft?.name.trim()) return
+    setBusy('create'); setError(null)
+    try {
+      await onCreate({ ...draft, name: draft.name.trim() })
+    } catch {
+      setError('Could not save. Try again.')
+      setBusy(null)
+    }
+  }
+  const alert = error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
+
+  if (draft) {
+    return (
+      <section aria-label="Create a bot" className="flex flex-col gap-5 rounded-2xl border border-border p-6">
+        <div className="flex items-center gap-4">
+          <Avatar b={draft} size="lg" />
+          <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm text-muted-foreground"><span>Name</span>
+            <Input autoFocus value={draft.name} maxLength={40} onFocus={(e) => e.target.select()} onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              onKeyDown={(e) => { if (e.key === 'Enter') void create() }} className="h-10 text-lg font-semibold text-foreground" data-no-translate /></label>
+        </div>
+        <p className="whitespace-pre-wrap text-base leading-relaxed" data-no-translate>{draft.mission}</p>
+        <div className="flex flex-col gap-1 text-base text-muted-foreground">
+          <p>{draft.schedule ? scheduleLabel(draft.schedule) : 'Only when I write'}</p>
+          <p>Sending, posting or paying always waits for your approval.</p>
+        </div>
+        {alert}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="lg" onClick={() => void create()} disabled={!draft.name.trim() || busy === 'create'}>
+            {busy === 'create' && <Loader2 className="size-4 animate-spin" />}<span>Create</span>
+          </Button>
+          <Button size="lg" variant="ghost" onClick={() => { setDraft(null); setError(null) }}>Cancel</Button>
+          <Button size="lg" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => onSettings(draft)}>More settings</Button>
+        </div>
+      </section>
+    )
+  }
+
+  return (
+    <>
+      <form onSubmit={(e) => { e.preventDefault(); void describe() }}
+        className="flex items-end gap-2 rounded-2xl border border-input bg-background p-2 pl-4 focus-within:border-ring">
+        <Textarea rows={1} value={sentence} disabled={busy === 'describe'} onChange={(e) => setSentence(e.target.value)}
+          aria-label="What should your new bot do?" placeholder="What should your new bot do?"
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void describe() } }}
+          className="max-h-40 min-h-0 flex-1 resize-none border-0 bg-transparent px-0 py-1.5 text-base shadow-none focus-visible:ring-0 dark:bg-transparent" />
+        <button type="submit" aria-label="Create a bot" disabled={!sentence.trim() || busy === 'describe'}
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40">
+          {busy === 'describe' ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
+        </button>
+      </form>
+      {alert && (
+        <div className="flex flex-wrap items-center gap-2">{alert}
+          <Button variant="ghost" size="sm" onClick={() => onSettings({ ...blank(taken), mission: sentence.trim() })}>Set it up myself</Button>
+        </div>
+      )}
+      {children}
+      {ready.length > 0 && (
+        <section aria-label="Ready-made bots" className="flex flex-col gap-1">
+          {team.length > 0 ? (
+            <button type="button" aria-expanded={browsing} onClick={() => setBrowsing(!browsing)}
+              className="flex items-center gap-2 self-start rounded-md px-2.5 py-1 text-base font-medium text-muted-foreground hover:text-foreground">
+              <ChevronDown className={cn('size-4 transition-transform', !browsing && '-rotate-90')} /><span>Ready-made bots</span>
+            </button>
+          ) : <h2 className="px-2.5 py-1 text-base font-medium text-muted-foreground">Or take a ready-made bot</h2>}
+          {(browsing || team.length === 0) && (
+            <ul className="flex flex-col gap-0.5">
+              {ready.map((t) => {
+                const b = templateToBaarasseur(t, taken)
+                return (
+                  <li key={t.id}>
+                    <button type="button" onClick={() => setDraft(b)} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left hover:bg-accent" data-no-translate>
+                      <Avatar b={b} />
+                      <span className="min-w-0 flex-1">
+                        <b className="block truncate text-base font-semibold">{t.role[lang]}</b>
+                        <span className="block truncate text-sm text-muted-foreground">{t.summary[lang]}</span>
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+    </>
+  )
+}
+
+/** What waits for an answer, one at a time: what it is, then yes, no or later. */
+function ApprovalReview({ team, approvals, onDecide, onClose, onOpenConversation }: {
+  team: Baarasseur[]
+  approvals: BaarasseurApproval[]
+  onDecide: (a: BaarasseurApproval, approved: boolean) => Promise<void>
+  onClose: () => void
+  onOpenConversation: (a: BaarasseurApproval) => void
+}) {
+  // Answered or put off here: the list on disk follows a moment later.
+  const [done, setDone] = useState<string[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const left = approvals.filter((a) => !done.includes(a.id))
+  const a = left[0]
+  const b = a && team.find((x) => x.id === a.bot)
+  const over = !a || !b
+  useEffect(() => { if (over && !error) onClose() }, [over, error, onClose])
+  const answer = async (approved: boolean) => {
+    setDone((ids) => [...ids, a.id]); setError(null)
+    try {
+      await onDecide(a, approved)
+    } catch {
+      setError('Your answer did not reach the bot. Tell it in its conversation.')
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogDescription className="text-sm">{left.length > 1 ? `${left.length} things to approve` : 'One thing to approve'}</DialogDescription>
+        {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+        {over ? <DialogTitle>Nothing left to do</DialogTitle> : (
+          <>
+            <div className="flex items-start gap-3">
+              <Avatar b={b} />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-muted-foreground" data-no-translate>{`${b.name} · ${when(a.createdAt)}`}</p>
+                <DialogTitle className="mt-1 leading-snug" data-no-translate>{a.summary}</DialogTitle>
+              </div>
+            </div>
+            {a.detail && <div key={a.id} className="max-h-[45vh] overflow-auto whitespace-pre-wrap rounded-xl bg-muted px-4 py-3 text-base leading-relaxed" data-no-translate>{a.detail}</div>}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="lg" onClick={() => void answer(true)}>Approve</Button>
+              <Button size="lg" variant="outline" onClick={() => void answer(false)}>Refuse</Button>
+              <Button size="lg" variant="ghost" onClick={() => setDone((ids) => [...ids, a.id])}>Later</Button>
+              <Button size="icon" variant="ghost" className="ml-auto" aria-label="Conversation" title="Conversation" onClick={() => onOpenConversation(a)}><MessageSquare className="size-4" /></Button>
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The open conversation. Its name opens its details, as in a messenger. */
+function Conversation({ b, chatHost, hasChat, runs, working, waiting, onReview, onBack, onNew, onOpenRun, actions }: {
   b: Baarasseur
   chatHost: (element: HTMLDivElement | null) => void
   hasChat: boolean
   runs: BaarasseurRun[]
   working: boolean
-  onEdit: () => void
+  /** How many of its requests wait for an answer. */
+  waiting: number
+  onReview: () => void
+  onBack: () => void
   onNew: () => void
   onOpenRun: (runId: string) => void
-  onRunNow: () => Promise<void>
-  onTogglePause: () => Promise<void>
-  onDuplicate: () => Promise<void>
+  actions: BotActions
 }) {
-  const { namesByKey } = useModels()
-  const usage = useBotUsage()
-  const [busy, setBusy] = useState<string | null>(null)
-  const modelName = b.model ? namesByKey[`${b.provider ?? ''}/${b.model}`] ?? b.model : null
-  const next = b.schedule && !b.paused ? nextRunAt(b.schedule, new Date()) : null
-  const documents = b.documents ?? []
-  const agentId = baarasseurAgentId(b.id)
-  const mine = runs.filter((r) => r.agentId === agentId).sort((x, y) => y.modifiedAt.localeCompare(x.modifiedAt))
-  const journal = mine.slice(0, 8)
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
-  const thisMonth = mine.filter((r) => r.modifiedAt >= monthStart).length
-  const used = usage[b.id]
-  const act = async (key: string, run: () => Promise<void>) => {
-    setBusy(key)
-    try { await run() } finally { setBusy(null) }
-  }
+  const [details, setDetails] = useState(false)
   return (
-    <>
-      <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-2.5">
-        <Avatar b={b} />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold" data-no-translate>{b.name}</h2>
-          <div className="truncate text-sm text-muted-foreground">
-            {b.role && <span data-no-translate>{b.role} · </span>}
-            {modelName ? <span data-no-translate>{modelName}</span> : <span>Automatic</span>}
-          </div>
-        </div>
-        <StatusPill status={botStatus(b, working)} />
-        <Button size="icon" variant="ghost" onClick={onNew} aria-label="New conversation" title="New conversation">
-          <SquarePen className="size-4" />
-        </Button>
-        <Button variant="outline" disabled={busy === 'run' || working} onClick={() => void act('run', onRunNow)}>
-          {busy === 'run' && <Loader2 className="size-4 animate-spin" />}<span>Run now</span>
-        </Button>
-        {(b.schedule || b.paused) && (
-          <Button variant="outline" size="icon" aria-label={b.paused ? 'Resume' : 'Pause'} title={b.paused ? 'Resume' : 'Pause'}
-            disabled={busy === 'pause'} onClick={() => void act('pause', onTogglePause)}>
-            {b.paused ? <Play className="size-4" /> : <Pause className="size-4" />}
-          </Button>
+    <div className="relative flex min-h-0 min-w-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex shrink-0 items-center gap-1 border-b border-border px-3 py-2">
+          <Button size="icon" variant="ghost" className="lg:hidden" onClick={onBack} aria-label="Back"><ChevronLeft className="size-4" /></Button>
+          <button type="button" aria-expanded={details} title="Its details" onClick={() => setDetails(!details)}
+            className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-1 text-left hover:bg-accent">
+            <Avatar b={b} size="sm" working={working} />
+            <span className="min-w-0">
+              <h2 className="truncate text-base font-semibold" data-no-translate>{b.name}</h2>
+              <span className="block truncate text-sm text-muted-foreground">
+                {working ? 'Working' : b.paused ? 'Paused' : b.schedule ? scheduleLabel(b.schedule) : 'Only when I write'}
+              </span>
+            </span>
+          </button>
+          <span className="flex-1" />
+          <Button size="icon" variant="ghost" onClick={onNew} aria-label="New conversation" title="New conversation"><SquarePen className="size-4" /></Button>
+          <BotMenu b={b} working={working} actions={actions} />
+        </header>
+        {waiting > 0 && (
+          <button type="button" onClick={onReview} className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-2.5 text-left text-base font-medium hover:bg-accent">
+            <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
+            <span className="flex-1">{waiting === 1 ? 'One thing to approve' : `${waiting} things to approve`}</span>
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </button>
         )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" aria-label="More"><MoreHorizontal className="size-4" /></Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={onEdit}><SquarePen className="size-4" /><span>Edit</span></DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void onDuplicate()}><Copy className="size-4" /><span>Duplicate</span></DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </header>
-      <div className="flex min-h-0 flex-1">
         <div ref={chatHost} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {!hasChat && <div className="m-auto"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>}
         </div>
-        <aside aria-label="Its card" className="hidden w-[280px] shrink-0 flex-col gap-6 overflow-y-auto border-l border-border px-6 py-5 xl:flex">
-          <section>
-            <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">Mission</h3>
-            <p className="whitespace-pre-wrap text-base leading-relaxed" data-no-translate>{b.mission}</p>
-          </section>
-          <section>
-            <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">Works on its own</h3>
-            <p className="text-base">{b.schedule ? scheduleLabel(b.schedule) : 'Only when I write'}</p>
-            {b.paused && <p className="text-base text-muted-foreground">Paused: it does not run on its own until you resume it.</p>}
-            {next && (
-              <p className="text-base text-muted-foreground">
-                {`Next run: ${next.toLocaleDateString(appLang() === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`}
-              </p>
-            )}
-          </section>
-          {b.tools.length > 0 && (
-            <section>
-              <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Tools</h3>
-              <div className="flex flex-wrap gap-1.5">{b.tools.map((t) => <span key={t} className="rounded-md bg-muted px-2 py-1 text-sm">{t}</span>)}</div>
-            </section>
-          )}
-          {documents.length > 0 && (
-            <section>
-              <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Its documents</h3>
-              <ul className="space-y-1.5">
-                {documents.map((d) => (
-                  <li key={d} className="flex items-center gap-2 text-base"><FileText className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate" data-no-translate>{fileName(d)}</span></li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <section>
-            <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">This month</h3>
-            <p className="text-base">{used ? `${tokensWords(used.inputTokens + used.outputTokens)} tokens` : 'Nothing yet'}</p>
-            <p className="text-sm text-muted-foreground">{thisMonth === 1 ? 'One conversation' : `${thisMonth} conversations`}</p>
-          </section>
-          {journal.length > 0 && (
-            <section>
-              <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">Its journal</h3>
-              <ul className="flex flex-col">
-                {journal.map((r) => (
-                  <li key={r.id}>
-                    <button type="button" onClick={() => onOpenRun(r.id)} className="flex w-full items-baseline gap-2 py-1 text-left text-sm hover:underline">
-                      <span className="min-w-0 flex-1 truncate" data-no-translate>{r.title || '…'}</span>
-                      <span className="shrink-0 tabular-nums text-muted-foreground" data-no-translate>{when(r.modifiedAt)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <section>
-            <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">What it remembers</h3>
-            {b.memory.length > 0
-              ? <ul className="list-disc space-y-1 pl-5 text-base leading-relaxed">{b.memory.map((m) => <li key={m} data-no-translate>{m}</li>)}</ul>
-              : <p className="text-base text-muted-foreground">Nothing yet: give it a rule and it keeps it.</p>}
-          </section>
-        </aside>
       </div>
-    </>
-  )
-}
-
-/** A bot's state on its card: working now, paused, on its hours, or when one writes. */
-function botStatus(b: Baarasseur, working: boolean): { text: string; tone: 'on' | 'off' | 'idle' } {
-  if (working) return { text: 'Working', tone: 'on' }
-  if (b.paused) return { text: 'Paused', tone: 'off' }
-  if (b.schedule) return { text: 'Active', tone: 'on' }
-  return { text: 'On demand', tone: 'idle' }
-}
-
-function StatusPill({ status }: { status: ReturnType<typeof botStatus> }) {
-  return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-sm',
-      status.tone === 'on' ? 'bg-muted text-foreground' : 'border border-border text-muted-foreground')}>
-      {status.tone === 'on' && <span aria-hidden className="size-1.5 rounded-full bg-foreground" />}
-      <span>{status.text}</span>
-    </span>
-  )
-}
-
-
-/** With none open: what waits for you, your bots, what they did, then the catalogue. */
-function Overview({ team, runs, latest, unread, workingAgents, taken, approvals, onDecide, onOpen, onOpenRun, onRecruit, onDescribe, onRunNow, onTogglePause, onDuplicate, onEdit, onOpenGroups }: {
-  team: Baarasseur[]
-  runs: BaarasseurRun[]
-  latest: Map<string, BaarasseurRun>
-  unread: Map<string, number>
-  workingAgents: Set<string>
-  taken: string[]
-  approvals: BaarasseurApproval[]
-  onDecide: (a: BaarasseurApproval, approved: boolean) => Promise<void>
-  onOpen: (b: Baarasseur) => void
-  onOpenRun: (agentId: string, runId: string | null) => void
-  onRecruit: (draft: Baarasseur) => void
-  onDescribe: (sentence: string) => void
-  onRunNow: (b: Baarasseur) => Promise<void>
-  onTogglePause: (b: Baarasseur) => Promise<void>
-  onDuplicate: (b: Baarasseur) => Promise<void>
-  onEdit: (b: Baarasseur) => void
-  onOpenGroups?: () => void
-}) {
-  const { namesByKey } = useModels()
-  const usage = useBotUsage()
-  const lang = appLang()
-  const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<BotCategory | 'all'>('all')
-  const [sentence, setSentence] = useState('')
-  const [busy, setBusy] = useState<string | null>(null)
-  const [shown, setShown] = useState<string | null>(null)
-  const q = query.trim().toLowerCase()
-  const byId = useMemo(() => new Map(team.map((b) => [b.id, b])), [team])
-  const mine = team.filter((b) => !q || `${b.name} ${b.role} ${b.mission}`.toLowerCase().includes(q))
-  const pending = approvals.filter((a) => a.status === 'pending' && byId.has(a.bot))
-  const available = TEMPLATES.filter((t) => !team.some((b) => templateOf(b)?.id === t.id))
-  const featured = available.filter((t) => (FEATURED_TEMPLATES as readonly string[]).includes(t.id))
-  const catalogue = available
-    .filter((t) => category === 'all' || templateCategory(t) === category)
-    .filter((t) => !q || `${t.role[lang]} ${t.summary[lang]} ${t.tools.join(' ')}`.toLowerCase().includes(q))
-  // What they did: their latest conversations, and your latest answers.
-  const activity = useMemo(() => {
-    const items: Array<{ key: string; at: string; b: Baarasseur; text: string; agentId: string; runId: string | null }> = []
-    for (const r of runs) {
-      const id = baarasseurIdOf(r.agentId)
-      const b = id ? byId.get(id) : undefined
-      if (b) items.push({ key: `r-${r.id}`, at: r.modifiedAt, b, text: r.title || '', agentId: r.agentId, runId: r.id })
-    }
-    for (const a of approvals) {
-      const b = byId.get(a.bot)
-      if (b && a.status !== 'pending' && a.decidedAt) {
-        items.push({ key: `a-${a.id}`, at: a.decidedAt, b, text: `${DECIDED_WORDS[a.status === 'approved' ? 'approved' : 'refused'][lang]}${lang === 'fr' ? '\u00a0:' : ':'} ${a.summary}`, agentId: baarasseurAgentId(b.id), runId: a.sessionId })
-      }
-    }
-    return items.sort((x, y) => y.at.localeCompare(x.at)).slice(0, 8)
-  }, [runs, approvals, byId, lang])
-
-  const act = async (key: string, run: () => Promise<void>) => {
-    setBusy(key)
-    try { await run() } finally { setBusy(null) }
-  }
-  const startDescribe = () => { if (sentence.trim()) onDescribe(sentence.trim()) }
-
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex max-w-6xl flex-col gap-9 px-8 py-9">
-        <header className="flex flex-wrap items-end gap-4">
-          <div className="min-w-0 flex-[1_1_420px]">
-            <h1 className="font-serif text-5xl font-medium leading-tight tracking-tight">Djazzi Bots</h1>
-            <p className="mt-1.5 max-w-2xl text-base leading-relaxed text-muted-foreground">Bots that work for you, even when the app is closed. Each one has a name, a mission, its tools and its pace.</p>
-          </div>
-          <label className="flex h-11 w-72 items-center gap-2 rounded-xl border border-input bg-background px-3.5">
-            <Search className="size-4 shrink-0 text-muted-foreground" />
-            <span className="sr-only">Search for a bot</span>
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for a bot" className="min-w-0 flex-1 bg-transparent text-base outline-none" />
-          </label>
-          <Button size="lg" onClick={() => onRecruit(blank(taken))}><Plus className="size-4" /><span>Create a bot</span></Button>
-        </header>
-
-        <section aria-labelledby="bots-create" className="flex flex-col gap-3 rounded-2xl border border-border bg-background p-5">
-          <h2 id="bots-create" className="text-base font-semibold">Create a bot in one sentence</h2>
-          <div className="flex items-end gap-2.5">
-            <Textarea rows={2} value={sentence} onChange={(e) => setSentence(e.target.value)} aria-label="Its mission"
-              placeholder="E.g. Every Friday, sum up the week's sales and send it to my partner on WhatsApp."
-              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) startDescribe() }}
-              className="min-h-0 flex-1 resize-none bg-muted/40 text-base" />
-            <Button size="lg" onClick={startDescribe} disabled={!sentence.trim()}>Create</Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted-foreground">Or start from:</span>
-            {BOT_IDEAS.map((idea) => (
-              <button key={idea.en} type="button" onClick={() => onDescribe(idea[lang])} data-no-translate
-                className="h-8 rounded-full border border-border px-3 text-sm hover:bg-muted">{idea[lang]}</button>
-            ))}
-          </div>
-        </section>
-
-        {pending.length > 0 && (
-          <section aria-labelledby="bots-approve" className="flex flex-col gap-3">
-            <div className="flex items-center gap-2.5">
-              <h2 id="bots-approve" className="text-lg font-semibold">To approve</h2>
-              <span className="rounded-full bg-foreground px-2 py-0.5 text-sm font-semibold tabular-nums text-background" data-no-translate>{pending.length}</span>
-            </div>
-            <ul className="overflow-hidden rounded-2xl border border-foreground/80 bg-background">
-              {pending.map((a) => {
-                const b = byId.get(a.bot)!
-                const open = shown === a.id
-                return (
-                  <li key={a.id} className="flex flex-col gap-3 border-b border-border px-5 py-4 last:border-b-0">
-                    <div className="flex flex-wrap items-center gap-3.5">
-                      <Avatar b={b} size="sm" />
-                      <div className="min-w-0 flex-[1_1_320px]">
-                        <p className="text-base"><b className="font-semibold" data-no-translate>{b.name}</b> <span data-no-translate>{a.summary}</span></p>
-                        <p className="mt-0.5 text-sm text-muted-foreground" data-no-translate>{when(a.createdAt)}</p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {a.detail && <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setShown(open ? null : a.id)}>{open ? 'Hide' : 'See the details'}</Button>}
-                        <Button variant="outline" size="sm" onClick={() => onOpenRun(baarasseurAgentId(b.id), a.sessionId)}>Conversation</Button>
-                        <Button variant="outline" size="sm" disabled={busy === a.id} onClick={() => void act(a.id, () => onDecide(a, false))}>Refuse</Button>
-                        <Button size="sm" disabled={busy === a.id} onClick={() => void act(a.id, () => onDecide(a, true))}>
-                          {busy === a.id && <Loader2 className="size-3.5 animate-spin" />}<span>Approve</span>
-                        </Button>
-                      </div>
-                    </div>
-                    {open && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-xl bg-muted/60 px-4 py-3 font-sans text-sm leading-relaxed" data-no-translate>{a.detail}</pre>}
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        )}
-
-        <section aria-labelledby="bots-mine" className="flex flex-col gap-4">
-          <h2 id="bots-mine" className="text-lg font-semibold">Your bots</h2>
-          {team.length > 0 ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {mine.map((b) => {
-                const agentId = baarasseurAgentId(b.id)
-                const run = latest.get(agentId)
-                const count = unread.get(agentId) ?? 0
-                const working = workingAgents.has(agentId)
-                const modelName = b.model ? namesByKey[`${b.provider ?? ''}/${b.model}`] ?? b.model : null
-                const next = b.schedule && !b.paused ? nextRunAt(b.schedule, new Date()) : null
-                const used = usage[b.id]
-                const waiting = pending.filter((a) => a.bot === b.id).length
-                return (
-                  <article key={b.id} className={cn('flex flex-col gap-3 rounded-2xl border border-border bg-background p-5', b.paused && 'bg-muted/30')}>
-                    <button type="button" onClick={() => onOpen(b)} className="flex flex-col gap-3 text-left">
-                      <span className="flex items-center gap-3">
-                        <span className={cn(b.paused && 'opacity-55')}><Avatar b={b} working={working} /></span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-lg font-semibold" data-no-translate>{b.name}</span>
-                          <span className="block truncate text-base text-muted-foreground" data-no-translate>{b.role}</span>
-                        </span>
-                        <UnreadBadge count={count} />
-                        <StatusPill status={botStatus(b, working)} />
-                      </span>
-                      <span className="line-clamp-2 text-base leading-relaxed" data-no-translate>{b.mission}</span>
-                      {b.tools.length > 0 && (
-                        <span className="flex flex-wrap gap-1.5">
-                          {b.tools.map((t) => <span key={t} className="rounded-full border border-border px-2.5 py-0.5 text-sm">{t}</span>)}
-                        </span>
-                      )}
-                    </button>
-                    <div className="mt-auto flex flex-col gap-1 border-t border-border pt-3 text-sm text-muted-foreground">
-                      <span>
-                        {modelName ? <span data-no-translate>{modelName}</span> : <span>Automatic</span>}
-                        <span aria-hidden> · </span>
-                        {b.schedule ? <span className="lowercase">{scheduleLabel(b.schedule)}</span> : <span>Only when I write</span>}
-                      </span>
-                      {next && <span>{`Next run: ${next.toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`}</span>}
-                      {run?.title && <span className="truncate" data-no-translate>{run.title}</span>}
-                      {used && <span>{`This month: ${tokensWords(used.inputTokens + used.outputTokens)} tokens`}</span>}
-                      {waiting > 0 && <span className="font-medium text-foreground">{waiting === 1 ? 'One thing to approve' : `${waiting} things to approve`}</span>}
-                    </div>
-                    <div className="flex gap-1.5">
-                      <Button variant="outline" size="sm" className="flex-1" onClick={() => onOpen(b)}>Talk</Button>
-                      <Button variant="outline" size="sm" className="flex-1" disabled={busy === `run-${b.id}` || working}
-                        onClick={() => void act(`run-${b.id}`, () => onRunNow(b))}>
-                        {busy === `run-${b.id}` && <Loader2 className="size-3.5 animate-spin" />}<span>Run now</span>
-                      </Button>
-                      {(b.schedule || b.paused) && (
-                        <Button variant="outline" size="icon" className="size-8" aria-label={b.paused ? 'Resume' : 'Pause'} title={b.paused ? 'Resume' : 'Pause'}
-                          disabled={busy === `pause-${b.id}`} onClick={() => void act(`pause-${b.id}`, () => onTogglePause(b))}>
-                          {b.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
-                        </Button>
-                      )}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="outline" size="icon" className="size-8" aria-label="More"><MoreHorizontal className="size-4" /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => onEdit(b)}><SquarePen className="size-4" /><span>Edit</span></DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => void onDuplicate(b)}><Copy className="size-4" /><span>Duplicate</span></DropdownMenuItem>
-                          {onOpenGroups && <DropdownMenuItem onSelect={onOpenGroups}><Users className="size-4" /><span>Add to a group</span></DropdownMenuItem>}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </article>
-                )
-              })}
-              {activity.length > 0 && !q && (
-                <section aria-labelledby="bots-activity" className="flex flex-col rounded-2xl border border-border bg-background p-5">
-                  <h3 id="bots-activity" className="mb-2 text-base font-semibold">Recent activity</h3>
-                  <ul className="flex flex-col">
-                    {activity.map((item) => (
-                      <li key={item.key}>
-                        <button type="button" onClick={() => onOpenRun(item.agentId, item.runId)}
-                          className="flex w-full items-start gap-2.5 border-b border-border/60 py-2 text-left text-sm last:border-b-0 hover:text-foreground">
-                          <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full" style={{ background: item.b.color === 'white' ? 'var(--foreground)' : SHAPE_FILL[item.b.color] ?? 'var(--foreground)' }} />
-                          <span className="min-w-0 flex-1 truncate"><b className="font-medium" data-no-translate>{item.b.name}</b> <span data-no-translate>{item.text}</span></span>
-                          <span className="shrink-0 tabular-nums text-muted-foreground" data-no-translate>{when(item.at)}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-border px-6 py-10 text-center">
-              <p className="text-lg font-semibold">No bot yet</p>
-              <p className="mt-1 text-base text-muted-foreground">Create your first one in a sentence above, or add one from the catalogue below.</p>
-            </div>
-          )}
-        </section>
-
-        {featured.length > 0 && !q && (
-          <section aria-labelledby="bots-featured" className="flex flex-col gap-4">
-            <h2 id="bots-featured" className="text-lg font-semibold">Picked by Djazzi</h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {featured.map((t, i) => {
-                const draft = templateToBaarasseur(t, taken)
-                return (
-                  <button key={t.id} type="button" onClick={() => onRecruit(draft)}
-                    className={cn('relative flex min-h-[220px] flex-col gap-4 overflow-hidden rounded-3xl p-7 text-left',
-                      i === 0 ? 'bg-foreground text-background' : 'border border-border bg-background')}>
-                    <span aria-hidden className="absolute right-7 top-7 djazzi-bot-float"><Avatar b={draft} size="lg" /></span>
-                    <span className={cn('text-sm uppercase tracking-wide', i === 0 ? 'text-background/70' : 'text-muted-foreground')}>{BOT_CATEGORIES.find((c) => c.id === templateCategory(t))?.label[lang]}</span>
-                    <span className="max-w-[70%] font-serif text-4xl font-medium leading-tight" data-no-translate>{t.role[lang]}</span>
-                    <span className={cn('max-w-[70%] text-base leading-relaxed', i === 0 ? 'text-background/80' : 'text-muted-foreground')} data-no-translate>{t.mission[lang]}</span>
-                    <span className="mt-auto flex flex-wrap gap-1.5">
-                      {t.tools.map((tool) => <span key={tool} className={cn('rounded-full border px-2.5 py-0.5 text-sm', i === 0 ? 'border-background/30' : 'border-border')}>{tool}</span>)}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-        )}
-
-        {available.length > 0 && (
-          <section aria-labelledby="bots-catalogue" className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="bots-catalogue" className="text-lg font-semibold">All bots</h2>
-              <div role="group" aria-label="Categories" className="flex flex-wrap gap-1.5">
-                {[{ id: 'all' as const, label: { fr: 'Tous', en: 'All' } }, ...BOT_CATEGORIES].map((c) => (
-                  <button key={c.id} type="button" aria-pressed={category === c.id} onClick={() => setCategory(c.id)} data-no-translate
-                    className={cn('h-8 rounded-full border px-3.5 text-sm', category === c.id ? 'border-foreground bg-foreground font-medium text-background' : 'border-border hover:bg-muted')}>
-                    {c.label[lang]}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {catalogue.length > 0 ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {catalogue.map((t) => {
-                  const draft = templateToBaarasseur(t, taken)
-                  return (
-                    <article key={t.id} className="flex flex-col gap-3 rounded-2xl border border-border bg-background p-5">
-                      <div className="flex items-center gap-3">
-                        <Avatar b={draft} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-base font-semibold" data-no-translate>{t.role[lang]}</p>
-                          <p className="truncate text-sm text-muted-foreground" data-no-translate>{`${BOT_CATEGORIES.find((c) => c.id === templateCategory(t))?.label[lang]} · ${t.summary[lang]}`}</p>
-                        </div>
-                      </div>
-                      <p className="line-clamp-3 text-base leading-relaxed" data-no-translate>{t.mission[lang]}</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {t.tools.map((tool) => <span key={tool} className="rounded-full border border-border px-2.5 py-0.5 text-sm">{tool}</span>)}
-                      </div>
-                      <div className="mt-auto pt-1">
-                        <Button variant="outline" size="sm" onClick={() => onRecruit(draft)}>Add</Button>
-                      </div>
-                    </article>
-                  )
-                })}
-              </div>
-            ) : (
-              <p className="text-base text-muted-foreground">No bot in this category yet.</p>
-            )}
-          </section>
-        )}
-      </div>
+      {details && <Details b={b} runs={runs} onClose={() => setDetails(false)} onOpenRun={onOpenRun} onSettings={actions.onSettings} />}
     </div>
   )
 }
 
-type Turn = { role: 'user' | 'assistant'; text: string }
+function Details({ b, runs, onClose, onOpenRun, onSettings }: {
+  b: Baarasseur
+  runs: BaarasseurRun[]
+  onClose: () => void
+  onOpenRun: (runId: string) => void
+  onSettings: () => void
+}) {
+  const { namesByKey } = useModels()
+  const used = useBotUsage()[b.id]
+  const next = b.schedule && !b.paused ? nextRunAt(b.schedule, new Date()) : null
+  const agentId = baarasseurAgentId(b.id)
+  const past = runs.filter((r) => r.agentId === agentId).sort((x, y) => y.modifiedAt.localeCompare(x.modifiedAt)).slice(0, 8)
+  const title = 'mb-1.5 text-sm font-semibold text-muted-foreground'
+  return (
+    <aside aria-label="Its details" className="absolute inset-y-0 right-0 z-10 flex w-[300px] flex-col gap-6 overflow-y-auto border-l border-border bg-background px-6 py-5 shadow-lg xl:static xl:shrink-0 xl:shadow-none">
+      <div className="flex items-start gap-3">
+        <Avatar b={b} size="lg" />
+        <span className="flex-1" />
+        <Button size="icon" variant="ghost" className="-mr-2 -mt-1" onClick={onClose} aria-label="Close"><X className="size-4" /></Button>
+      </div>
+      <section>
+        <h3 className={title}>Mission</h3>
+        <p className="whitespace-pre-wrap text-base leading-relaxed" data-no-translate>{b.mission}</p>
+      </section>
+      <section>
+        <h3 className={title}>Works on its own</h3>
+        <p className="text-base">{b.schedule ? scheduleLabel(b.schedule) : 'Only when I write'}</p>
+        {b.paused && <p className="text-base text-muted-foreground">Paused: it does not run on its own until you resume it.</p>}
+        {next && (
+          <p className="text-base text-muted-foreground">
+            {`Next run: ${next.toLocaleDateString(appLang() === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`}
+          </p>
+        )}
+      </section>
+      {b.memory.length > 0 && (
+        <section>
+          <h3 className={title}>What it remembers</h3>
+          <ul className="list-disc space-y-1 pl-5 text-base leading-relaxed">{b.memory.map((m) => <li key={m} data-no-translate>{m}</li>)}</ul>
+        </section>
+      )}
+      {past.length > 0 && (
+        <section>
+          <h3 className={title}>Its journal</h3>
+          <ul className="flex flex-col">
+            {past.map((r) => (
+              <li key={r.id}>
+                <button type="button" onClick={() => onOpenRun(r.id)} className="flex w-full items-baseline gap-2 py-1 text-left text-sm hover:underline">
+                  <span className="min-w-0 flex-1 truncate" data-no-translate>{r.title || '…'}</span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground" data-no-translate>{when(r.modifiedAt)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <Button variant="outline" onClick={onSettings}><Settings2 className="size-4" /><span>Settings</span></Button>
+      <div className="text-sm text-muted-foreground">
+        {b.model && <p data-no-translate>{namesByKey[`${b.provider ?? ''}/${b.model}`] ?? b.model}</p>}
+        {used && <p>{`This month: ${tokensWords(used.inputTokens + used.outputTokens)} tokens`}</p>}
+      </div>
+    </aside>
+  )
+}
 
 /** The hours one picks in one go; anything else is set by hand. */
 const PRESETS: Array<BaarasseurSchedule | null> = [
@@ -708,23 +608,19 @@ function readBase64(file: File): Promise<string> {
   })
 }
 
-function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }: {
+/** A bot's settings: what matters first, the rest folded. */
+function BotSettings({ initial, isNew, onCancel, onSave, onRemove }: {
   initial: Baarasseur
   isNew: boolean
-  /** A sentence typed on the page: Djazzi prepares the form from it at once. */
-  initialSentence?: string
   onCancel: () => void
   onSave: (b: Baarasseur, forgotten: string[]) => Promise<void>
   onRemove?: () => Promise<void>
 }) {
   const [confirming, setConfirming] = useState(false)
   const [b, setB] = useState<Baarasseur>({ ...initial, documents: initial.documents ?? [] })
-  const [tab, setTab] = useState<'describe' | 'setup'>(isNew && !initial.mission ? 'describe' : 'setup')
-  const [sentence, setSentence] = useState(initialSentence ?? '')
-  const [busy, setBusy] = useState<'describe' | 'save' | 'try' | 'upload' | null>(null)
+  const [more, setMore] = useState(false)
+  const [busy, setBusy] = useState<'save' | 'upload' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [trial, setTrial] = useState<Turn[]>([])
-  const [ask, setAsk] = useState('')
   const [custom, setCustom] = useState(false)
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -732,45 +628,6 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
   const named = b.name.trim().length > 0
   const documents = b.documents ?? []
   const kept = initial.documents ?? []
-
-  const describe = async () => {
-    if (!sentence.trim()) return
-    setBusy('describe'); setError(null)
-    try {
-      const res = await window.ipc.invoke('llm:generate', { prompt: sentence.trim(), system: describeSystem(appLang()) })
-      const filled = res.text ? parseDescribed(res.text) : null
-      if (!filled) throw new Error(res.error ?? 'empty')
-      setB((cur) => ({ ...cur, ...filled }))
-      setCustom(false)
-      setTab('setup')
-    } catch {
-      setError('Djazzi could not prepare it. Try again, or set it up yourself.')
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  // The sentence typed on the page is prepared at once, as if « Prepare » was pressed.
-  const prepared = useRef(false)
-  useEffect(() => {
-    if (initialSentence && !prepared.current) { prepared.current = true; void describe() }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const tryOut = async () => {
-    const text = ask.trim()
-    if (!text || busy) return
-    const turns: Turn[] = [...trial, { role: 'user', text }]
-    setTrial(turns); setAsk(''); setBusy('try')
-    try {
-      const res = await window.ipc.invoke('llm:generate', tryoutRequest(b, turns))
-      setTrial([...turns, { role: 'assistant', text: res.text?.trim() || '…' }])
-    } catch {
-      setTrial([...turns, { role: 'assistant', text: '…' }])
-    } finally {
-      setBusy(null)
-    }
-  }
 
   // Its documents go to its own folder in the workspace at once; the list is
   // what the save keeps. A file dropped then let go is removed on leaving.
@@ -804,7 +661,7 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
   }
 
   const save = async () => {
-    if (!named) { setTab('setup'); setError('Give it a name first.'); return }
+    if (!named) { setError('Give it a name first.'); return }
     setBusy('save'); setError(null)
     try {
       await onSave({ ...b, name: b.name.trim(), role: b.role.trim(), mission: b.mission.trim() }, initial.memory.filter((m) => !b.memory.includes(m)))
@@ -837,14 +694,6 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
         <h1 className="flex-1 text-lg font-semibold">
           {isNew ? <span>Create a bot</span> : <><span>Edit</span> <span data-no-translate>{initial.name}</span></>}
         </h1>
-        <div role="tablist" aria-label="How to set it up" className="flex gap-0.5 rounded-lg bg-muted p-1">
-          {(['describe', 'setup'] as const).map((t) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-              className={cn('rounded-md px-3.5 py-1.5 text-sm font-medium', tab === t ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground')}>
-              {t === 'describe' ? 'Describe' : 'Set up'}
-            </button>
-          ))}
-        </div>
         {onRemove && (confirming ? (
           <span className="flex items-center gap-2 rounded-lg bg-destructive/10 px-2.5 py-1 text-sm">
             <span>Remove this bot?</span>
@@ -860,64 +709,56 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
         </Button>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-wrap">
-        <div className="min-w-0 flex-[1_1_560px] overflow-y-auto border-r border-border px-8 py-7">
-          {error && <p role="alert" className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-          {tab === 'describe' ? (
-            <div className="flex max-w-3xl flex-col gap-3">
-              <label htmlFor="baarasseur-sentence" className="text-base font-medium">Describe it in a sentence</label>
-              <Textarea id="baarasseur-sentence" rows={4} value={sentence} onChange={(e) => setSentence(e.target.value)}
-                placeholder="E.g. Someone who follows up with my customers every Monday and prepares my quotes"
-                onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void describe() }} />
-              <p className="text-sm text-muted-foreground">Djazzi fills in the form; you check it before creating it.</p>
-              <div><Button onClick={() => void describe()} disabled={!sentence.trim() || busy === 'describe'}>
-                {busy === 'describe' && <Loader2 className="size-4 animate-spin" />}<span>Prepare</span>
-              </Button></div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-2xl flex-col gap-7 px-6 py-8">
+          {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+          <div className="flex items-center gap-5">
+            <Avatar b={{ name: b.name || '?', color: b.color, avatar: b.avatar, shape: b.shape }} size="lg" />
+            <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-base font-medium"><span>Name</span>
+              <Input value={b.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} className="h-10" data-no-translate /></label>
+          </div>
+          <label className="flex flex-col gap-1.5 text-base font-medium"><span>Mission</span>
+            <Textarea rows={5} value={b.mission} maxLength={4000} onChange={(e) => set({ mission: e.target.value })} className="text-base leading-relaxed" data-no-translate />
+            <span className="text-sm font-normal text-muted-foreground">Write as you would to a new hire: what to do, how, and what never to do.</span>
+          </label>
+          <div className="flex flex-col gap-1.5 text-base font-medium"><span>Works on its own</span>
+            <select aria-label="Works on its own" className={select}
+              value={custom ? 'custom' : presetKey(schedule)} onChange={(e) => pickPreset(e.target.value)}>
+              {options.map((p) => <option key={presetKey(p)} value={presetKey(p)}>{p ? scheduleLabel(p) : 'Only when I write'}</option>)}
+              <option value="custom">Other hours…</option>
+            </select>
+          </div>
+          {custom && schedule && (
+            <div className="-mt-4 flex flex-wrap gap-2">
+              <select aria-label="How often" className={select} value={schedule.every} onChange={(e) => setEvery(e.target.value as BaarasseurSchedule['every'])}>
+                <option value="day">Every day</option>
+                <option value="weekday">Weekdays</option>
+                <option value="week">Every week</option>
+                <option value="month">Monthly</option>
+              </select>
+              {schedule.every === 'week' && (
+                <select aria-label="Day" className={select} value={schedule.day ?? 1} onChange={(e) => set({ schedule: { ...schedule, day: Number(e.target.value) } })}>
+                  {[1, 2, 3, 4, 5, 6, 0].map((d) => <option key={d} value={d}>{WEEKDAYS[d]}</option>)}
+                </select>
+              )}
+              {schedule.every === 'month' && (
+                <select aria-label="Day of the month" className={select} data-no-translate value={schedule.day ?? 1} onChange={(e) => set({ schedule: { ...schedule, day: Number(e.target.value) } })}>
+                  {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              )}
+              <select aria-label="Hour" className={select} data-no-translate value={schedule.hour} onChange={(e) => set({ schedule: { ...schedule, hour: Number(e.target.value) } })}>
+                {HOURS.map((h) => <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>)}
+              </select>
             </div>
-          ) : (
-            <div className="flex max-w-3xl flex-col gap-6">
-              <div className="flex items-start gap-5">
-                <div className="relative flex flex-col items-center gap-1.5">
-                  <Avatar b={{ name: b.name || '?', color: b.color, avatar: b.avatar, shape: b.shape }} size="lg" />
-                </div>
-                <div className="grid flex-1 grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1.5 text-base font-medium"><span>Name</span>
-                    <Input value={b.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} className="h-10" data-no-translate /></label>
-                  <label className="flex flex-col gap-1.5 text-base font-medium"><span>Role</span>
-                    <Input value={b.role} maxLength={60} onChange={(e) => set({ role: e.target.value })} className="h-10" data-no-translate /></label>
-                </div>
-              </div>
-
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-base font-medium">Its shape</legend>
-                <div role="radiogroup" aria-label="Choose a shape" className="flex flex-wrap gap-2">
-                  {SHAPE_IDS.map((id) => (
-                    <button key={id} type="button" role="radio" aria-checked={b.shape === id} aria-label={id}
-                      onClick={() => set({ shape: id, avatar: undefined })}
-                      className={cn('flex size-16 items-center justify-center rounded-2xl border-2', b.shape === id ? 'border-foreground bg-muted' : 'border-transparent bg-muted/60 hover:bg-accent')}>
-                      <AgentShape shape={id} color={b.color} size={40} />
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-base font-medium">Its colour</legend>
-                <div role="radiogroup" aria-label="Choose a colour" className="flex flex-wrap gap-2.5">
-                  {SHAPE_COLORS.map((c) => (
-                    <button key={c} type="button" role="radio" aria-checked={b.color === c} aria-label={c}
-                      onClick={() => set({ color: c, shape: b.shape ?? (b.avatar ? 'b' : shapeFor(b.name || '?', SHAPE_IDS)), avatar: undefined })}
-                      className={cn('flex size-10 items-center justify-center rounded-full border-2', b.color === c ? 'border-foreground' : 'border-transparent')}>
-                      <span className={cn('size-7 rounded-full', c === 'white' && 'border border-border')} style={{ background: c === 'white' ? 'var(--foreground)' : SHAPE_FILL[c] }} />
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-
-              <label className="flex flex-col gap-1.5 text-base font-medium"><span>Mission</span>
-                <Textarea rows={5} value={b.mission} maxLength={4000} onChange={(e) => set({ mission: e.target.value })} className="text-base leading-relaxed" data-no-translate />
-                <span className="text-sm font-normal text-muted-foreground">Write as you would to a new hire: what to do, how, and what never to do.</span>
-              </label>
-
+          )}
+          <button type="button" aria-expanded={more} onClick={() => setMore(!more)}
+            className="flex items-center gap-2 self-start rounded-md py-1 text-base font-medium text-muted-foreground hover:text-foreground">
+            <ChevronDown className={cn('size-4 transition-transform', !more && '-rotate-90')} /><span>More settings</span>
+          </button>
+          {more && (
+            <div className="flex flex-col gap-7">
+              <label className="flex flex-col gap-1.5 text-base font-medium"><span>Role</span>
+                <Input value={b.role} maxLength={60} onChange={(e) => set({ role: e.target.value })} className="h-10" data-no-translate /></label>
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-2 text-base font-medium">Tools</legend>
                 <div className="flex flex-wrap gap-2">
@@ -936,45 +777,6 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
                 </div>
                 <span className="text-sm text-muted-foreground">Sending, posting or paying always waits for your approval.</span>
               </fieldset>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5 text-base font-medium"><span>Model</span>
-                  <ModelSelector variant="field" inheritDefault={{ label: 'Automatic' }}
-                    value={modelOverrideToRef(b.model, b.provider)}
-                    onChange={(sel) => { const o = refToModelOverride(sel); set({ model: o.model, provider: o.provider }) }} />
-                </div>
-                <div className="flex flex-col gap-1.5 text-base font-medium"><span>Works on its own</span>
-                  <select aria-label="Works on its own" className={select}
-                    value={custom ? 'custom' : presetKey(schedule)} onChange={(e) => pickPreset(e.target.value)}>
-                    {options.map((p) => <option key={presetKey(p)} value={presetKey(p)}>{p ? scheduleLabel(p) : 'Only when I write'}</option>)}
-                    <option value="custom">Other hours…</option>
-                  </select>
-                </div>
-              </div>
-              {custom && schedule && (
-                <div className="-mt-3 flex flex-wrap gap-2">
-                  <select aria-label="How often" className={select} value={schedule.every} onChange={(e) => setEvery(e.target.value as BaarasseurSchedule['every'])}>
-                    <option value="day">Every day</option>
-                    <option value="weekday">Weekdays</option>
-                    <option value="week">Every week</option>
-                    <option value="month">Monthly</option>
-                  </select>
-                  {schedule.every === 'week' && (
-                    <select aria-label="Day" className={select} value={schedule.day ?? 1} onChange={(e) => set({ schedule: { ...schedule, day: Number(e.target.value) } })}>
-                      {[1, 2, 3, 4, 5, 6, 0].map((d) => <option key={d} value={d}>{WEEKDAYS[d]}</option>)}
-                    </select>
-                  )}
-                  {schedule.every === 'month' && (
-                    <select aria-label="Day of the month" className={select} data-no-translate value={schedule.day ?? 1} onChange={(e) => set({ schedule: { ...schedule, day: Number(e.target.value) } })}>
-                      {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
-                    </select>
-                  )}
-                  <select aria-label="Hour" className={select} data-no-translate value={schedule.hour} onChange={(e) => set({ schedule: { ...schedule, hour: Number(e.target.value) } })}>
-                    {HOURS.map((h) => <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>)}
-                  </select>
-                </div>
-              )}
-
               <div className="flex flex-col gap-1.5">
                 <span className="text-base font-medium">Its documents</span>
                 <div role="button" tabIndex={0} aria-label="Add documents"
@@ -1019,36 +821,38 @@ function Recruit({ initial, isNew, initialSentence, onCancel, onSave, onRemove }
                   </ul>
                 </section>
               )}
+              <div className="flex flex-col gap-1.5 text-base font-medium"><span>Model</span>
+                <ModelSelector variant="field" inheritDefault={{ label: 'Automatic' }}
+                  value={modelOverrideToRef(b.model, b.provider)}
+                  onChange={(sel) => { const o = refToModelOverride(sel); set({ model: o.model, provider: o.provider }) }} />
+              </div>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-base font-medium">Its shape</legend>
+                <div role="radiogroup" aria-label="Choose a shape" className="flex flex-wrap gap-2">
+                  {SHAPE_IDS.map((id) => (
+                    <button key={id} type="button" role="radio" aria-checked={b.shape === id} aria-label={id}
+                      onClick={() => set({ shape: id, avatar: undefined })}
+                      className={cn('flex size-16 items-center justify-center rounded-2xl border-2', b.shape === id ? 'border-foreground bg-muted' : 'border-transparent bg-muted/60 hover:bg-accent')}>
+                      <AgentShape shape={id} color={b.color} size={40} />
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-base font-medium">Its colour</legend>
+                <div role="radiogroup" aria-label="Choose a colour" className="flex flex-wrap gap-2.5">
+                  {SHAPE_COLORS.map((c) => (
+                    <button key={c} type="button" role="radio" aria-checked={b.color === c} aria-label={c}
+                      onClick={() => set({ color: c, shape: b.shape ?? (b.avatar ? 'b' : shapeFor(b.name || '?', SHAPE_IDS)), avatar: undefined })}
+                      className={cn('flex size-10 items-center justify-center rounded-full border-2', b.color === c ? 'border-foreground' : 'border-transparent')}>
+                      <span className={cn('size-7 rounded-full', c === 'white' && 'border border-border')} style={{ background: c === 'white' ? 'var(--foreground)' : SHAPE_FILL[c] }} />
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
             </div>
           )}
         </div>
-
-        <section aria-label="Try-out" className="flex min-h-[320px] min-w-0 flex-[1_1_480px] flex-col bg-muted/40">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-4 text-base">
-            <span className="flex-1 whitespace-nowrap font-medium text-muted-foreground">Try it before creating it</span>
-            <span className="text-sm text-muted-foreground">Nothing is sent during the try-out</span>
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 pb-3">
-            {trial.map((t, i) => t.role === 'user' ? (
-              <div key={i} className="max-w-[80%] self-end whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-base text-primary-foreground" data-no-translate>{t.text}</div>
-            ) : (
-              <div key={i} className="flex max-w-[88%] gap-2.5">
-                <Avatar b={{ name: b.name || '?', color: b.color }} size="sm" />
-                <div className="whitespace-pre-wrap rounded-2xl rounded-tl-md border border-border bg-background px-4 py-2.5 text-base leading-relaxed" data-no-translate>{t.text}</div>
-              </div>
-            ))}
-            {busy === 'try' && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-          </div>
-          <form className="m-5 mt-0 flex items-center gap-2 rounded-xl border border-input bg-background px-4 py-3"
-            onSubmit={(e) => { e.preventDefault(); void tryOut() }}>
-            <input value={ask} onChange={(e) => setAsk(e.target.value)} aria-label="Message for the try-out"
-              placeholder={named ? `Write to ${b.name}…` : 'Write a message…'} className="min-w-0 flex-1 bg-transparent text-base outline-none" />
-            <button type="submit" aria-label="Send" disabled={!ask.trim() || busy === 'try'}
-              className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40">
-              <ArrowUp className="size-4" />
-            </button>
-          </form>
-        </section>
       </div>
     </div>
   )
