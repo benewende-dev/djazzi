@@ -1,17 +1,19 @@
 import { useMemo, useState } from 'react'
-import { Check, Loader2, Plus, Trash2, X } from 'lucide-react'
+import { Check, Plus, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
+import { Button, IconButton } from '@/components/kit/button'
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/kit/command'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
+import { Switch } from '@/components/kit/switch'
+import { Textarea } from '@/components/kit/textarea'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { isDeparted, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
 import { draftTimes, viewerTimeZone, type EventDraft, type RepeatChoice } from '@/lib/spaces-calendar'
 import { cn } from '@/lib/utils'
+import { Spinner } from '@/components/kit/page'
 
 // Creating and changing a calendar event (2026-11-28, harbor spec §7 The
 // space calendar): Google Calendar's quick form. A title, when, whether it
@@ -65,40 +67,40 @@ function AttendeePicker({ orgId, members, value, onChange }: {
                     <span key={id} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 pl-1 pr-1 text-sm">
                         <MemberAvatar orgId={orgId} avatarUrl={member?.avatarUrl} id={id} name={name} size="sm" agent={member?.kind === 'agent'} agentKind={member?.agentKind} />
                         <span className="truncate">{name}</span>
-                        <button type="button" aria-label={`Remove ${name}`} onClick={() => toggle(id)}
-                            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground">
-                            <X className="size-3" />
-                        </button>
+                        <IconButton type="button" label={`Remove ${name}`} onClick={() => toggle(id)}
+                            size="xs" round>
+                            <X />
+                        </IconButton>
                     </span>
                 )
             })}
             <Popover onOpenChange={(open) => { if (!open) setQuery('') }}>
                 <PopoverTrigger asChild>
-                    <Button type="button" variant="outline" size="sm" className="h-7 gap-1 rounded-full px-2.5 text-sm font-normal text-muted-foreground">
-                        <Plus className="size-3.5" />Add people or agents
+                    <Button type="button" variant="outline" size="sm" pill>
+                        <Plus />Add people or agents
                     </Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-72 rounded-xl p-0">
-                    <div className="p-2">
-                        <Input autoFocus value={query} placeholder="Search this space" aria-label="Search this space" className="h-8 text-base" onChange={(e) => setQuery(e.target.value)} />
-                    </div>
-                    <div role="listbox" aria-multiselectable="true" aria-label="People and agents in this space" className="max-h-60 overflow-y-auto border-t border-border p-1.5">
-                        {candidates.length === 0 && <div className="px-2 py-5 text-center text-sm text-muted-foreground">No one matches.</div>}
+                    {/* The kit's Command (2026-12-08): arrow keys move through the list and Enter picks, as in every other picker. */}
+                    <Command shouldFilter={false} label="People and agents in this space">
+                        <CommandInput autoFocus value={query} onValueChange={setQuery} placeholder="Search this space" aria-label="Search this space" />
+                        <CommandList label="People and agents in this space" aria-multiselectable="true" className="max-h-60 p-1.5">
+                        <CommandEmpty>No one matches.</CommandEmpty>
                         {candidates.map((m) => {
                             const on = value.includes(m.id)
                             return (
-                                <button key={m.id} type="button" role="option" aria-selected={on} onClick={() => toggle(m.id)}
-                                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base hover:bg-accent/60', on && 'bg-accent')}>
+                                <CommandItem key={m.id} value={m.id} aria-checked={on} onSelect={() => toggle(m.id)} className="gap-2 text-base">
                                     <MemberAvatar orgId={orgId} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                     <span className="min-w-0 flex-1 truncate">{memberLabel(m)}</span>
                                     {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
                                     <span className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded-xs border', on ? 'border-foreground bg-foreground text-background' : 'border-border')}>
                                         {on && <Check className="size-3" />}
                                     </span>
-                                </button>
+                                </CommandItem>
                             )
                         })}
-                    </div>
+                        </CommandList>
+                    </Command>
                 </PopoverContent>
             </Popover>
         </div>
@@ -114,8 +116,8 @@ export function DeleteEventButton({ repeats, disabled, onDelete }: { repeats: bo
     const [asking, setAsking] = useState(false)
     if (!asking) {
         return (
-            <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={disabled} onClick={() => setAsking(true)}>
-                <Trash2 className="size-3.5" />Delete
+            <Button type="button" variant="destructive-ghost" size="sm" disabled={disabled} onClick={() => setAsking(true)}>
+                <Trash2 />Delete
             </Button>
         )
     }
@@ -195,13 +197,13 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open && busy === null) onClose() }}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent size="lg">
                 <DialogHeader>
                     <DialogTitle>{editing ? 'Edit event' : 'New event'}</DialogTitle>
                     <DialogDescription className="sr-only">{editing ? 'Change this calendar event.' : `Add an event to the calendar of ${spaceLabel}.`}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); if (canSave) void run('save', () => onSave(draft)) }}>
-                    <Input autoFocus aria-label="Title" value={draft.title} maxLength={200} placeholder="Add a title" className="h-10 text-base font-medium" onChange={(e) => set({ title: e.target.value })} />
+                    <Input autoFocus aria-label="Title" value={draft.title} maxLength={200} placeholder="Add a title" size="lg" onChange={(e) => set({ title: e.target.value })} />
 
                     <div className="flex flex-col gap-2">
                         {/* Two rows, start over end: four fields on one line do not fit the dialog, and wrap mid-range.
@@ -209,21 +211,21 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                             that begins at a time, and an end is added only when the length is real. */}
                         <div className="grid grid-cols-[auto_auto_auto_1fr] items-center gap-x-2 gap-y-2">
                             <span className="pr-1 text-base text-muted-foreground">Starts</span>
-                            <Input type="date" aria-label="Start date" value={draft.startDate} className="h-8 w-auto text-base" onChange={(e) => setStartDate(e.target.value)} />
-                            {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} className="h-8 w-auto text-base" onChange={(e) => set({ startTime: e.target.value })} />}
+                            <Input type="date" aria-label="Start date" value={draft.startDate} size="md" className="w-auto" onChange={(e) => setStartDate(e.target.value)} />
+                            {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} size="md" className="w-auto" onChange={(e) => set({ startTime: e.target.value })} />}
                             {showEnd ? <span /> : (
-                                <Button type="button" variant="ghost" size="sm" className="h-8 justify-self-start px-2 text-sm font-normal text-[var(--stream-link)] hover:text-[var(--stream-link)]" onClick={addEnd}>
-                                    <Plus className="size-3.5" />Add end time
+                                <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={addEnd}>
+                                    <Plus />Add end time
                                 </Button>
                             )}
                             {showEnd && <>
                                 <span className="pr-1 text-base text-muted-foreground">Ends</span>
-                                <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} className="h-8 w-auto text-base" onChange={(e) => set({ endDate: e.target.value })} />
-                                {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} className="h-8 w-auto text-base" onChange={(e) => set({ endTime: e.target.value })} />}
+                                <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ endDate: e.target.value })} />
+                                {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} size="md" className="w-auto" onChange={(e) => set({ endTime: e.target.value })} />}
                                 {draft.allDay ? <span /> : (
-                                    <Button type="button" variant="ghost" size="icon" className="size-8 justify-self-start text-muted-foreground" aria-label="Remove end time" title="Remove end time" onClick={() => set({ hasEnd: false })}>
+                                    <IconButton type="button" variant="ghost" size="lg" className="justify-self-start" label="Remove end time" tooltip="Remove end time" onClick={() => set({ hasEnd: false })}>
                                         <X className="size-3.5" />
-                                    </Button>
+                                    </IconButton>
                                 )}
                             </>}
                         </div>
@@ -232,7 +234,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                                 <Switch checked={draft.allDay} onCheckedChange={(allDay) => set({ allDay })} />All day
                             </label>
                             <Select value={draft.repeat} onValueChange={(repeat) => set({ repeat: repeat as RepeatChoice })}>
-                                <SelectTrigger aria-label="Repeat" className="h-8 w-auto min-w-44 text-base"><SelectValue /></SelectTrigger>
+                                <SelectTrigger aria-label="Repeat" size="md" className="w-auto min-w-44"><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     {repeatLabels(draft.startDate).map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
                                 </SelectContent>
@@ -240,7 +242,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                             {draft.repeat !== 'none' && (
                                 <label className="flex items-center gap-2 text-base text-muted-foreground">
                                     until
-                                    <Input type="date" aria-label="Repeat until" value={draft.until} min={draft.startDate} className="h-8 w-auto text-base text-foreground" onChange={(e) => set({ until: e.target.value })} />
+                                    <Input type="date" aria-label="Repeat until" value={draft.until} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ until: e.target.value })} />
                                 </label>
                             )}
                         </div>
@@ -252,7 +254,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                     </Field>
 
                     <Field label="Description" htmlFor="calendar-event-description">
-                        <Textarea id="calendar-event-description" value={draft.description} maxLength={4000} rows={3} placeholder="What is this for?" className="text-base" onChange={(e) => set({ description: e.target.value })} />
+                        <Textarea id="calendar-event-description" value={draft.description} maxLength={4000} rows={3} placeholder="What is this for?" onChange={(e) => set({ description: e.target.value })} />
                     </Field>
 
                     {(error ?? (!times.ok && draft.title.trim() ? times.problem : null)) && (
@@ -267,7 +269,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                         <div className="flex items-center gap-2">
                             <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={onClose}>Cancel</Button>
                             <Button type="submit" size="sm" disabled={!canSave}>
-                                {busy === 'save' && <Loader2 className="size-3.5 animate-spin" />}{editing ? 'Save' : 'Create'}
+                                {busy === 'save' && <Spinner size="sm" />}{editing ? 'Save' : 'Create'}
                             </Button>
                         </div>
                     </DialogFooter>

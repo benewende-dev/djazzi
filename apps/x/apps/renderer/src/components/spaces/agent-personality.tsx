@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { Loader2, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Input } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import { ScreenHeader } from '@/components/spaces/agent-tabs'
 import { applyProfileUpdate } from '@/hooks/use-space-members'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
+import { Spinner } from '@/components/kit/page'
 
 // An agent's description and personality (Harbor spec §4 Agent members,
 // 2026-10-29). Both optional, both set by its owner, both readable by every
@@ -40,7 +42,7 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
             const { instructions: written } = await window.ipc.invoke('spaces:writeAgentInstructions', { name, ...(kind ? { kind } : {}), brief: brief.trim() })
             onInstructions(written)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Couldn’t write the personality', 'error')
+            toast.error(err instanceof Error ? err.message : 'Couldn’t write the personality')
         } finally {
             setWriting(false)
         }
@@ -57,8 +59,7 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                     onChange={(e) => onTitle(e.target.value)}
                     placeholder="e.g. Reviews pull requests and runs the tests"
                     aria-label="Description"
-                    // Bordered like the personality box below it (2026-11-13), not the grey wash.
-                    className="h-9 rounded-md border-input bg-transparent text-sm shadow-xs md:text-sm"
+                    size="lg"
                     maxLength={DESCRIPTION_MAX}
                     disabled={disabled}
                 />
@@ -76,7 +77,8 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                             onChange={(e) => setBrief(e.target.value)}
                             placeholder="Describe it, e.g. a terse reviewer that always runs the tests"
                             aria-label="Describe its personality"
-                            className="h-8 min-w-0 flex-1 text-sm"
+                            size="md"
+                            className="min-w-0 flex-1"
                             maxLength={1000}
                             disabled={disabled || writing}
                             onKeyDown={(e) => {
@@ -86,7 +88,7 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                             }}
                         />
                         <Button type="button" size="sm" variant="outline" disabled={disabled || writing || !brief.trim()} onClick={() => void write()}>
-                            {writing ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+                            {writing ? <Spinner size="sm" /> : <Sparkles className="size-3.5" />}
                             {instructions.trim() ? 'Rewrite' : 'Write'}
                         </Button>
                     </div>
@@ -96,7 +98,8 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                     onChange={(e) => onInstructions(e.target.value)}
                     placeholder={'How it should behave. It reads this before every request.\nYou are Scout, the team’s reviewer. Be brief…'}
                     aria-label="Personality"
-                    className="min-h-28 text-sm leading-relaxed"
+                    size="sm"
+                    className="min-h-28"
                     maxLength={INSTRUCTIONS_MAX}
                     disabled={disabled || writing}
                 />
@@ -118,7 +121,7 @@ export async function saveAgentProfile(orgId: string, agentId: string, profile: 
         const { agent } = await window.ipc.invoke('spaces:setAgentProfile', { orgId, agentId, ...(title ? { title } : {}), ...(instructions ? { instructions } : {}) })
         applyProfileUpdate(orgId, agent)
     } catch (err) {
-        toast(err instanceof Error ? `Added, but its personality wasn’t saved: ${err.message}` : 'Added, but its personality wasn’t saved', 'error')
+        toast.error(err instanceof Error ? `Added, but its personality wasn’t saved: ${err.message}` : 'Added, but its personality wasn’t saved')
     }
 }
 
@@ -135,7 +138,9 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
                 <ScreenHeader title="Description and personality" />
                 {agent.title ? <p className="text-sm text-foreground">{agent.title}</p> : <p className="text-sm text-muted-foreground">No description.</p>}
                 {agent.instructions ? (
-                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 font-sans text-sm leading-relaxed text-foreground">{agent.instructions}</pre>
+                    <Card asChild variant="soft" size="sm">
+                        <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-sans text-sm leading-relaxed text-foreground">{agent.instructions}</pre>
+                    </Card>
                 ) : (
                     <p className="text-sm text-muted-foreground">No personality set.</p>
                 )}
@@ -151,10 +156,10 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
             applyProfileUpdate(orgId, updated)
             setTitle(updated.title ?? '')
             setInstructions(updated.instructions ?? '')
-            toast('Saved. It applies from the next mention.', 'success', 2000)
+            toast.success('Saved. It applies from the next mention.', { duration: 2000 })
             await onSaved?.()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Couldn’t save', 'error')
+            toast.error(err instanceof Error ? err.message : 'Couldn’t save')
         } finally {
             setBusy(false)
         }
@@ -179,7 +184,7 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
                     </Button>
                 )}
                 <Button size="sm" aria-label="Save description and personality" disabled={busy || !dirty} onClick={() => void save()}>
-                    {busy && <Loader2 className="size-3.5 animate-spin" />} Save
+                    {busy && <Spinner size="sm" />} Save
                 </Button>
             </div>
         </section>

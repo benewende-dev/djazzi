@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FileText, Loader2, RefreshCw } from 'lucide-react'
+import { FileText, RefreshCw } from 'lucide-react'
 
 import {
   Dialog,
@@ -7,9 +7,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { toast } from '@/lib/toast'
+} from '@/components/kit/dialog'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { toast } from '@/components/kit/toast'
+import { Spinner } from '@/components/kit/page'
 
 type GoogleDocPickerDialogProps = {
   open: boolean
@@ -59,13 +61,13 @@ export function GoogleDocPickerDialog({
     // back. No API key, BYOK creds, or redirect URL to configure. Close our
     // modal during the hand-off.
     onOpenChange(false)
-    toast('Continue in your browser: grant access and pick a document…', 'info')
+    toast('Continue in your browser: grant access and pick a document…')
     let result: { path: string; doc: { name: string } } | null = null
     try {
       result = await window.ipc.invoke('google-docs:pickViaManaged', { targetFolder })
     } catch (err) {
       setOpening(false)
-      toast(err instanceof Error ? err.message : 'Failed to open the Google Picker', 'error')
+      toast.error(err instanceof Error ? err.message : 'Failed to open the Google Picker')
       return
     }
 
@@ -74,14 +76,14 @@ export function GoogleDocPickerDialog({
       return
     }
 
-    toast(`Added “${result.doc.name}”`, 'success')
+    toast.success(`Added “${result.doc.name}”`)
     onImported(result.path)
     setOpening(false)
   }, [targetFolder, onImported, onOpenChange])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(720px,calc(100vh-4rem))] max-w-lg flex-col gap-0 overflow-hidden p-0">
+      <DialogContent size="lg" className="flex max-h-[min(720px,calc(100vh-4rem))] flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b border-border px-5 py-4">
           <DialogTitle>Add Google Doc</DialogTitle>
           <DialogDescription>
@@ -100,7 +102,7 @@ export function GoogleDocPickerDialog({
             </div>
           ) : signedIn === null ? (
             <div className="flex min-h-[280px] flex-1 items-center justify-center text-base text-muted-foreground">
-              <Loader2 className="mr-2 size-4 animate-spin" />
+              <Spinner size="md" className="mr-2" />
               Checking your Rowboat sign-in…
             </div>
           ) : !signedIn ? (
@@ -125,12 +127,12 @@ export function GoogleDocPickerDialog({
                 API key or setup needed.
               </p>
               {error && (
-                <div className="w-full max-w-sm rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-base text-destructive">
+                <Card tone="danger" size="sm" className="w-full max-w-sm text-base text-destructive">
                   {error}
-                </div>
+                </Card>
               )}
               <Button onClick={() => void handleChoose()} disabled={opening}>
-                {opening ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
+                {opening ? <Spinner size="md" /> : <FileText className="size-4" />}
                 Choose from Google Drive
               </Button>
             </div>

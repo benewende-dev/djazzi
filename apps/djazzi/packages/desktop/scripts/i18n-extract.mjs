@@ -142,7 +142,11 @@ export function extract(root = RENDERER) {
         // A word chosen or put in by default: `x ? 'Upgrade' : 'Manage'`, `title || 'Untitled'`.
         const branches = ts.isConditionalExpression(n) ? [n.whenTrue, n.whenFalse] : [n.right];
         for (const b of branches) if (/^[A-Z][a-z]/.test(text(b) ?? '')) add(text(b), file, 'branch');
-        if (ts.isJsxExpression(n.parent)) for (const b of branches) add(text(b), file);
+        // Only where a person sees it: a child of an element, or an attribute they read.
+        // 15/12/2026: the kit's `size={sm ? 'sm' : 'md'}` and `data-reveal={on ? 'shown' : ''}` are not.
+        const holder = ts.isJsxExpression(n.parent) ? n.parent.parent : null;
+        const shown = holder && (ts.isJsxElement(holder) || ts.isJsxFragment(holder) || (ts.isJsxAttribute(holder) && VISIBLE_ATTRS.has(holder.name.getText(src))));
+        if (shown) for (const b of branches) add(text(b), file);
       } else if (ts.isConditionalExpression(n) && ts.isJsxExpression(n.parent)) {
         for (const branch of [n.whenTrue, n.whenFalse]) {
           add(text(branch), file); // {busy ? 'Saving…' : 'Save'}

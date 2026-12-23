@@ -1,31 +1,42 @@
+import { SlackReactions } from './slack-reactions'
+import { SlackMessageBody } from './slack-message-body'
+import { useSlackSender } from '@/hooks/use-slack-sender'
+import { SlackProfile } from './slack-profile'
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { SessionPill } from '@/components/spaces/session-status'
 import { useReactionReadMark } from '@/hooks/use-reaction-read-mark'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
-import { memo, useState, type ReactNode } from 'react'
-import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, Forward, Link as LinkIcon, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
+import { memo, useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { Bot, MessageSquareText, Square, X } from 'lucide-react'
+import { ArrowBendUpRight, BookmarkSimple, BookmarkSimpleFill, CaretRight, ChatCircleText, Copy, DotsThreeVertical, LinkSimple, PencilSimple, PushPin, PushPinSlash, Quotes, Robot, Smiley, Trash } from '@/lib/phosphor'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { Card } from '@/components/kit/card'
+import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import {
     ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub,
     ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger,
-} from '@/components/ui/context-menu'
+} from '@/components/kit/context-menu'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+} from '@/components/kit/dropdown-menu'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
-import { CancelRequestItems, InvocationLines } from '@/components/spaces/invocation-lines'
+import { OrbFace } from '@/components/spaces/huddle-orb'
+import { useSpaceProfiles } from '@/components/spaces/member-text'
+import { AgentStatus, CancelRequestItems, InvocationLines } from '@/components/spaces/invocation-lines'
+import { useThreadAtWork } from '@/hooks/use-message-invocations'
 import { MessageEditBox } from '@/components/spaces/edit-box'
 import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import { MessageLinkPreview } from '@/components/spaces/link-preview-card'
+import { MessageLinkCards } from '@/components/spaces/message-link'
 import { ApprovalCard } from '@/components/spaces/approval-card'
 import { CalendarCard } from '@/components/spaces/calendar-card'
 import { TaskCard } from '@/components/spaces/task-card'
 import { ChartProposalCard } from '@/components/spaces/chart-proposal-card'
+import { BrowserLoginCard } from '@/components/spaces/browser-login-card'
 import { PollCard } from '@/components/spaces/poll-card'
 import { MessageSecretsCard } from '@/components/spaces/message-secrets'
 import { SpaceMarkdown, useSpaceRefs } from '@/components/spaces/space-markdown'
@@ -36,7 +47,9 @@ import {
     blobAppUrl, formatClock, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
 } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
+import { Spinner } from '@/components/kit/page'
+import { Reveal } from '@/components/kit/reveal'
 
 // One message in a stream (general or a thread). Consecutive messages by the
 // same author compact to a time gutter; hover reveals the action bar.
@@ -45,12 +58,10 @@ import { toast } from '@/lib/toast'
 const ReactionPicker = EmojiPickerPopover
 
 // Main's --accent is a 5–6% wash — as a menu highlight it barely reads on the
-// new dark ground. Spaces menus and the hover-bar icons use the stronger wash
-// and tint the label + glyph, so the pointer's target is never in doubt.
+// new dark ground. Spaces menus use the stronger wash and tint the label +
+// glyph, so the pointer's target is never in doubt.
 const MENU_HIGHLIGHT =
     '[&_[role^=menuitem]:focus]:bg-muted [&_[role^=menuitem]:focus]:text-[var(--stream-link)] [&_[role^=menuitem]:focus_svg]:text-[var(--stream-link)]!'
-const ICON_HOVER =
-    'transition-colors hover:bg-muted hover:text-[var(--stream-link)] active:bg-[var(--stream-mention-wash)] data-[state=open]:bg-muted data-[state=open]:text-[var(--stream-link)]'
 
 function joinNames(names: string[]): string {
     if (names.length <= 1) return names[0] ?? ''
@@ -85,8 +96,8 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                     <HoverCard key={group.emoji} openDelay={250} closeDelay={100}>
                         <HoverCardTrigger asChild>
                             {/* Keep the toggle state available to assistive technology. */}
-                            <button
-                                type="button"
+                            {/* Exception (kit/button): a reaction, its emoji and count the content; disabled, it still opens who reacted on hover. */}
+                            <Pressable
                                 disabled={!onReact} onClick={() => onReact?.(message, group.emoji)}
                                 aria-pressed={mine}
                                 aria-label={`${group.emoji}, ${group.memberIds.length} reactions, ${joinNames(group.memberIds.map(nameOf))}${mine ? ", including you" : ""}`}
@@ -97,7 +108,7 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                             >
                                 <span key={group.memberIds.length} className="text-lg leading-none">{group.emoji}</span>
                                 <span className={cn('text-sm font-medium leading-none tabular-nums', mine ? 'text-[var(--stream-link)]' : 'text-muted-foreground')}>{group.memberIds.length}</span>
-                            </button>
+                            </Pressable>
                         </HoverCardTrigger>
                         <HoverCardContent side="top" className="w-auto max-w-60 p-3">
                             <div className="flex flex-col items-center gap-1.5 text-center">
@@ -107,6 +118,7 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                                         <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" className="ring-2 ring-popover" />
                                     ))}
                                     {group.memberIds.length > REACTOR_AVATAR_CAP && (
+                                        /* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */
                                         <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-2xs font-semibold text-muted-foreground ring-2 ring-popover">
                                             +{group.memberIds.length - REACTOR_AVATAR_CAP}
                                         </span>
@@ -121,13 +133,15 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                 )
             })}
             {onReact && <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={onPickerOpenChange}>
-                <button
-                    type="button"
-                    title="Add reaction"
-                    className="spaces-reaction spaces-reaction-add inline-flex items-center justify-center rounded-full border border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
+                <IconButton
+                    label="Add reaction"
+                    tooltip="Add reaction"
+                    variant="outline"
+                    round
+                    className="spaces-reaction spaces-reaction-add"
                 >
-                    <SmilePlus className="size-3.5" />
-                </button>
+                    <Smiley className="size-4" />
+                </IconButton>
             </ReactionPicker>}
         </div>
     )
@@ -149,7 +163,7 @@ export interface ThreadRowData {
 }
 
 function MessageRowImpl({
-    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, timeAside, selfMemberId, orgId, visible,
+    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, timeAside, selfMemberId, orgId, visible, expandLong,
 }: {
     message: spaces.Message & { pending?: boolean; failed?: boolean }
     orgId?: string
@@ -223,6 +237,12 @@ function MessageRowImpl({
      * right edge, always shown, instead of beside the name or on hover.
      */
     timeAside?: boolean
+    /**
+     * The thread's "Expand all" (2026-12-14, Arjun in rowboat): long bodies open
+     * fully instead of behind "Show more". Each row still toggles on its own;
+     * flipping this resets every row to it.
+     */
+    expandLong?: boolean
     /** Shown instead of the body and the agent's line under it (a huddle's tasks, 2026-12-01); the body is what agents and other clients read. */
     card?: ReactNode
 }) {
@@ -243,7 +263,11 @@ function MessageRowImpl({
         onRemovePollVote = undefined
         onEndPoll = undefined
     }
-    const name = memberNames.get(message.author.memberId) ?? message.author.memberId
+    const mappedSender = useSlackSender(orgId, message)
+    const displayMemberId = mappedSender ?? message.author.memberId
+    const name = message.author.slack
+        ? (mappedSender ? memberNames.get(mappedSender) ?? 'Rowboat member' : message.author.slack.name)
+        : memberNames.get(displayMemberId) ?? displayMemberId
     const viaAgent = message.author.actingMode !== 'direct'
     const avatarSize = 'xl'
     const gutter = 'w-9'
@@ -252,13 +276,14 @@ function MessageRowImpl({
     const deleted = !!message.deletedAt
     // A session's first message always shows its name line, where its pill sits (2026-11-06).
     const startsSession = !!message.session && message.threadRoot === undefined && !deleted
-    const continuation = groupedWithPrevious && !startsSession
+    const continuation = groupedWithPrevious && !startsSession && !message.author.slack
     // Unconfirmed sends (pending or failed) have no server id yet — nothing
     // can act on them either.
     const unconfirmed = !!message.pending || !!message.failed
     const canDelete = !!onDelete && !deleted && !unconfirmed && selfMemberId === message.author.memberId
     // Poll messages are immutable once posted (the org refuses too).
-    const canEdit = !!onEdit && !deleted && !unconfirmed && !message.poll && selfMemberId === message.author.memberId
+    const atWork = useThreadAtWork(thread?.rootMessageId ?? message.id)
+    const canEdit = !message.author.slack && !!onEdit && !deleted && !unconfirmed && !message.poll && selfMemberId === message.author.memberId
     // The inline editor: null = not editing. Images live beside the text, not
     // in it — the box edits prose while the embeds show as removable
     // thumbnails (the Slack model); split/joinImageEmbeds carry the round trip.
@@ -267,7 +292,8 @@ function MessageRowImpl({
     const [edit, setEdit] = useState<{ initial: string; text: string; images: ImageEmbed[]; baseline: string | null } | null>(null)
     // A long body shows collapsed until the reader asks (2026-10-25): its
     // summary when the author wrote one, else its first lines.
-    const [expanded, setExpanded] = useState(false)
+    const [expanded, setExpanded] = useState(!!expandLong)
+    useEffect(() => { setExpanded(!!expandLong) }, [expandLong])
     const long = isLongBody(message.body)
     const huddleCard = useHuddleCard(message)
     const collapsed = long && !expanded
@@ -321,8 +347,8 @@ function MessageRowImpl({
     const [selectionText, setSelectionText] = useState('')
     const copyToClipboard = (text: string) => {
         void navigator.clipboard.writeText(text).then(
-            () => toast('Copied', 'success'),
-            () => toast('Could not copy', 'error'),
+            () => toast.success('Copied'),
+            () => toast.error('Could not copy'),
         )
     }
 
@@ -349,35 +375,36 @@ function MessageRowImpl({
             onAnimationEnd={arriving && !entered ? (e) => { if (e.target === e.currentTarget) setEntered(true) } : undefined}
         >
             {continuation ? (
-                <span title={formatFullTimestamp(message.postedAt)} className={cn('shrink-0 pt-1 text-right text-xs leading-[22px] tabular-nums text-muted-foreground/0 group-hover/msg:text-muted-foreground', gutter)}>
+                <span title={formatFullTimestamp(message.postedAt)} className={cn('shrink-0 pt-1 text-right text-xs leading-[22px] tabular-nums text-transparent group-hover/msg:text-muted-foreground', gutter)}>
                     {!timeAside && formatFeedTime(message.postedAt).replace(/^Yesterday /, '')}
                 </span>
-            ) : (
-                <MemberProfilePopover id={message.author.memberId}>
-                    <button type="button" aria-label={`${name}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
-                        <MemberAvatar id={message.author.memberId} name={name} size={avatarSize} />
-                    </button>
+            ) : message.author.slack && !mappedSender ? <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm" title="Imported Slack profile">{name.slice(0, 1)}</span> : (
+                <MemberProfilePopover id={displayMemberId}>
+                    {/* Exception (kit/button): the author's avatar, the picture is the button. */}
+                    <Pressable aria-label={`${name}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
+                        <MemberAvatar id={displayMemberId} name={name} size={avatarSize} orgId={orgId} />
+                    </Pressable>
                 </MemberProfilePopover>
             )}
             <div className="min-w-0 flex-1">
                 {!continuation && (
                     <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                        <MemberProfilePopover id={message.author.memberId}>
-                            <button type="button" className="cursor-pointer text-base font-bold leading-[22px] text-foreground hover:underline">{name}</button>
-                        </MemberProfilePopover>
-                        <AgentMark id={message.author.memberId} />
+                        {message.author.slack ? <SlackProfile message={message} orgId={orgId} selfMemberId={selfMemberId} mappedMemberId={mappedSender} mappedName={name} /> : <MemberProfilePopover id={message.author.memberId}>
+                            <TextButton variant="inherit" className="cursor-pointer text-base font-bold leading-[22px]">{name}</TextButton>
+                        </MemberProfilePopover>}
+                        {!message.author.slack && <AgentMark id={message.author.memberId} />}
                         {viaAgent && (
                             canOpenResponseChat ? (
                                 // Your own Rowboat's post: the label is the subtle way in
                                 // to the run that wrote it (the ⋯ menu has it too).
-                                <button
-                                    type="button"
+                                <TextButton
+                                    variant="muted"
                                     onClick={() => onOpenResponseChat!(message)}
-                                    title="Open the agent chat that wrote this"
-                                    className="cursor-pointer text-muted-foreground hover:text-[var(--stream-link)] hover:underline"
+                                    tooltip="Open the agent chat that wrote this"
+                                    className="cursor-pointer"
                                 >
                                     via {message.author.agentName ?? 'agent'}{message.author.actingMode === 'scheduled' ? ', scheduled' : ''}
-                                </button>
+                                </TextButton>
                             ) : (
                                 <span className="text-muted-foreground">
                                     via {message.author.agentName ?? 'agent'}{message.author.actingMode === 'scheduled' ? ', scheduled' : ''}
@@ -399,22 +426,26 @@ function MessageRowImpl({
                             {edit.images.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-1 pt-1">
                                     {edit.images.map((img, i) => (
-                                        <span key={`${img.url}-${i}`} className="group/edit-thumb relative">
+                                        <span data-reveal-host="" key={`${img.url}-${i}`} className="relative">
                                             <img src={editThumbSrc(img.url)} alt={img.alt} title={img.alt} className="size-16 rounded-lg border border-border object-cover" />
-                                            <button
-                                                type="button"
-                                                onClick={() => setEdit({ ...edit, images: edit.images.filter((_, j) => j !== i) })}
-                                                aria-label={`Remove ${img.alt || 'image'}`}
-                                                className="absolute -right-1.5 -top-1.5 hidden rounded-full border border-border bg-background p-0.5 text-muted-foreground shadow-xs hover:text-foreground group-hover/edit-thumb:block"
-                                            >
-                                                <X className="size-3" />
-                                            </button>
+                                            <Reveal asChild>
+                                                <IconButton
+                                                    label={`Remove ${img.alt || 'image'}`}
+                                                    variant="overlay"
+                                                    size="xs"
+                                                    round
+                                                    onClick={() => setEdit({ ...edit, images: edit.images.filter((_, j) => j !== i) })}
+                                                    className="absolute -right-1.5 -top-1.5"
+                                                >
+                                                    <X />
+                                                </IconButton>
+                                            </Reveal>
                                         </span>
                                     ))}
                                 </div>
                             )}
                             <div className="flex items-center gap-2 px-2 pb-2 pt-1 text-sm">
-                                <span className="text-muted-foreground/70">Enter to save · Esc to cancel</span>
+                                <span className="text-muted-foreground">Enter to save · Esc to cancel</span>
                                 <Button variant="outline" size="sm" className="ml-auto" onClick={() => setEdit(null)}>Cancel</Button>
                                 <Button size="sm" disabled={!edit.text.trim() && edit.images.length === 0} onClick={commitEdit}>Save</Button>
                             </div>
@@ -438,6 +469,9 @@ function MessageRowImpl({
                     // A chart proposal's card (2026-12-01, "pods, org charts and tasks") replaces the
                     // body, which is Harbor's text for it, read by agents and older clients.
                     <ChartProposalCard proposal={message.chartProposal} />
+                ) : message.browserLogin ? (
+                    // The space's browser asking someone to sign in (2026-12-07); the body is its text for older clients.
+                    <BrowserLoginCard card={message.browserLogin} message={message} orgId={orgId} memberNames={memberNames} />
                 ) : message.poll ? (
                     // The card replaces the body — the body is the poll's
                     // markdown fallback for poll-blind clients, not content.
@@ -464,22 +498,23 @@ function MessageRowImpl({
                         ) : null}
                         {collapsed && !message.summary ? (
                             <div data-clamped className="relative max-h-[13.5rem] overflow-hidden">
-                                <SpaceMarkdown body={message.body} />
+                                {message.author.slack ? <SlackMessageBody body={message.body} /> : <SpaceMarkdown body={message.body} />}
                                 <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-background to-transparent" />
                             </div>
                         ) : !collapsed ? (
-                            <SpaceMarkdown body={message.body} />
+                            message.author.slack ? <SlackMessageBody body={message.body} /> : <SpaceMarkdown body={message.body} />
                         ) : null}
                         {long && (
-                            <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}
-                                className="mt-0.5 text-sm font-medium text-[var(--stream-link)] hover:underline">
+                            <TextButton variant="link" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}
+                                className="mt-0.5 text-sm font-medium">
                                 {expanded ? 'Show less' : 'Show more'}
-                            </button>
+                            </TextButton>
                         )}
                         {message.editedAt && (
-                            <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground/70">(edited)</span>
+                            <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground">(edited)</span>
                         )}
-                        {!collapsed && <MessageLinkPreview body={message.body} messageId={message.id} />}
+                        {!collapsed && !message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} />}
+                        {!collapsed && !message.author.slack && <MessageLinkPreview body={message.body} messageId={message.id} />}
                     </div>
                 )}
                 {!deleted && <MessageSecretsCard orgId={orgId} message={message} memberNames={memberNames} selfMemberId={selfMemberId} />}
@@ -487,17 +522,18 @@ function MessageRowImpl({
                     <div className="mt-0.5 flex items-center gap-2 text-sm text-destructive">
                         <span>Failed to send</span>
                         {onRetryFailed && (
-                            <button type="button" onClick={() => onRetryFailed(message)} className="font-medium underline hover:no-underline">
+                            <TextButton variant="inherit" onClick={() => onRetryFailed(message)} className="font-medium">
                                 Retry
-                            </button>
+                            </TextButton>
                         )}
                         {onDiscardFailed && (
-                            <button type="button" onClick={() => onDiscardFailed(message)} className="underline hover:no-underline">
+                            <TextButton variant="inherit" onClick={() => onDiscardFailed(message)}>
                                 Discard
-                            </button>
+                            </TextButton>
                         )}
                     </div>
                 )}
+                {!deleted && message.author.slack?.reactions?.length ? <SlackReactions message={message} onReact={onReact} /> : null}
                 {!deleted && !unconfirmed && !card && <InvocationLines messageId={message.id} />}
                 {!deleted && !unconfirmed && (
                     <ReactionChips
@@ -512,23 +548,30 @@ function MessageRowImpl({
                 )}
                 {thread && thread.replyCount > 0 && onOpenThread && (
                     // An explicit reply summary preserves the message as a reading surface.
-                    <button
-                        type="button"
+                    <RowButton
+                        selected={threadOpen}
                         onClick={() => onOpenThread(thread.rootMessageId)}
                         onMouseEnter={() => onPrefetchThread?.(thread.rootMessageId)}
                         data-open={threadOpen || undefined}
                         className={cn(
-                            'spaces-reply-link mt-1 flex w-fit max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-left text-sm',
+                            'spaces-reply-link mt-1 flex w-fit max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm',
                             thread.archived && 'opacity-60',
                         )}
                     >
-                        <MessageSquare className="size-3 text-muted-foreground" />
+                        {/* Who replied, as Slack shows it, in place of a speech-bubble icon (2026-12-12, Gagan in rowboat). */}
+                        <ReplyFaces ids={message.replyAuthors ?? []} nameOf={(id) => memberNames.get(id) ?? id} />
                         {thread.title && <span className="max-w-48 truncate font-semibold">{thread.title}</span>}
-                        <span className="font-semibold text-[var(--stream-link)]">
+                        {/* New replies are a red dot before the count, as iMessage, Linear and Discord mark unread (2026-12-12, Gagan in
+                            rowboat); a count pill and, before it, a red "New replies" read loud. The words stay for a screen reader. */}
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--stream-link)]">
+                            {thread.unreadCount > 0 && <span className="spaces-reply-new" role="img" aria-label={`${thread.unreadCount} new`} />}
                             {thread.replyCount} {thread.replyCount === 1 ? 'reply' : 'replies'}
                         </span>
-                        {thread.unreadCount > 0 && <span className="font-semibold text-destructive">New replies</span>}
-                        <span title={formatFullTimestamp(thread.lastActivityAt)} className="text-muted-foreground">Last reply {formatFeedTime(thread.lastActivityAt)}</span>
+                        {/* While an agent works in the thread, its status takes Last reply's place (2026-12-12, C2a in rowboat): one line, the message keeps its height. */}
+                        {atWork.length > 0
+                            ? <><span aria-hidden="true" className="-mx-0.5 text-ink-faint">·</span><AgentStatus invocation={atWork[0]!} name={memberNames.get(atWork[0]!.agentId) ?? 'The agent'} more={atWork.length - 1} /></>
+                            // Last reply only under the pointer, as Slack shows it (2026-12-12).
+                            : <span title={formatFullTimestamp(thread.lastActivityAt)} className="spaces-reply-last text-muted-foreground">Last reply {formatFeedTime(thread.lastActivityAt)}</span>}
                         {thread.archived && <span className="text-muted-foreground">archived</span>}
                         {thread.workingAgents.length > 0 && (
                             <span className="inline-flex items-center gap-1 text-muted-foreground">
@@ -541,42 +584,38 @@ function MessageRowImpl({
                             </span>
                         )}
                         <span className="flex-1" />
-                        {thread.unreadCount > 0 ? (
-                            <span className="size-1.5 rounded-full bg-foreground" />
-                        ) : (
-                            <ChevronRight className="spaces-reply-link-go size-3.5 text-muted-foreground" />
-                        )}
-                    </button>
+                        <CaretRight className="spaces-reply-link-go size-3.5 text-muted-foreground" />
+                    </RowButton>
                 )}
                 {thread && thread.replyCount === 0 && thread.workingAgents.length > 0 && onOpenThread && (
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <button
-                            type="button"
+                        <Button
+                            variant="outline"
+                            size="sm"
                             onClick={() => onOpenThread(thread.rootMessageId)}
-                            title="Open the thread"
-                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                            tooltip="Open the thread"
                         >
-                            <Loader2 className="size-3 animate-spin" /> Rowboat is working on a reply…
-                        </button>
+                            <Spinner size="xs" /> Rowboat is working on a reply…
+                        </Button>
                         {onOpenAgentChat && (
-                            <button
-                                type="button"
+                            <Button
+                                variant="outline"
+                                size="sm"
                                 onClick={() => onOpenAgentChat(thread.rootMessageId)}
-                                title="Open the agent chat for this run"
-                                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-sm font-medium text-[var(--stream-link)] hover:bg-accent/50"
+                                tooltip="Open the agent chat for this run"
                             >
                                 <MessageSquareText className="size-3" /> Open chat
-                            </button>
+                            </Button>
                         )}
                         {onStopAgent && !!selfMemberId && thread.workingAgents.includes(selfMemberId) && (
-                            <button
-                                type="button"
+                            <Button
+                                variant="destructive-ghost"
+                                size="sm"
                                 onClick={() => onStopAgent(thread.rootMessageId)}
-                                title="Stop your Rowboat"
-                                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-sm font-medium text-destructive hover:bg-destructive/10"
+                                tooltip="Stop your Rowboat"
                             >
                                 <Square className="size-2.5 fill-current" /> Stop
-                            </button>
+                            </Button>
                         )}
                     </div>
                 )}
@@ -587,91 +626,85 @@ function MessageRowImpl({
                 </span>
             )}
             {showActions && (
-                <div className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 rounded-lg border border-border bg-raised p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
+                <Card variant="toolbar" size="none" className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
                     {onReact && (
                         <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={setPickerOpen}>
-                            <button
-                                type="button"
-                                title="Add reaction"
-                                className={cn('inline-flex size-8 items-center justify-center rounded-md text-muted-foreground', ICON_HOVER)}
-                            >
-                                <SmilePlus className="size-3.5" />
-                            </button>
+                            <IconButton label="Add reaction" tooltip="Add reaction" size="md">
+                                <Smiley />
+                            </IconButton>
                         </ReactionPicker>
                     )}
+                    {/* Slack's bar, in Phosphor's icons (2026-12-12, Gagan in rowboat): react, reply in thread,
+                        forward, save, more, each a glyph with its tooltip. Until then Reply carried its label. */}
                     {onReplyInThread && (
-                        // Labelled, not icon-only: replying is THE core action
-                        // and a bare glyph made people hunt for it.
-                        <button
-                            type="button"
-                            title={inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
+                        <IconButton
+                            label={inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
+                            tooltip={inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
+                            size="md"
                             onClick={() => (thread && thread.replyCount > 0 && onOpenThread ? onOpenThread(thread.rootMessageId) : onReplyInThread(message))}
-                            className={cn('inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground', ICON_HOVER)}
                         >
-                            <MessageSquare className="size-3.5" />
-                            {thread && thread.replyCount > 0 ? 'Open' : 'Reply'}
-                        </button>
+                            <ChatCircleText />
+                        </IconButton>
                     )}
-                    {(onCopyLink || canDelete || canEdit || canQuote || canForward || canPin || canSave || canOpenResponseChat) && (
+                    {canForward && (
+                        <IconButton label="Forward message" tooltip="Forward message" size="md" onClick={() => onForward!(message)}>
+                            <ArrowBendUpRight />
+                        </IconButton>
+                    )}
+                    {canSave && (
+                        <IconButton label={saved ? 'Remove from saved' : 'Save for later'} tooltip={saved ? 'Remove from saved' : 'Save for later'} size="md" onClick={() => onToggleSave!(message)}>
+                            {saved ? <BookmarkSimpleFill className="text-[var(--stream-link)]" /> : <BookmarkSimple />}
+                        </IconButton>
+                    )}
+                    {(onCopyLink || canDelete || canEdit || canQuote || canPin || canOpenResponseChat || !!messageText) && (
                         <DropdownMenu onOpenChange={setMenuOpen}>
                             <DropdownMenuTrigger asChild>
-                                <button type="button" title="More" className={cn('inline-flex size-8 items-center justify-center rounded-md text-muted-foreground', ICON_HOVER)}>
-                                    <MoreHorizontal className="size-3.5" />
-                                </button>
+                                <IconButton label="More" tooltip="More" size="md">
+                                    <DotsThreeVertical />
+                                </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className={MENU_HIGHLIGHT}>
                                 {canOpenResponseChat && (
                                     <DropdownMenuItem onClick={() => onOpenResponseChat!(message)}>
-                                        <Bot className="size-3.5 mr-2" /> Open agent chat
+                                        <Robot className="size-4 mr-2" /> Open agent chat
                                     </DropdownMenuItem>
                                 )}
                                 {canQuote && (
                                     <DropdownMenuItem onClick={() => onQuoteReply!(message)}>
-                                        <Quote className="size-3.5 mr-2" /> Quote reply
-                                    </DropdownMenuItem>
-                                )}
-                                {canForward && (
-                                    <DropdownMenuItem onClick={() => onForward!(message)}>
-                                        <Forward className="size-3.5 mr-2" /> Forward message
+                                        <Quotes className="size-4 mr-2" /> Quote reply
                                     </DropdownMenuItem>
                                 )}
                                 {canPin && (
                                     <DropdownMenuItem onClick={() => onReact!(message, PIN_EMOJI)}>
-                                        {pinnedByMe ? <PinOff className="size-3.5 mr-2" /> : <Pin className="size-3.5 mr-2" />}
+                                        {pinnedByMe ? <PushPinSlash className="size-4 mr-2" /> : <PushPin className="size-4 mr-2" />}
                                         {pinnedByMe ? 'Unpin message' : 'Pin message'}
-                                    </DropdownMenuItem>
-                                )}
-                                {canSave && (
-                                    <DropdownMenuItem onClick={() => onToggleSave!(message)}>
-                                        {saved ? <BookmarkCheck className="size-3.5 mr-2" /> : <Bookmark className="size-3.5 mr-2" />}
-                                        {saved ? 'Remove from saved' : 'Save for later'}
                                     </DropdownMenuItem>
                                 )}
                                 {canEdit && (
                                     <DropdownMenuItem onClick={beginEdit}>
-                                        <Pencil className="size-3.5 mr-2" /> Edit message
+                                        <PencilSimple className="size-4 mr-2" /> Edit message
                                     </DropdownMenuItem>
                                 )}
                                 {messageText && (
                                     <DropdownMenuItem onClick={() => copyToClipboard(messageText)}>
-                                        <Copy className="size-3.5 mr-2" /> Copy message
+                                        <Copy className="size-4 mr-2" /> Copy message
                                     </DropdownMenuItem>
                                 )}
                                 {onCopyLink && (
                                     <DropdownMenuItem onClick={() => onCopyLink(message)}>
-                                        <LinkIcon className="size-3.5 mr-2" /> Copy link
+                                        <LinkSimple className="size-4 mr-2" /> Copy link
                                     </DropdownMenuItem>
                                 )}
                                 {!deleted && !unconfirmed && <CancelRequestItems messageId={message.id} />}
                                 {canDelete && (
                                     <DropdownMenuItem variant="destructive" onClick={() => onDelete!(message)}>
-                                        <Trash2 className="size-3.5 mr-2" /> Delete message
+                                        <Trash className="size-4 mr-2" /> Delete message
                                     </DropdownMenuItem>
                                 )}
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )}
-                </div>
+                </Card>
             )}
         </div>
     )
@@ -688,13 +721,13 @@ function MessageRowImpl({
             <ContextMenuContent className={cn('w-56', MENU_HIGHLIGHT)}>
                 {selectionText && (
                     <ContextMenuItem onSelect={() => copyToClipboard(selectionText)}>
-                        <Copy className="size-3.5 mr-2" /> Copy
+                        <Copy className="size-4 mr-2" /> Copy
                     </ContextMenuItem>
                 )}
                 {onReact && (
                     <ContextMenuSub>
                         <ContextMenuSubTrigger>
-                            <SmilePlus className="size-3.5 mr-2" /> Add reaction
+                            <Smiley className="size-4 mr-2" /> Add reaction
                         </ContextMenuSubTrigger>
                         <ContextMenuSubContent className={cn('w-auto p-1.5', MENU_HIGHLIGHT)}>
                             <div className="grid grid-cols-6 gap-0.5">
@@ -718,48 +751,48 @@ function MessageRowImpl({
                     <ContextMenuItem
                         onSelect={() => (thread && thread.replyCount > 0 && onOpenThread ? onOpenThread(thread.rootMessageId) : onReplyInThread(message))}
                     >
-                        <MessageSquare className="size-3.5 mr-2" /> {inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
+                        <ChatCircleText className="size-4 mr-2" /> {inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
                     </ContextMenuItem>
                 )}
                 {canQuote && (
                     <ContextMenuItem onSelect={() => onQuoteReply!(message)}>
-                        <Quote className="size-3.5 mr-2" /> Quote reply
+                        <Quotes className="size-4 mr-2" /> Quote reply
                     </ContextMenuItem>
                 )}
                 {canForward && (
                     <ContextMenuItem onSelect={() => onForward!(message)}>
-                        <Forward className="size-3.5 mr-2" /> Forward message
+                        <ArrowBendUpRight className="size-4 mr-2" /> Forward message
                     </ContextMenuItem>
                 )}
                 {onAskRowboat && (
                     <ContextMenuItem onSelect={() => onAskRowboat(message)}>
-                        <Bot className="size-3.5 mr-2" /> Ask @rowboat about this
+                        <Robot className="size-4 mr-2" /> Ask @rowboat-local about this
                     </ContextMenuItem>
                 )}
                 {canEdit && (
                     <ContextMenuItem onSelect={beginEdit}>
-                        <Pencil className="size-3.5 mr-2" /> Edit message
+                        <PencilSimple className="size-4 mr-2" /> Edit message
                     </ContextMenuItem>
                 )}
                 {messageText && (
                     <ContextMenuItem onSelect={() => copyToClipboard(messageText)}>
-                        <Copy className="size-3.5 mr-2" /> Copy message
+                        <Copy className="size-4 mr-2" /> Copy message
                     </ContextMenuItem>
                 )}
                 {onCopyLink && (
                     <ContextMenuItem onSelect={() => onCopyLink(message)}>
-                        <LinkIcon className="size-3.5 mr-2" /> Copy link
+                        <LinkSimple className="size-4 mr-2" /> Copy link
                     </ContextMenuItem>
                 )}
                 {canPin && (
                     <ContextMenuItem onSelect={() => onReact!(message, PIN_EMOJI)}>
-                        {pinnedByMe ? <PinOff className="size-3.5 mr-2" /> : <Pin className="size-3.5 mr-2" />}
+                        {pinnedByMe ? <PushPinSlash className="size-4 mr-2" /> : <PushPin className="size-4 mr-2" />}
                         {pinnedByMe ? 'Unpin message' : 'Pin message'}
                     </ContextMenuItem>
                 )}
                 {canSave && (
                     <ContextMenuItem onSelect={() => onToggleSave!(message)}>
-                        {saved ? <BookmarkCheck className="size-3.5 mr-2" /> : <Bookmark className="size-3.5 mr-2" />}
+                        {saved ? <BookmarkSimpleFill className="size-4 mr-2" /> : <BookmarkSimple className="size-4 mr-2" />}
                         {saved ? 'Remove from saved' : 'Save for later'}
                     </ContextMenuItem>
                 )}
@@ -767,7 +800,7 @@ function MessageRowImpl({
                     <>
                         {hasTopItems && <ContextMenuSeparator />}
                         <ContextMenuItem variant="destructive" onSelect={() => onDelete!(message)}>
-                            <Trash2 className="size-3.5 mr-2" /> Delete message
+                            <Trash className="size-4 mr-2" /> Delete message
                         </ContextMenuItem>
                     </>
                 )}
@@ -800,6 +833,19 @@ function threadRowEqual(a: ThreadRowData | null | undefined, b: ThreadRowData | 
  * compared prop — a thread index change reaches the row as a new `thread`
  * object, which re-renders it with fresh closures.
  */
+/** Up to three faces of the people and agents who replied, side by side as Slack has them; an agent is its orb. */
+function ReplyFaces({ ids, nameOf }: { ids: readonly string[]; nameOf: (id: string) => string }) {
+    const { byId } = useSpaceProfiles()
+    if (ids.length === 0) return <ChatCircleText className="size-4 text-muted-foreground" />
+    return (
+        <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5">
+            {ids.slice(0, 3).map((id) => byId.get(id)?.kind === 'agent'
+                ? <OrbFace key={id} id={id} name={nameOf(id)} className="size-5" />
+                : <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" agent={false} />)}
+        </span>
+    )
+}
+
 export const MessageRow = memo(MessageRowImpl, (prev: MessageRowProps, next: MessageRowProps) =>
     prev.message === next.message &&
     prev.continuation === next.continuation &&
@@ -812,6 +858,7 @@ export const MessageRow = memo(MessageRowImpl, (prev: MessageRowProps, next: Mes
     prev.threadOpen === next.threadOpen &&
     prev.inline === next.inline &&
     prev.timeAside === next.timeAside &&
+    prev.expandLong === next.expandLong &&
     prev.arriving === next.arriving &&
     prev.memberNames === next.memberNames &&
     prev.spaceNames === next.spaceNames &&
@@ -828,9 +875,9 @@ export function InlineCardHeader({ label, general, day, onClick }: { label: stri
     return (
         <div className="spaces-inline-card-header flex items-center gap-3">
             {onClick ? (
-                <button type="button" title="Open this thread" onClick={onClick} className="min-w-0 truncate text-left hover:[&>span]:text-[var(--stream-link)]">
+                <TextButton variant="inherit" tooltip="Open this thread" onClick={onClick} className="min-w-0 truncate">
                     {name}
-                </button>
+                </TextButton>
             ) : (
                 <span className="min-w-0 truncate">{name}</span>
             )}
@@ -849,13 +896,53 @@ export function CardDayLine({ label }: { label: string }) {
     )
 }
 
+// The day as a small bordered chip between two faint rules that fade toward
+// the edges (2026-12-11, "calm session view" in rowboat): the full-strength
+// rules stacked with the header's border into three lines in 60px. Scrolled
+// past, the same chip floats over the stream without its rules (FloatingDay).
 export function DayDivider({ label }: { label: string }) {
     return (
-        <div className="spaces-day-divider flex items-center gap-3">
-            {/* Spaces redesign (2026-10-21): hairlines and a quiet label — the pill read as a control. */}
-            <span className="h-px flex-1 bg-border" />
-            <span className="text-sm font-semibold text-muted-foreground">{label}</span>
-            <span className="h-px flex-1 bg-border" />
+        <div className="spaces-day-divider" data-day-divider={label}>
+            <span className="spaces-day-chip">{label}</span>
+        </div>
+    )
+}
+
+/**
+ * The day of the topmost row on screen, floating at the top of the stream once
+ * that day's divider has scrolled away (2026-12-11), as iMessage and Slack do.
+ * Reads the dividers' positions on scroll; hidden while another pill holds the
+ * top (the jump to unread).
+ */
+export function FloatingDay({ scrollRef, hidden = false }: { scrollRef: RefObject<HTMLElement | null>; hidden?: boolean }) {
+    const [label, setLabel] = useState<string | null>(null)
+    useEffect(() => {
+        const el = scrollRef.current
+        if (!el) return
+        let frame = 0
+        const measure = () => {
+            frame = 0
+            const top = el.getBoundingClientRect().top
+            let current: string | null = null
+            for (const divider of el.querySelectorAll<HTMLElement>('[data-day-divider]')) {
+                // Above the fold once its chip has gone under the floating one.
+                if (divider.getBoundingClientRect().bottom > top + 8) break
+                current = divider.dataset.dayDivider ?? null
+            }
+            setLabel(current)
+        }
+        const onScroll = () => { if (!frame) frame = requestAnimationFrame(measure) }
+        measure()
+        el.addEventListener('scroll', onScroll, { passive: true })
+        return () => {
+            el.removeEventListener('scroll', onScroll)
+            if (frame) cancelAnimationFrame(frame)
+        }
+    }, [scrollRef])
+    if (!label || hidden) return null
+    return (
+        <div className="spaces-floating-day" aria-hidden="true">
+            <span className="spaces-day-chip">{label}</span>
         </div>
     )
 }

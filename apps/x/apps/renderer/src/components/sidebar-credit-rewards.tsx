@@ -3,10 +3,13 @@
 import { useCallback, useState } from "react"
 import { Check, ChevronRight, Copy, Gift, UserPlus, X } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { useSidebar } from "@/components/ui/sidebar"
+import { Badge } from "@/components/kit/badge"
+import { Button, IconButton, RowButton } from "@/components/kit/button"
+import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from "@/components/kit/popover"
+import { useSidebar } from "@/components/kit/sidebar"
 import { CREDIT_ACTIVITY_ICONS, useCreditsState } from "@/hooks/use-credits-state"
 import { formatCreditsAsDollars, type CreditActivityCode } from "@x/shared/dist/credits.js"
+import { SectionTitle } from "@/components/kit/page"
 
 const DISMISSED_KEY = "rowboat.credit-rewards-card-dismissed"
 
@@ -87,21 +90,21 @@ export function SidebarCreditRewards({
     <div className="px-3 pt-2">
       <Popover open={open && !sidebarCollapsed} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button
+          <RowButton
             type="button"
-            className="flex w-full items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent/20 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/40"
+            className="flex items-center gap-2 px-3 py-2"
           >
             <Gift className="size-4 shrink-0 text-warning" />
             <div className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium text-sidebar-foreground">
                 Earn {formatCreditsAsDollars(remainingTotal)} in credits
               </span>
-              <span className="block text-2xs text-sidebar-foreground/60">
+              <span className="block text-2xs text-muted-foreground">
                 {earnedCount} of {totalCount} earned
               </span>
             </div>
-            <ChevronRight className="size-3 shrink-0 text-sidebar-foreground/50" />
-          </button>
+            <ChevronRight className="size-3 shrink-0 text-ink-faint" />
+          </RowButton>
         </PopoverTrigger>
         <PopoverContent side="top" align="start" sideOffset={10} className="w-80 p-0">
           <PopoverArrow className="fill-popover" />
@@ -111,27 +114,27 @@ export function SidebarCreditRewards({
                 <Gift className="size-4 text-warning" />
               </span>
               <div>
-                <h4 className="text-base font-semibold">Earn {formatCreditsAsDollars(remainingTotal)} in credits</h4>
+                <SectionTitle as="h4" size="sm">Earn {formatCreditsAsDollars(remainingTotal)} in credits</SectionTitle>
                 <p className="text-sm text-muted-foreground">
                   Try these firsts and we&apos;ll credit your account
                 </p>
               </div>
             </div>
-            <button
+            <IconButton
               type="button"
+              size="xs"
               onClick={handleDismiss}
-              className="rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-              aria-label="Dismiss earn-credits checklist"
+              label="Dismiss earn-credits checklist"
             >
               <X className="size-4" />
-            </button>
+            </IconButton>
           </div>
           <div className="p-2">
             {state.activities.map((activity) => {
               const Icon = CREDIT_ACTIVITY_ICONS[activity.code] ?? Gift
               const action = actionFor(activity.code)
               return (
-                <button
+                <RowButton
                   key={activity.code}
                   type="button"
                   disabled={activity.claimed || !action}
@@ -139,10 +142,7 @@ export function SidebarCreditRewards({
                     setOpen(false)
                     action?.()
                   }}
-                  className={cn(
-                    "group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left",
-                    activity.claimed ? "opacity-60" : "transition-colors hover:bg-accent/60",
-                  )}
+                  className="group flex items-center gap-2.5 px-2 py-1.5"
                 >
                   <div
                     className={cn(
@@ -164,15 +164,10 @@ export function SidebarCreditRewards({
                   >
                     {activity.title}
                   </span>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-full px-1.5 py-px text-xs font-medium tabular-nums",
-                      activity.claimed ? "text-muted-foreground" : "bg-muted text-foreground",
-                    )}
-                  >
+                  <Badge variant={activity.claimed ? "outline" : "neutral"} size="md" pill className="tabular-nums">
                     {activity.claimed ? "Earned" : `+${formatCreditsAsDollars(activity.credits)}`}
-                  </span>
-                </button>
+                  </Badge>
+                </RowButton>
               )
             })}
           </div>
@@ -197,30 +192,26 @@ export function SidebarCreditRewards({
                     {referral.claimsUsed} of {referral.maxClaims} joined
                   </span>
                 </div>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-1.5 py-px text-xs font-medium tabular-nums",
-                    inviteSlotsLeft === 0 ? "text-muted-foreground" : "bg-muted text-foreground",
-                  )}
-                >
+                <Badge variant={inviteSlotsLeft === 0 ? "outline" : "neutral"} size="md" pill className="tabular-nums">
                   {inviteSlotsLeft === 0
                     ? "Earned"
                     : `+${formatCreditsAsDollars(referral.referrerCredits)} each`}
-                </span>
+                </Badge>
               </div>
               {inviteSlotsLeft > 0 && (
                 <div className="mx-2 mb-1 flex items-center gap-2">
                   <code className="flex-1 truncate rounded-md bg-muted px-2 py-1 text-center font-mono text-sm tracking-wider">
                     {referral.code}
                   </code>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={copyInviteCode}
-                    className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                   >
-                    {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+                    {copied ? <Check className="size-3 text-success" /> : <Copy />}
                     {copied ? "Copied" : "Copy"}
-                  </button>
+                  </Button>
                 </div>
               )}
               {inviteSlotsLeft > 0 && (

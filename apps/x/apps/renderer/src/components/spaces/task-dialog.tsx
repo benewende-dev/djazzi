@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import { nameIn } from '@/components/spaces/task-actions'
 import { MemberPicker, TaskRefPicker } from '@/components/spaces/task-pickers'
 import type { TaskDraft } from '@/lib/spaces-tasks'
+import { Spinner } from '@/components/kit/page'
 
 // Opening a task (2026-12-01, "pods, org charts and tasks"; harbor spec §7
 // Tasks): what is wanted, what done looks like, who it is for, who checks
@@ -78,16 +79,16 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent size="lg">
                 <DialogHeader>
                     <DialogTitle>New task</DialogTitle>
                     <DialogDescription className="sr-only">{`Open a task in ${spaceLabel}.`}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-                    <Input autoFocus aria-label="Title" value={title} maxLength={200} placeholder="What needs doing?" className="h-10 text-base font-medium" onChange={(e) => { setTitle(e.target.value); setError(null) }} />
+                    <Input autoFocus aria-label="Title" value={title} maxLength={200} placeholder="What needs doing?" size="lg" onChange={(e) => { setTitle(e.target.value); setError(null) }} />
 
                     <Field label="Description" htmlFor="new-task-description">
-                        <Textarea id="new-task-description" value={description} maxLength={10000} rows={3} placeholder="What does done look like?" className="text-base" onChange={(e) => setDescription(e.target.value)} />
+                        <Textarea id="new-task-description" value={description} maxLength={10000} rows={3} placeholder="What does done look like?" onChange={(e) => setDescription(e.target.value)} />
                     </Field>
 
                     <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -100,7 +101,7 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
                     </div>
 
                     <Field label="Due" htmlFor="new-task-due">
-                        <Input id="new-task-due" type="date" value={due} className="h-8 w-auto self-start text-base" onChange={(e) => setDue(e.target.value)} />
+                        <Input id="new-task-due" type="date" value={due} size="md" className="w-auto self-start" onChange={(e) => setDue(e.target.value)} />
                     </Field>
 
                     <Field label="Part of">
@@ -117,7 +118,7 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
                         <Button type="submit" size="sm" disabled={!canCreate}>
-                            {busy && <Loader2 className="size-3.5 animate-spin" />}Create
+                            {busy && <Spinner size="sm" />}Create
                         </Button>
                     </DialogFooter>
                 </form>

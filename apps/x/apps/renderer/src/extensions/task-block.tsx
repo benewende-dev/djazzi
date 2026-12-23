@@ -1,7 +1,10 @@
 import { mergeAttributes, Node } from '@tiptap/react'
 import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
-import { CalendarClock, Loader2, X } from 'lucide-react'
+import { CalendarClock, X } from 'lucide-react'
 import { inlineTask } from '@x/shared'
+import { IconButton } from '@/components/kit/button'
+import { Spinner } from '@/components/kit/page'
+import { Reveal } from '@/components/kit/reveal'
 
 function formatDateTime(iso: string): string {
   const d = new Date(iso)
@@ -36,19 +39,23 @@ function TaskBlockView({ node, deleteNode }: { node: { attrs: Record<string, unk
 
   return (
     <NodeViewWrapper className="task-block-wrapper" data-type="task-block">
-      <div className="task-block-card">
-        <button
-          className="task-block-delete"
-          onClick={deleteNode}
-          aria-label="Delete task block"
-        >
-          <X size={14} />
-        </button>
+      <div data-reveal-host="" className="task-block-card">
+        <Reveal asChild>
+          <IconButton
+            variant="destructive-ghost"
+            size="sm"
+            className="absolute top-1.5 right-1.5 [.rich-markdown-viewer_&]:hidden"
+            onClick={deleteNode}
+            label="Delete task block"
+          >
+            <X size={14} />
+          </IconButton>
+        </Reveal>
         <div className="task-block-content">
           <span className="task-block-instruction"><span className="task-block-prefix">@rowboat</span> {instruction}</span>
           {processing && (
             <span className="task-block-schedule">
-              <Loader2 size={12} className="animate-spin" />
+              <Spinner size="xs" />
               processing…
             </span>
           )}

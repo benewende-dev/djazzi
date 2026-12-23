@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/components/kit/toast';
 
 // "Sign in with ChatGPT" state, modeled on useOAuth.ts but against the
 // dedicated chatgpt:* IPC surface: status is fetched on mount and re-derived
@@ -80,6 +80,7 @@ export function useChatGPT() {
     // settles the pending signIn invoke) — otherwise the next Sign In click
     // would join a dead attempt and never re-open the browser.
     window.ipc.invoke('chatgpt:cancelSignIn', null).catch((error) => {
+      // Best effort: the dead attempt times out on its own.
       console.error('Failed to cancel ChatGPT sign-in:', error);
     });
   }, []);

@@ -1,13 +1,13 @@
-@import "tailwindcss";
-@import "tw-animate-css";
-/* The theme: every colour and font the app draws. */
+/* Cascade layers (2026-12-11, "theme hygiene" in rowboat): the one order, stated
+   first in every stylesheet so it holds whichever loads first. See styles/theme.css. */
+@layer theme, base, vendor, components, utilities, overrides;
+/* Tailwind, the theme and the base styles: styles/theme.css is the one entry. */
 @import "./styles/theme.css";
 
 /* Required for Streamdown markdown rendering (bullet points, lists, etc.) */
 @source "../node_modules/streamdown/dist/*.js";
 
-@custom-variant dark (&:is(.dark *));
-
+@layer components {
 #root {
   width: 100%;
   height: 100vh;
@@ -57,15 +57,12 @@
   --gm-text: var(--foreground);
   --gm-text-strong: var(--foreground);
   --gm-text-muted: var(--muted-foreground);
-  --gm-text-faint: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));
-  --gm-text-body: color-mix(in oklab, var(--foreground) 88%, var(--background));
+  --gm-text-faint: var(--muted-foreground); /* the inbox's dates and headers are words: not fainter (2026-12-11) */
   --gm-border: var(--border);
-  --gm-border-strong: var(--input);
   --gm-accent: var(--primary);
   --gm-accent-hover: color-mix(in oklab, var(--primary) 90%, transparent);
   --gm-accent-glow: color-mix(in oklab, var(--primary) 40%, transparent);
   --gm-accent-fg: var(--primary-foreground);
-  --gm-icon-hover-bg: var(--accent);
   --gm-placeholder: var(--muted-foreground);
 
   display: flex;
@@ -100,70 +97,6 @@
   align-items: center;
   gap: 8px;
   margin-left: auto;
-}
-
-.gmail-search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: min(520px, 100%);
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  background: var(--gm-bg-input);
-  color: var(--gm-text-muted);
-}
-
-.gmail-search input {
-  flex: 1;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--gm-text);
-  font-size: var(--text-sm);
-  letter-spacing: 0.01em;
-}
-
-.gmail-search input::placeholder {
-  color: var(--gm-placeholder);
-}
-
-.gmail-search-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--gm-text-muted);
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.gmail-search-clear:hover {
-  background: var(--gm-icon-hover-bg);
-  color: var(--gm-text);
-}
-
-.gmail-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--gm-text-muted);
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.gmail-icon-button:hover {
-  background: var(--gm-icon-hover-bg);
-  color: var(--gm-text);
 }
 
 .gmail-list {
@@ -343,29 +276,6 @@
   visibility: hidden;
 }
 
-.gmail-row-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--gm-text-muted);
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.gmail-row-action:hover {
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
-}
-
-.gmail-row-action-danger:hover {
-  color: var(--destructive);
-}
-
 .gmail-row-shell:hover .gmail-row {
   background: var(--gm-bg-row-hover);
   box-shadow: none;
@@ -475,7 +385,7 @@
   margin-left: auto;
   padding: 1px 8px;
   border: 1px solid var(--gm-border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   color: var(--gm-text-faint);
   font-size: var(--text-xs);
   line-height: 16px;
@@ -519,62 +429,9 @@
   border-bottom: 1px solid var(--gm-border);
 }
 
-.gmail-category-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
-  border: 1px solid var(--gm-border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--gm-text-muted);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  line-height: 18px;
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.gmail-category-pill:hover {
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
-}
-
-.gmail-category-pill-active {
-  background: var(--gm-bg-row-selected);
-  border-color: var(--gm-accent);
-  color: var(--gm-text-strong);
-}
-
 .gmail-category-pill-count {
   color: var(--gm-text-faint);
   font-variant-numeric: tabular-nums;
-}
-
-.gmail-category-pill-archive {
-  margin-left: auto;
-  border-color: transparent;
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
-}
-
-.gmail-category-pill-archive:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-/* The category chip in the thread-detail toolbar is a button (dropdown trigger). */
-.gmail-category-chip {
-  flex-shrink: 0;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.gmail-category-chip:hover {
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
 }
 
 .gmail-detail {
@@ -692,27 +549,6 @@
   margin-bottom: 16px;
 }
 
-.gmail-thread-person {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border: 1px solid var(--gm-border);
-  border-radius: 999px;
-  background: var(--gm-bg-pill);
-  color: var(--gm-text-muted);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
-}
-
-.gmail-thread-person:hover {
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
-  border-color: var(--gm-border-strong);
-}
-
 .gmail-message-stack {
   display: flex;
   flex-direction: column;
@@ -732,19 +568,6 @@
   padding-top: 4px;
 }
 
-.gmail-message-header {
-  display: block;
-  width: 100%;
-  padding: 0;
-  margin: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
 .gmail-message-snippet {
   margin-top: 2px;
   color: var(--gm-text-muted);
@@ -752,10 +575,6 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.gmail-message:not(.gmail-message-expanded) .gmail-message-header:hover .gmail-message-from strong {
-  color: var(--gm-accent);
 }
 
 .gmail-message-avatar {
@@ -843,6 +662,8 @@
 
 .gmail-message-pre {
   margin: 0;
+  /* Exception (theme): an email's own default, as its HTML twin in email-view.tsx and
+     Gmail render one: Arial at 14px. */
   font: 14px/1.6 Arial, sans-serif;
   white-space: pre-wrap;
   word-wrap: break-word;
@@ -853,64 +674,12 @@
   color: var(--gm-text-muted);
 }
 
-.gmail-quote-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 8px;
-  height: 22px;
-  padding: 0 10px;
-  border: 1px solid var(--gm-border-strong);
-  border-radius: var(--radius-xs);
-  background: var(--gm-bg-pill);
-  color: var(--gm-text-muted);
-  font: inherit;
-  font-size: var(--text-sm);
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.gmail-quote-toggle:hover {
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
-  border-color: var(--gm-border-strong);
-}
-
-.gmail-quote-toggle[aria-expanded="true"] {
-  background: var(--gm-bg-row-selected);
-  color: var(--gm-accent);
-  border-color: var(--gm-accent);
-}
-
 .gmail-message-attachments {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 14px;
   max-width: 820px;
-}
-
-.gmail-attachment {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 320px;
-  padding: 6px 10px;
-  border: 1px solid var(--gm-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--gm-bg-pill);
-  color: var(--gm-text);
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.gmail-attachment:hover {
-  background: var(--gm-bg-pill-hover);
-  border-color: var(--gm-accent);
-  color: var(--gm-accent);
 }
 
 .gmail-attachment-name {
@@ -931,27 +700,6 @@
   display: flex;
   gap: 8px;
   margin: 20px 0 12px 40px;
-}
-
-.gmail-thread-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid var(--gm-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--gm-bg-pill);
-  color: var(--gm-text-body);
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
-}
-
-.gmail-thread-actions button:hover {
-  background: var(--gm-bg-pill-hover);
-  border-color: var(--gm-border-strong);
 }
 
 /* Email composer body — Tiptap content, styled to the app's design system. */
@@ -1037,39 +785,6 @@
   font-size: var(--text-sm);
 }
 
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-    scrollbar-width: thin;
-  }
-
-  body {
-    @apply bg-background text-foreground;
-    font-family: var(--font-ui);
-    text-rendering: optimizeLegibility;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: var(--scrollbar-track);
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: var(--radius-xs);
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--scrollbar-thumb-hover);
-  }
-}
-
 .rowboat-shell {
   background: var(--background);
 }
@@ -1116,6 +831,7 @@
 
 .rowboat-dock-badge-amber {
   background: var(--warning);
+  color: var(--warning-foreground);
 }
 
 .rowboat-dock-notification {
@@ -1125,7 +841,7 @@
   width: 6px;
   height: 6px;
   border: 1px solid var(--sidebar);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   box-sizing: content-box;
   z-index: 2;
 }
@@ -1135,7 +851,7 @@
 }
 
 .rowboat-dock-notification-alert {
-  background: var(--stream-alert);
+  background: var(--destructive);
 }
 
 .rowboat-dock-tip {
@@ -1213,14 +929,6 @@
   background: var(--sidebar);
 }
 
-.rowboat-quick-actions button {
-  min-height: 2rem;
-}
-
-.rowboat-quick-actions button svg {
-  color: color-mix(in oklab, var(--primary) 72%, var(--sidebar-foreground) 28%);
-}
-
 .rowboat-tabbar {
   background: var(--background);
 }
@@ -1235,26 +943,15 @@
   background: var(--ground);
   border-bottom-color: transparent;
 }
-.rowboat-shell[data-app-mode="spaces"] [data-slot="sidebar-inset"] { background: var(--ground); }
-
-/* A section's header row (see --rowboat-header). min-height, like the Spaces
-   header, so a row whose content wraps can still grow. */
-.rowboat-header {
-  min-height: var(--rowboat-header);
-}
 
 .rowboat-tab {
   min-height: 2.5rem;
   border-bottom: 1px solid transparent;
 }
 
-.rowboat-tab[class*="bg-background"] {
+/* The active tab: raised (bg-raised in tab-bar.tsx), underlined. */
+.rowboat-tab[data-active] {
   border-bottom-color: var(--primary);
-  background: var(--raised);
-  box-shadow: none;
-}
-
-.rowboat-composer-dock {
   box-shadow: none;
 }
 
@@ -1281,17 +978,7 @@
    MessageContent component classes (ai-elements/message.tsx) so callers can
    still opt out (e.g. transparent attachment-only messages). */
 
-/* Inside the ink-dark user bubble, inline code keeps the bubble's light ink
-   over a faint overlay — per the reference, not a light chip. Unlayered on
-   purpose: Streamdown puts bg-muted on inline code as a utility class, which
-   outranks any @layer components rule. */
-.is-user [data-slot="message-content"] code:not(pre code) {
-  background: color-mix(in srgb, var(--bubble-foreground) 9%, transparent);
-  color: inherit;
-}
-
 /* Markdown content base styles for Streamdown/MessageResponse */
-@layer components {
   /* Target elements inside MessageResponse wrapper */
   [data-slot="message-content"] ul,
   [data-slot="message-content"] ol {
@@ -1349,7 +1036,6 @@
   [data-slot="message-content"] th {
     @apply bg-muted font-semibold;
   }
-}
 
 /* Titlebar drag regions for frameless window */
 .titlebar-drag-region {
@@ -1419,13 +1105,12 @@
   0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--progress) 45%, transparent); }
   60%, 100% { box-shadow: 0 0 0 5px transparent; }
 }
-.code-working-dot {
+.working-dot {
   animation: code-dot-ripple 2.4s ease-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .code-working-dot { animation: none; }
+  .working-dot { animation: none; }
 }
-
 
 /* Code session empty state: the block cursor after the display line. A
    stepped blink like a real terminal's — it snaps, never fades. Reduced
@@ -1468,4 +1153,21 @@
 .caffeinate-steam path:nth-child(2) { animation-delay: -1.5s; }  /* right */
 @media (prefers-reduced-motion: reduce) {
   .caffeinate-steam path { animation: none; }
+}
+} /* @layer components */
+
+@layer overrides {
+/* Inside the ink-dark user bubble, inline code keeps the bubble's light ink
+   over a faint overlay — per the reference, not a light chip. In the
+   overrides layer: Streamdown puts bg-muted on inline code as a utility class,
+   which outranks the components layer. */
+.is-user [data-slot="message-content"] code:not(pre code) {
+  background: color-mix(in srgb, var(--bubble-foreground) 9%, transparent);
+  color: inherit;
+}
+}
+
+@layer overrides {
+/* In Spaces mode the content sits on the ground, over shadcn's SidebarInset and its bg-background. */
+.rowboat-shell[data-app-mode="spaces"] [data-slot="sidebar-inset"] { background: var(--ground); }
 }

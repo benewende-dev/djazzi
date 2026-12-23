@@ -7,9 +7,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+} from '@/components/kit/dialog'
+import { Button, Pressable } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Input } from '@/components/kit/input'
 import { cn } from '@/lib/utils'
 import { DECK_PALETTES, newDeckPptx, type DeckPalette } from '@x/shared/dist/pptx/new-deck.js'
 
@@ -41,8 +42,8 @@ function PaletteSwatch({
 }) {
   const s = palette.scheme
   return (
-    <button
-      type="button"
+    // Exception (kit/button): a palette swatch, its colours are the content.
+    <Pressable
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
@@ -50,6 +51,7 @@ function PaletteSwatch({
         selected ? 'border-primary ring-2 ring-primary/40' : 'border-border hover:border-primary/50',
       )}
     >
+      {/* Exception (kit/card): a miniature slide in the palette's own colours, the swatch's picture, not a card. */}
       <div
         className="flex h-14 flex-col justify-between rounded-md border border-border p-2"
         style={{ backgroundColor: `#${s.lt1}` }}
@@ -62,7 +64,7 @@ function PaletteSwatch({
         </div>
       </div>
       <div className="mt-1.5 text-sm font-medium">{palette.name}</div>
-    </button>
+    </Pressable>
   )
 }
 
@@ -156,7 +158,7 @@ export function NewPresentationDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent className="max-w-xl">
+      <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle>New presentation</DialogTitle>
           <DialogDescription>
@@ -186,9 +188,9 @@ export function NewPresentationDialog({
             <PaletteRow paletteId={paletteId} onSelect={setPaletteId} />
           </div>
           {error && (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-base text-destructive">
+            <Card tone="danger" size="sm" className="text-base text-destructive">
               {error}
-            </div>
+            </Card>
           )}
         </div>
 

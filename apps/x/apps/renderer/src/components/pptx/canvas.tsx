@@ -47,6 +47,7 @@ import {
   type TextOverlayHandle,
 } from './text-dom'
 import { TextEditOverlay } from './text-overlay'
+import { Badge } from '@/components/kit/badge'
 
 const PLACEHOLDER_META: Record<PlaceholderKind, { label: string; Icon: typeof ShapesIcon }> = {
   chart: { label: 'Chart', Icon: BarChart3Icon },
@@ -418,6 +419,7 @@ function TextShapeView({
       className="group/pptx-shape"
     >
       {isEmptyText(shape) ? (
+        // Exception (kit/reveal): a placeholder, not a control; selecting the shape shows it too.
         <span
           className={`select-none text-muted-foreground transition-opacity ${
             selected ? 'opacity-70' : 'opacity-0 group-hover/pptx-shape:opacity-50'
@@ -538,7 +540,7 @@ function SelectionFrame({
             top: `calc(${h.y * 100}% - 4px)`,
             cursor: h.cursor,
           }}
-          className="pointer-events-auto size-2 rounded-2xs border border-background bg-ring shadow-sm"
+          className="pointer-events-auto size-2 rounded-2xs border border-content-paper bg-ring shadow-sm"
         />
       ))}
     </div>
@@ -603,13 +605,12 @@ export const SlideThumbnail = memo(function SlideThumbnail({
     <div
       aria-hidden="true"
       // A slide is white paper in either appearance, as the deck's default
-      // page is; `light` makes the chrome drawn on it resolve the light roles
-      // (2026-12-07, consistent-ui theme).
-      className="light pointer-events-none select-none overflow-hidden bg-white"
+      // page is (2026-12-07, consistent-ui theme).
+      className="pointer-events-none select-none overflow-hidden bg-content-paper"
       style={{ width: widthPx, height: refH * zoom }}
     >
       <div
-        className="relative bg-white"
+        className="relative bg-content-paper"
         style={{
           width: refW,
           height: refH,
@@ -838,7 +839,7 @@ export function SlideCanvas({
       {scale > 0 && (
         <div
           // White paper in either appearance; see SlideThumbnail.
-          className="light relative overflow-hidden rounded-md bg-white shadow-2xl ring-1 ring-input"
+          className="relative overflow-hidden rounded-md bg-content-paper shadow-2xl ring-1 ring-input"
           style={{
             width: sizeEmu.w * scale,
             height: sizeEmu.h * scale,
@@ -898,10 +899,10 @@ export function SlideCanvas({
       )}
 
       {gesture?.moved && (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-md border border-border bg-background/90 px-2 py-1 text-xs tabular-nums text-muted-foreground shadow-sm backdrop-blur">
+        <Badge variant="overlay" size="md" className="pointer-events-none absolute bottom-3 left-1/2 z-30 -translate-x-1/2 tabular-nums">
           x {inches(gesture.rect.x)}″ · y {inches(gesture.rect.y)}″ · w {inches(gesture.rect.w)}″ · h{' '}
           {inches(gesture.rect.h)}″
-        </div>
+        </Badge>
       )}
     </div>
   )

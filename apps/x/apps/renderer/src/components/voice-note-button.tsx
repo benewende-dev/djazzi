@@ -2,12 +2,14 @@
 
 import * as React from "react"
 import { Mic, Square } from "lucide-react"
+import { IconButton } from "@/components/kit/button"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@/components/ui/tooltip"
-import { toast } from "@/lib/toast"
+} from "@/components/kit/tooltip"
+import { toast } from "@/components/kit/toast"
+import { sayFailed } from "@/lib/say-failed"
 
 async function transcribeWithDeepgram(audioBlob: Blob): Promise<string | null> {
   try {
@@ -143,8 +145,8 @@ path: ${relativePath}
             data: base64,
             opts: { encoding: 'base64' },
           })
-        } catch {
-          console.error('Failed to save audio file')
+        } catch (err) {
+          sayFailed('Could not save the voice note', err)
         }
 
         // Update note to show transcribing status
@@ -205,9 +207,9 @@ path: ${currentRelativePath}
           onNoteCreatedRef.current?.(currentNotePath)
 
           if (transcript) {
-            toast('Voice note transcribed', 'success')
+            toast.success('Voice note transcribed')
           } else {
-            toast('Transcription failed', 'error')
+            toast.error('Transcription failed')
           }
         }
       }
@@ -215,9 +217,9 @@ path: ${currentRelativePath}
       recorder.start()
       mediaRecorderRef.current = recorder
       setIsRecording(true)
-      toast('Recording started', 'success')
+      toast.success('Recording started')
     } catch {
-      toast('Could not access microphone', 'error')
+      toast.error('Could not access microphone')
     }
   }
 
@@ -231,24 +233,20 @@ path: ${currentRelativePath}
 
   if (!hasDeepgramKey) return null
 
-  const actionClass = "flex size-8 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
-  const iconClass = "text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-xs p-1.5 transition-colors"
-
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
-          type="button"
+        <IconButton
+          label={isRecording ? 'Stop recording' : 'New voice note'}
+          size={variant === 'action' ? 'lg' : 'md'}
           onClick={isRecording ? stopRecording : startRecording}
-          className={variant === 'action' ? actionClass : iconClass}
-          aria-label={isRecording ? 'Stop recording' : 'New voice note'}
         >
           {isRecording ? (
             <Square className="size-4 fill-destructive text-destructive animate-pulse" />
           ) : (
-            <Mic className="size-4" />
+            <Mic />
           )}
-        </button>
+        </IconButton>
       </TooltipTrigger>
       <TooltipContent side="bottom">
         {isRecording ? 'Stop Recording' : 'New Voice Note'}

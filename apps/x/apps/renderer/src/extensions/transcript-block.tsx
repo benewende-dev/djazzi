@@ -3,6 +3,7 @@ import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import { ChevronDown, FileText } from 'lucide-react'
 import { blocks } from '@x/shared'
 import { useState, useMemo } from 'react'
+import { RowButton } from '@/components/kit/button'
 
 interface TranscriptEntry {
   speaker: string
@@ -34,7 +35,7 @@ function speakerColor(speaker: string): string {
   for (let i = 0; i < speaker.length; i++) {
     hash = speaker.charCodeAt(i) + ((hash << 5) - hash)
   }
-  return `var(--identity-${(Math.abs(hash) % 8) + 1})`
+  return `var(--identity-${(Math.abs(hash) % 8) + 1}-ink)`
 }
 
 function TranscriptBlockView({ node, getPos, editor }: {
@@ -88,15 +89,15 @@ function TranscriptBlockView({ node, getPos, editor }: {
   return (
     <NodeViewWrapper className="transcript-block-wrapper" data-type="transcript-block">
       <div className="transcript-block-card" onMouseDown={(e) => e.stopPropagation()}>
-        <button
-          className="transcript-block-toggle"
+        <RowButton
+          className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground"
           onClick={(e) => { e.stopPropagation(); setExpanded(!expanded) }}
           onMouseDown={(e) => e.stopPropagation()}
         >
           <ChevronDown size={14} className={`transcript-block-chevron ${expanded ? 'transcript-block-chevron-open' : ''}`} />
           <FileText size={14} />
           <span>Raw transcript</span>
-        </button>
+        </RowButton>
         {expanded && (
           <div className="transcript-block-content">
             {entries.length > 0 ? (

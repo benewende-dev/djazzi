@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState, type ReactNode, type Ref } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { ChartCanvas, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
 import { useChartEditing } from '@/components/spaces/chart-edit'
 import { ChartPalette } from '@/components/spaces/chart-palette'
@@ -15,7 +15,8 @@ import {
     type DraftChart, type Gesture, type SpaceFacts,
 } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
+import { Spinner } from '@/components/kit/page'
 
 // The chart, edited in place (2026-12-02, Arjun: make the org chart editable
 // in place; a tree of positions with named teams the same day). The draft's
@@ -103,10 +104,10 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
         if (ops.length === 0) return
         try {
             await applyChart(org.id, ops)
-            toast('Undone', 'success')
+            toast.success('Undone')
             void refreshSpacesOrgs()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not undo that', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not undo that')
             void refreshChart(org.id)
         }
     }, [org.id])
@@ -116,13 +117,13 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
         try {
             const applied = await applyChart(org.id, ops)
             const said = spaces.describeChartOps(ops)
-            toast(`${said[0]!.toUpperCase()}${said.slice(1)} applied`, 'success', UNDO_MS, { label: 'Undo', onClick: () => void undo(before, next, applied) })
+            toast.success(`${said[0]!.toUpperCase()}${said.slice(1)} applied`, { duration: UNDO_MS, action: { label: 'Undo', onClick: () => void undo(before, next, applied) } })
             // A new team is a new space, and holders join channels: the listing learns them.
             void refreshSpacesOrgs()
             return true
         } catch (err) {
             // Harbor's own words, and the chart as Harbor has it.
-            toast(err instanceof Error ? err.message : 'Could not change the org chart', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change the org chart')
             void refreshChart(org.id)
             return false
         }
@@ -141,10 +142,10 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
     const act = useCallback((gesture: (draft: DraftChart) => Gesture): string | undefined => {
         const result = gesture(draft)
         if ('refused' in result) {
-            if (result.refused) toast(result.refused, 'info')
+            if (result.refused) toast(result.refused)
             return undefined
         }
-        if (result.note) toast(result.note, 'info')
+        if (result.note) toast(result.note)
         commit(result.draft)
         return result.id
     }, [draft, commit])
@@ -153,7 +154,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
     const create = useCallback((gesture: (draft: DraftChart) => Gesture): string | undefined => {
         const result = gesture(draft)
         if ('refused' in result) {
-            if (result.refused) toast(result.refused, 'info')
+            if (result.refused) toast(result.refused)
             return undefined
         }
         setStaged(diffChartOps(chart, result.draft))
@@ -196,7 +197,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
 
             {confirming && words && (
                 <Dialog open onOpenChange={(open) => { if (!open && !busy) setConfirming(null) }}>
-                    <DialogContent data-chart-confirm className="sm:max-w-lg">
+                    <DialogContent size="lg" data-chart-confirm>
                         <DialogHeader>
                             <DialogTitle>{words.title}</DialogTitle>
                             <DialogDescription>It is applied at once. Undo puts the chart back, but not who joined a channel, a manual copied or a task moved.</DialogDescription>
@@ -209,7 +210,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
                                 await send(confirming.draft, confirming.ops)
                                 setBusy(false)
                                 setConfirming(null)
-                            }}>{busy && <Loader2 className="size-3.5 animate-spin" />}{words.action}</Button>
+                            }}>{busy && <Spinner size="sm" />}{words.action}</Button>
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>
@@ -228,7 +229,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
                     onApplied={() => setProposing(null)}
                     onProposed={(spaceId) => {
                         setProposing(null)
-                        toast(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`, 'success')
+                        toast.success(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`)
                     }} />
             )}
         </div>

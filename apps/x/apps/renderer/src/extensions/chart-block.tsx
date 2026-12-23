@@ -10,6 +10,8 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
 import { CHART_SERIES } from '@/lib/chart-series'
+import { IconButton } from '@/components/kit/button'
+import { Reveal } from '@/components/kit/reveal'
 
 function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, unknown> }; deleteNode: () => void }) {
   const raw = node.attrs.data as string
@@ -105,14 +107,18 @@ function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
 
   return (
     <NodeViewWrapper className="chart-block-wrapper" data-type="chart-block">
-      <div className="chart-block-card">
-        <button
-          className="chart-block-delete"
-          onClick={deleteNode}
-          aria-label="Delete chart block"
-        >
-          <X size={14} />
-        </button>
+      <div data-reveal-host="" className="chart-block-card">
+        <Reveal asChild>
+          <IconButton
+            variant="destructive-ghost"
+            size="sm"
+            className="absolute top-1.5 right-1.5 z-[1] [.rich-markdown-viewer_&]:hidden"
+            onClick={deleteNode}
+            label="Delete chart block"
+          >
+            <X size={14} />
+          </IconButton>
+        </Reveal>
         {config.title && <div className="chart-block-title">{config.title}</div>}
         {renderChart()}
       </div>

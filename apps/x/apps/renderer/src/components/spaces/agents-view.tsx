@@ -1,22 +1,27 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Bot, Hash, KeyRound, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Input } from '@/components/ui/input'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/kit/input'
+import { Segmented } from '@/components/kit/segmented'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { DeleteAgentDialog } from '@/components/spaces/delete-agent-dialog'
 import { AccessBadge } from '@/components/spaces/agent-access'
 import { AgentsDialog, type AgentsDialogStart } from '@/components/spaces/agents-dialog'
 import { MemberAvatar } from '@/components/spaces/atoms'
+import { OrbFace } from '@/components/spaces/huddle-orb'
 import { isAgentOffline, refreshOrgRoster, useAgentsOnline, useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, agentLabel, kindInfo } from '@/lib/agent-kinds'
-import { initials } from '@/lib/spaces-presentation'
 import { isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
+import { IconButton, Pressable } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { SectionTitle, Page } from '@/components/kit/page'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { Reveal } from '@/components/kit/reveal'
 
 // Agents (2026-10-21): every agent in the org on one page — how many there
 // are, what each one is, who added it, and which of your spaces it is in.
@@ -27,29 +32,10 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 type Filter = 'all' | 'mine'
 
-// Theme by the app's class, not the OS: `[.dark_&]:`, never `dark:` (agent-setup.tsx).
-// Light (2026-10-21): a white page with grey-filled cards on a firm hairline,
-// so the cards read as objects, not outlines; dark keeps the softer hairline.
-// Faces are soft tints of the identity hues, not the stream's solid avatars.
-const PAGE = 'bg-background'
-const CARD = 'border-input bg-fill-soft shadow-xs [.dark_&]:border-border'
+// Light (2026-10-21): a white page with grey-filled cards, so the cards read
+// as objects, not outlines; since 2026-12-08 ("standardised components") they
+// are the kit's soft Card, and CARD_BG matches its fill.
 const CARD_BG = 'ring-fill-soft'
-const FACES = [
-    'bg-identity-1/15 text-identity-1',
-    'bg-identity-2/15 text-identity-2',
-    'bg-identity-3/15 text-identity-3',
-    'bg-identity-4/15 text-identity-4',
-    'bg-identity-5/15 text-identity-5',
-    'bg-identity-6/15 text-identity-6',
-    'bg-identity-7/15 text-identity-7',
-    'bg-identity-8/15 text-identity-8',
-] as const
-
-function faceClass(id: string): string {
-    let hash = 0
-    for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0
-    return FACES[Math.abs(hash) % FACES.length]!
-}
 
 export function AgentsView({ org }: { org: OrgWithSpaces }) {
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
@@ -102,35 +88,30 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
     )
 
     return (
-        <section aria-label="Agents" className={cn('flex min-w-0 flex-1 flex-col overflow-y-auto', PAGE)}>
-            <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-10">
-                <header className="flex flex-wrap items-end justify-between gap-4">
-                    <div className="min-w-0">
-                        <h1 className="flex items-baseline gap-2.5 text-3xl font-semibold tracking-tight">
-                            Agents
-                            <span className="text-lg font-normal tabular-nums text-muted-foreground">{agents.length}</span>
-                        </h1>
-                        <p className="mt-1 text-base text-ink-secondary">Every agent in {org.name}, what it runs on, and who added it.</p>
-                    </div>
-                    <Segmented
-                        label="Show"
-                        value={filter}
-                        onChange={setFilter}
-                        options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }]}
-                    />
-                </header>
+        <Page
+            label="Agents"
+            title="Agents"
+            count={agents.length}
+            description={`Every agent in ${org.name}, what it runs on, and who added it.`}
+            actions={
+                <Segmented
+                    label="Show"
+                    value={filter}
+                    onChange={setFilter}
+                    options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }]}
+                />
+            }
+        >
+            <Group title="Yours" count={mine.length}>
+                {mine.map(card)}
+                <NewAgentCard creates={creates} onNew={() => setDialog({ name: 'choose' })} />
+            </Group>
 
-                <Group title="Yours" count={mine.length}>
-                    {mine.map(card)}
-                    <NewAgentCard creates={creates} onNew={() => setDialog({ name: 'choose' })} />
+            {filter === 'all' && others.length > 0 && (
+                <Group title="Everyone else’s" count={others.length}>
+                    {others.map(card)}
                 </Group>
-
-                {filter === 'all' && others.length > 0 && (
-                    <Group title="Everyone else’s" count={others.length}>
-                        {others.map(card)}
-                    </Group>
-                )}
-            </div>
+            )}
 
             <AgentsDialog
                 org={org}
@@ -138,65 +119,34 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
                 onOpenChange={(open) => { if (!open) setDialog(null) }}
                 {...(dialog ? { start: dialog } : {})}
             />
-        </section>
+        </Page>
     )
 }
 
 function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
     return (
-        <section aria-label={title} className="mt-10">
-            <h2 className="mb-3 flex items-baseline gap-2 text-sm font-medium text-muted-foreground">
+        // The first group stays 40px under the title (2026-12-08): the Page's body starts mt-4 below it, and the two add up.
+        <section aria-label={title} className="mt-10 first:mt-6">
+            <SectionTitle size="label" className="mb-3 flex items-baseline gap-2">
                 {title}
-                {count > 0 && <span className="tabular-nums text-muted-foreground/70">{count}</span>}
-            </h2>
+                {count > 0 && <span className="tabular-nums text-muted-foreground">{count}</span>}
+            </SectionTitle>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">{children}</ul>
         </section>
     )
 }
 
-function Segmented<T extends string>({ label, value, onChange, options }: {
-    label: string
-    value: T
-    onChange: (value: T) => void
-    options: ReadonlyArray<{ value: T; label: string }>
-}) {
-    return (
-        <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg bg-muted p-0.5">
-            {options.map((o) => (
-                <button
-                    key={o.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === o.value}
-                    onClick={() => onChange(o.value)}
-                    className={cn(
-                        'rounded-md px-3 py-1 text-sm transition-colors',
-                        value === o.value
-                            ? 'bg-chip font-medium text-foreground shadow-xs'
-                            : 'text-muted-foreground hover:text-foreground',
-                    )}
-                >
-                    {o.label}
-                </button>
-            ))}
-        </div>
-    )
-}
-
-/** The agent's face: its initials in its color, with what it runs on in the corner. */
+/** The agent's face: its orb (2026-12-10, Gagan in rowboat: orbs everywhere), with what it runs on in the corner. */
 function AgentFace({ agent }: { agent: spaces.Member }) {
     const logo = kindInfo(agent.agentKind).logo
     return (
         <span className="relative inline-flex">
-            <span className={cn('inline-flex size-12 items-center justify-center rounded-full text-lg font-semibold select-none', faceClass(agent.id))}>
-                {initials(agent.displayName)}
-            </span>
-            {/* `[.dark_&]:`, not `dark:`: the app's theme class, not the OS setting (agent-setup.tsx). */}
+            <OrbFace id={agent.id} name={agent.displayName} className="size-12" />
             <span aria-hidden className={cn('absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-md bg-background ring-2', CARD_BG)}>
                 {logo ? (
                     <>
-                        <img src={logo.light} alt="" className="size-full [.dark_&]:hidden" />
-                        <img src={logo.dark} alt="" className="hidden size-full [.dark_&]:block" />
+                        <img src={logo.light} alt="" className="size-full dark:hidden" />
+                        <img src={logo.dark} alt="" className="hidden size-full dark:block" />
                     </>
                 ) : (
                     <Bot className="size-3.5 text-muted-foreground" />
@@ -244,7 +194,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
             await window.ipc.invoke('spaces:renameAgent', { orgId, agentId: agent.id, displayName: name })
             refreshOrgRoster(orgId)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not rename the agent', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not rename the agent')
         } finally {
             setPendingName(null)
         }
@@ -252,109 +202,116 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
     const shownName = pendingName ?? agent.displayName
 
     return (
-        <li
-            className={cn(
-                'group relative flex min-h-[188px] flex-col rounded-xl border p-4 transition-[border-color,box-shadow,transform] duration-150', CARD,
-                canOpen && 'hover:-translate-y-px hover:border-foreground/15 hover:shadow-md',
-            )}
-        >
-            {canOpen && !renaming && (
-                // The whole card opens the agent; the menu and rename sit above it.
-                <button type="button" aria-label={`Open ${shownName}`} onClick={onOpenSettings} className="absolute inset-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" />
-            )}
-            <div className="flex items-start justify-between gap-2">
-                <AgentFace agent={{ ...agent, displayName: shownName }} />
-                <div className="flex items-center gap-1">
-                {/* Channel or personal, on every agent with an owner (2026-10-27). */}
-                <AccessBadge agent={agent} {...(typeof owner === 'object' ? { ownerName: owner.name } : {})} />
-                {canOpen && (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <button
-                                type="button"
-                                aria-label={`${shownName} options`}
-                                className="relative z-10 -mr-1.5 -mt-1.5 rounded-md p-1.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
-                            >
-                                <MoreHorizontal className="size-4" />
-                            </button>
-                        </DropdownMenuTrigger>
-                        {/* Rename focuses its field: the menu must not pull focus back to its trigger as it closes. */}
-                        <DropdownMenuContent align="end" className="w-48" onCloseAutoFocus={(e) => { if (renamingRef.current) e.preventDefault() }}>
-                            {yours && (
-                                <DropdownMenuItem onSelect={() => window.setTimeout(startRename, 0)}>
-                                    <Pencil className="size-3.5" /> Rename
-                                </DropdownMenuItem>
-                            )}
-                            {canOpen && (
-                                <DropdownMenuItem onSelect={onOpenSettings}>
-                                    <KeyRound className="size-3.5" /> {yours ? 'Keys and setup' : 'Keys'}
-                                </DropdownMenuItem>
-                            )}
-                            {/* The one place an agent is deleted (2026-11-13). */}
-                            {canOpen && (
-                                <>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
-                                        <Trash2 className="size-3.5" /> Delete agent
+        <Card asChild variant="soft" interactive={canOpen}>
+            <li data-reveal-host=""
+                className={cn(
+                    'group relative flex min-h-[188px] flex-col transition-transform duration-150',
+                    canOpen && 'hover:-translate-y-px',
+                )}
+            >
+                {canOpen && !renaming && (
+                    // The whole card opens the agent; the menu and rename sit above it.
+                    // Exception (kit/button): a transparent hit area over a card in a grid, the card is the surface.
+                    <Pressable type="button" aria-label={`Open ${shownName}`} onClick={onOpenSettings} className="absolute inset-0 rounded-lg" />
+                )}
+                <div className="flex items-start justify-between gap-2">
+                    <AgentFace agent={{ ...agent, displayName: shownName }} />
+                    <div className="flex items-center gap-1">
+                    {/* Channel or personal, on every agent with an owner (2026-10-27). */}
+                    <AccessBadge agent={agent} {...(typeof owner === 'object' ? { ownerName: owner.name } : {})} />
+                    {canOpen && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Reveal asChild>
+                                    <IconButton
+                                        type="button"
+                                        label={`${shownName} options`}
+                                        className="relative z-10 -mr-1.5 -mt-1.5"
+                                    >
+                                        <MoreHorizontal />
+                                    </IconButton>
+                                </Reveal>
+                            </DropdownMenuTrigger>
+                            {/* Rename focuses its field: the menu must not pull focus back to its trigger as it closes. */}
+                            <DropdownMenuContent align="end" className="w-48" onCloseAutoFocus={(e) => { if (renamingRef.current) e.preventDefault() }}>
+                                {yours && (
+                                    <DropdownMenuItem onSelect={() => window.setTimeout(startRename, 0)}>
+                                        <Pencil className="size-3.5" /> Rename
                                     </DropdownMenuItem>
-                                </>
-                            )}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                )}
-                {canOpen && (
-                    <DeleteAgentDialog orgId={orgId} agent={agent} open={deleting} onOpenChange={setDeleting} />
-                )}
-                </div>
-            </div>
-
-            <div className="mt-5 min-w-0">
-                {renaming ? (
-                    <Input
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onBlur={() => void saveRename()}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') void saveRename()
-                            if (e.key === 'Escape') setRenaming(false)
-                        }}
-                        aria-label="Agent name"
-                        maxLength={128}
-                        autoFocus
-                        className="relative z-10 -mx-2 h-7 px-2 text-base font-medium"
-                    />
-                ) : (
-                    <div className="truncate text-base font-medium" title={shownName}>{shownName}</div>
-                )}
-                <div className="mt-0.5 truncate text-sm text-ink-secondary">
-                    {agentLabel(agent.agentKind, agent.agentConnection)}
-                    {offline && <span className="text-muted-foreground"> · Offline</span>}
-                </div>
-                {/* Its description, from its owner (2026-10-29). */}
-                {agent.title && <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}
-            </div>
-
-            <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-sm text-muted-foreground">
-                <span className="flex min-w-0 items-center gap-1.5">
-                    {owner === 'you' ? (
-                        <span>Yours</span>
-                    ) : owner === 'built-in' ? (
-                        <span>Built in</span>
-                    ) : (
-                        <>
-                            <MemberAvatar id={owner.id} name={owner.name} size="sm" agent={false} />
-                            <span className="truncate">{owner.name}</span>
-                        </>
+                                )}
+                                {canOpen && (
+                                    <DropdownMenuItem onSelect={onOpenSettings}>
+                                        <KeyRound className="size-3.5" /> {yours ? 'Keys and setup' : 'Keys'}
+                                    </DropdownMenuItem>
+                                )}
+                                {/* The one place an agent is deleted (2026-11-13). */}
+                                {canOpen && (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+                                            <Trash2 className="size-3.5" /> Delete agent
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     )}
-                </span>
-                <SpacesBadge names={spaceNames} />
-            </div>
-        </li>
+                    {canOpen && (
+                        <DeleteAgentDialog orgId={orgId} agent={agent} open={deleting} onOpenChange={setDeleting} />
+                    )}
+                    </div>
+                </div>
+
+                <div className="mt-5 min-w-0">
+                    {renaming ? (
+                        <Input
+                            variant="inline"
+                            size="sm"
+                            value={draft}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onBlur={() => void saveRename()}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') void saveRename()
+                                if (e.key === 'Escape') setRenaming(false)
+                            }}
+                            aria-label="Agent name"
+                            maxLength={128}
+                            autoFocus
+                            className="relative z-10 -mx-2 text-base font-medium"
+                        />
+                    ) : (
+                        <div className="truncate text-base font-medium" title={shownName}>{shownName}</div>
+                    )}
+                    <div className="mt-0.5 truncate text-sm text-ink-secondary">
+                        {agentLabel(agent.agentKind, agent.agentConnection)}
+                        {offline && <span className="text-muted-foreground"> · Offline</span>}
+                    </div>
+                    {/* Its description, from its owner (2026-10-29). */}
+                    {agent.title && <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}
+                </div>
+
+                <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-sm text-muted-foreground">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                        {owner === 'you' ? (
+                            <span>Yours</span>
+                        ) : owner === 'built-in' ? (
+                            <span>Built in</span>
+                        ) : (
+                            <>
+                                <MemberAvatar id={owner.id} name={owner.name} size="sm" agent={false} />
+                                <span className="truncate">{owner.name}</span>
+                            </>
+                        )}
+                    </span>
+                    <SpacesBadge names={spaceNames} />
+                </div>
+            </li>
+        </Card>
     )
 }
 
 function SpacesBadge({ names }: { names: string[] }) {
-    if (names.length === 0) return <span className="shrink-0 text-muted-foreground/70">No shared spaces</span>
+    if (names.length === 0) return <span className="shrink-0 text-muted-foreground">No shared spaces</span>
     return (
         <Tooltip>
             <TooltipTrigger asChild>
@@ -371,28 +328,28 @@ function SpacesBadge({ names }: { names: string[] }) {
 }
 
 /**
- * The card that adds one: New agent opens the dialog on its two doors, Create
- * a new agent and Bring an existing agent (2026-12-05); the chooser that asks
- * where it runs (2026-10-28) is behind Advanced setup there. No way to add a
- * bot from here or the chooser (2026-11-09, Arjun: remove bots).
+ * The card that adds one: New agent opens the dialog on its list of agents,
+ * each with the places it runs (2026-12-07, Arjun); the hint names those
+ * places. No way to add a bot from here (2026-11-09, Arjun: remove bots).
  */
 function NewAgentCard({ creates, onNew }: { creates: boolean; onNew: () => void }) {
-    // The ways the chooser offers, in its order: this computer on the desktop, Rowboat's only when the org has it.
+    // The places the agent list offers, in its order: this computer on the desktop, Rowboat's only when the org has it.
     const ways = [LOCAL_RUNTIME && 'on this computer', creates && 'run by Rowboat', 'one you already run'].filter(Boolean) as string[]
     const hint = ways.length === 1 ? 'Connect one you already run' : ways.length === 2 ? ways.join(' or ') : `${ways.slice(0, -1).join(', ')}, or ${ways.at(-1)}`
     return (
-        <li className="flex min-h-[188px] flex-col rounded-xl border border-dashed border-foreground/20 transition-colors hover:border-foreground/35 hover:bg-accent [.dark_&]:border-border [.dark_&]:hover:border-foreground/25">
-            <button
+        <li className="flex min-h-[188px] flex-col rounded-xl border border-dashed border-foreground/20 transition-colors hover:border-foreground/35 hover:bg-accent dark:border-border dark:hover:border-foreground/25">
+            {/* Exception (kit/button): the dashed card in the agents grid, the card is the surface. */}
+            <Pressable
                 type="button"
                 onClick={onNew}
-                className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl text-base text-muted-foreground transition-colors hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl text-base text-muted-foreground transition-colors hover:text-foreground"
             >
-                <span className="flex size-9 items-center justify-center rounded-full border border-foreground/15 bg-fill-soft [.dark_&]:border-border [.dark_&]:bg-transparent">
+                <span className="flex size-9 items-center justify-center rounded-full border border-foreground/15 bg-fill-soft dark:border-border dark:bg-transparent">
                     <Plus className="size-4" />
                 </span>
                 New agent
-                <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground/80">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
-            </button>
+                <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
+            </Pressable>
         </li>
     )
 }

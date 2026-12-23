@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type Ref } from 'react'
 import { Redo2, Undo2 } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
+import { Badge } from '@/components/kit/badge'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { ChartCanvas, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
 import { useChartEditing } from '@/components/spaces/chart-edit'
 import { ChartPalette } from '@/components/spaces/chart-palette'
@@ -19,7 +20,7 @@ import { noteChartProposal } from '@/lib/spaces-chart-proposals'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { memberLabel } from '@/lib/spaces-direct'
 import type { RailSelection } from '@/lib/spaces-selection'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 
 export { accepts } from '@/components/spaces/chart-edit'
 
@@ -80,12 +81,12 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
     const act = useCallback((gesture: (draft: DraftChart) => Gesture): string | undefined => {
         const result = gesture(draft)
         if ('refused' in result) {
-            if (result.refused) toast(result.refused, 'info')
+            if (result.refused) toast(result.refused)
             return undefined
         }
         const next = diffChartOps(chart, result.draft)
         changeDraft(org.id, (history) => pushHistory(history, next))
-        if (result.note) toast(result.note, 'info')
+        if (result.note) toast(result.note)
         return result.id
     }, [draft, chart, org.id])
 
@@ -112,7 +113,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         if (!self.memberId) return
         const template = spaces.chartTemplate(id, self.memberId)
         const taken = new Set([...draft.positions.map((p) => p.id), ...draft.teams.map((t) => t.id)])
-        if (template.some((op) => (op.op === 'create_position' || op.op === 'name_team') && op.ref !== undefined && taken.has(op.ref))) return toast('That template is already in this draft.', 'info')
+        if (template.some((op) => (op.op === 'create_position' || op.op === 'name_team') && op.ref !== undefined && taken.has(op.ref))) { toast('That template is already in this draft.'); return }
         changeDraft(org.id, (history) => pushHistory(history, [...history.ops, ...template]))
     }
 
@@ -151,14 +152,14 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
             </div>
 
             <footer aria-label="Draft" role="region" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-background px-4 py-2.5">
-                <span className="rounded-xs bg-[var(--stream-you-wash)] px-1.5 py-0.5 text-xs font-medium text-[var(--stream-you-ink)]">Draft</span>
+                <Badge variant="info" size="md">Draft</Badge>
                 <span data-draft-count className="text-base font-medium">{ops.length === 0 ? 'No changes yet' : count}</span>
                 {session.proposal && <span className="text-sm text-muted-foreground">from {members.get(session.proposal.by.memberId) ? memberLabel(members.get(session.proposal.by.memberId)!) : 'a member'}’s proposal</span>}
-                {problems.length > 0 && <button type="button" data-draft-problems onClick={() => setReviewing(true)} className="text-sm font-medium text-[var(--stream-alert)] hover:underline">{problems.length} {problems.length === 1 ? 'problem' : 'problems'}</button>}
+                {problems.length > 0 && <TextButton type="button" variant="destructive" data-draft-problems onClick={() => setReviewing(true)} className="text-sm font-medium">{problems.length} {problems.length === 1 ? 'problem' : 'problems'}</TextButton>}
                 <span className="text-sm text-muted-foreground">Nothing is sent until you {canApply ? 'apply' : 'propose'} it.</span>
                 <span className="min-w-0 flex-1" />
-                <Button variant="ghost" size="icon-sm" aria-label="Undo" title="Undo" disabled={session.history.past.length === 0} onClick={undo}><Undo2 className="size-3.5" /></Button>
-                <Button variant="ghost" size="icon-sm" aria-label="Redo" title="Redo" disabled={session.history.future.length === 0} onClick={redo}><Redo2 className="size-3.5" /></Button>
+                <IconButton size="lg" label="Undo" tooltip="Undo" disabled={session.history.past.length === 0} onClick={undo}><Undo2 className="size-3.5" /></IconButton>
+                <IconButton size="lg" label="Redo" tooltip="Redo" disabled={session.history.future.length === 0} onClick={redo}><Redo2 className="size-3.5" /></IconButton>
                 <Button variant="outline" size="sm" onClick={() => (ops.length === 0 && !session.proposal ? endDraft(org.id) : setDiscarding(true))}>Discard</Button>
                 <Button size="sm" disabled={ops.length === 0} onClick={() => setReviewing(true)}>{canApply ? 'Review and apply' : 'Review and propose'}</Button>
             </footer>
@@ -177,33 +178,26 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                         // Its card says so at once; the `chart_proposal` event says the same when it arrives.
                         if (session.proposal && self.memberId) noteChartProposal(org.id, { ...session.proposal, state: 'applied', decidedBy: { memberId: self.memberId, actingMode: 'direct' }, decidedAt: new Date().toISOString() })
                         endDraft(org.id)
-                        toast(`Applied: ${count}`, 'success')
+                        toast.success(`Applied: ${count}`)
                         // New teams are new spaces, and holders were added to others.
                         void refreshSpacesOrgs()
                     }}
                     onProposed={(spaceId) => {
                         endDraft(org.id)
-                        toast(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`, 'success')
+                        toast.success(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`)
                         onOpenSpace(spaceId)
                     }} />
             )}
 
             {dialogs}
 
-            <AlertDialog open={discarding} onOpenChange={setDiscarding}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Discard this draft?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {ops.length === 0 ? 'The proposal stays open on its card.' : `${count[0]!.toUpperCase()}${count.slice(1)} will be dropped. Nothing was sent, so the chart stays as it is${session.proposal ? ', and the proposal stays open on its card' : ''}.`}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Keep drafting</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => endDraft(org.id)}>Discard</AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={discarding}
+                onOpenChange={setDiscarding}
+                onConfirm={() => endDraft(org.id)}
+                title="Discard this draft?"
+                description={<>{ops.length === 0 ? 'The proposal stays open on its card.' : `${count[0]!.toUpperCase()}${count.slice(1)} will be dropped. Nothing was sent, so the chart stays as it is${session.proposal ? ', and the proposal stays open on its card' : ''}.`}</>}
+                confirmLabel="Discard"
+                cancelLabel="Keep drafting" destructive />
         </>
     )
 }

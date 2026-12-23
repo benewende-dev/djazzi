@@ -2,9 +2,9 @@ import { Bell, CreditCard, Download, LogOut, Monitor, Moon, Palette, Sun } from 
 import { useSyncExternalStore } from 'react'
 import { SpacesAccountMenu } from '@/components/spaces/account-menu'
 import { ACCOUNT_ROW } from '@/lib/spaces-account'
-import { Switch } from '@/components/ui/switch'
+import { Switch } from '@/components/kit/switch'
+import { IconButton, RowButton } from '@/components/kit/button'
 import { useTheme, type Theme } from '@/contexts/theme-context'
-import { cn } from '@/lib/utils'
 import { sessionEmail, signOut } from './account'
 import { ACCOUNT_URL, DEV_HARBOR } from './config'
 import { notificationState, subscribeNotificationState, turnOffNotifications, turnOnNotifications } from './notifications'
@@ -54,14 +54,14 @@ function ThemeRow() {
         <div className="flex items-center gap-2 px-2 py-1.5 text-base">
             <Palette className="size-4 text-muted-foreground" />
             <span className="flex-1">Theme</span>
+            {/* Exception (kit/card): the track of an icon-only radio group, a segmented control; kit Segmented shows labels and pressed buttons, not radios. */}
             <div role="radiogroup" aria-label="Theme" className="flex rounded-md border border-border p-0.5">
                 {THEMES.map(({ value, label, Icon }) => (
-                    <button key={value} type="button" role="radio" aria-checked={theme === value} aria-label={label} title={label}
+                    <IconButton key={value} type="button" role="radio" aria-checked={theme === value} label={label} tooltip={label}
                         onClick={() => setTheme(value)}
-                        className={cn('rounded-xs p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                            theme === value && 'bg-accent text-foreground')}>
-                        <Icon className="size-3.5" />
-                    </button>
+                        size="sm">
+                        <Icon />
+                    </IconButton>
                 ))}
             </div>
         </div>
@@ -83,9 +83,9 @@ export function WebAccount() {
                 </a>
                 {/* A dev Harbor has no session to end. */}
                 {!DEV_HARBOR && (
-                    <button type="button" onClick={signOut} className={ACCOUNT_ROW}>
+                    <RowButton type="button" onClick={signOut} className="flex items-center gap-2 px-2 py-1.5 text-base">
                         <LogOut className="size-4 text-muted-foreground" /> Sign out
-                    </button>
+                    </RowButton>
                 )}
             </SpacesAccountMenu>
     )

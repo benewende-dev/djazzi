@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Copy, Loader2 } from 'lucide-react'
+import { ArrowUpRight, Check, Copy } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { toast } from '@/lib/toast'
+import { Button, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { toast } from '@/components/kit/toast'
+import { Spinner } from '@/components/kit/page'
 
 // One-click ChatGPT sign-in for a hosted Codex (2026-12-05). It replaces typing
 // `codex login --device-auth` into the Terminal tab and then pressing Check
@@ -65,7 +67,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
             copy(signIn.code)
             open(signIn.url)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not start the sign-in', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not start the sign-in')
         } finally {
             setStarting(false)
         }
@@ -116,9 +118,9 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
         if (checking) return
         setChecking(true)
         try {
-            if (!(await check())) toast(`${agent.displayName} is not signed in to ChatGPT. Press Sign in with ChatGPT.`, 'error')
+            if (!(await check())) toast.error(`${agent.displayName} is not signed in to ChatGPT. Press Sign in with ChatGPT.`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not check the sign-in', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not check the sign-in')
         } finally {
             setChecking(false)
         }
@@ -127,7 +129,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
     if (plan && !device) {
         return (
             <Button size="sm" variant="outline" disabled={!ready || checking} onClick={() => void checkAgain()}>
-                {checking && <Loader2 className="size-3.5 animate-spin" />}
+                {checking && <Spinner size="sm" />}
                 Check again
             </Button>
         )
@@ -137,15 +139,16 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
         <>
             {!device && (
                 <Button size="sm" disabled={!ready || starting} onClick={() => void start()}>
-                    {starting && <Loader2 className="size-3.5 animate-spin" />}
+                    {starting && <Spinner size="sm" />}
                     {starting ? 'Starting…' : expired ? 'Get a new code' : 'Sign in with ChatGPT'}
                 </Button>
             )}
             {expired && !device && <p className="basis-full text-xs text-destructive">That code expired before the sign-in finished. Get a new one to try again.</p>}
             {device && (
-                <div role="region" aria-label="ChatGPT sign-in" className="flex basis-full flex-col gap-2 rounded-md border border-border bg-muted/40 p-3">
+                <Card role="region" aria-label="ChatGPT sign-in" variant="soft" size="sm" className="flex basis-full flex-col gap-2">
                     <p className="text-sm text-foreground">Sign in on the ChatGPT page and enter this code:</p>
                     <div className="flex flex-wrap items-center gap-2">
+                        {/* Exception (kit/card): the one-time code itself, a value to read and type like inline code, not a card. */}
                         <span aria-label="Sign-in code" className="rounded-md border border-border bg-background px-3 py-1.5 font-mono text-lg font-semibold tracking-widest text-foreground select-all">
                             {device.code}
                         </span>
@@ -158,13 +161,13 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
                         </Button>
                     </div>
                     <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Loader2 className="size-3 animate-spin" />
+                        <Spinner size="xs" />
                         Waiting for you to finish. {agent.displayName} switches to your plan on its own.
-                        <button type="button" className="ml-1 underline hover:text-foreground" onClick={() => setDevice(null)}>
+                        <TextButton type="button" variant="muted" className="ml-1" onClick={() => setDevice(null)}>
                             Cancel
-                        </button>
+                        </TextButton>
                     </p>
-                </div>
+                </Card>
             )}
         </>
     )

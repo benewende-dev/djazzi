@@ -1,7 +1,7 @@
 import { canActInSpace } from '@/lib/spaces-access'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { spaces } from '@x/shared'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { useSpaceAgentActivity } from '@/lib/spaces-agent-activity'
 import { applyReaction, mergeMessages, withArchived, withSession } from '@/lib/spaces-conventions'
@@ -522,7 +522,7 @@ export function failPendingStreamMessage(orgId: string, spaceId: string, pending
     const k = streamKey(orgId, spaceId)
     const state = streamState.get(k)
     if (!state?.messages.some((m) => m.id === pendingId)) {
-        if (body !== undefined) toast(`Could not send: “${excerptOf(body)}”`, 'error')
+        if (body !== undefined) toast.error(`Could not send: “${excerptOf(body)}”`)
         return
     }
     setStream(k, { messages: state.messages.map((m) => (m.id === pendingId ? { ...m, pending: false, failed: true } : m)) })
@@ -638,6 +638,10 @@ function wireBus(): void {
             const { rootMessageId, session } = frame.event
             const root = state.messages.find((m) => m.id === rootMessageId)
             if (root) updateStreamMessage(event.orgId, frame.spaceId, withSession(root, session))
+            // A root older than the loaded window lives in threadRoots; the rail
+            // labels it from there, so a rename must land there too (2026-12-08).
+            const folded = state.threadRoots.get(rootMessageId)
+            if (folded) setStream(k, { threadRoots: withThreadRoots(streamState.get(k)?.threadRoots ?? state.threadRoots, [withSession(folded, session)]) })
         } else if (frame.event.type === 'reaction') {
             // Fold the toggle into the message in place (thread panes refetch on
             // their own tick; the stream keeps its messages live here). The

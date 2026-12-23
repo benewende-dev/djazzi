@@ -187,7 +187,7 @@ describe('the mobile app', () => {
   // Control's sign-in server takes a phone's redirect only as RFC 8252 §7.1
   // describes it (control src/auth.ts, asAppRequest): reverse-domain, no `//`.
   it('finds Spaces on our own server', () => {
-    const e = mobilePlan().edits.find((x) => x.file.endsWith('spaces/account.tsx') && x.from.includes('SPACES_APEX'))!;
+    const e = mobilePlan().edits.find((x) => x.file.endsWith('spaces/endpoints.ts') && x.from.includes('SPACES_APEX'))!;
     expect(e.to).toBe("process.env.EXPO_PUBLIC_SPACES_APEX ?? 'https://spaces.djazzi.com';");
   });
 

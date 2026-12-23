@@ -1,7 +1,7 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { useSpaceAccess, canActInSpace } from '@/lib/spaces-access'
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, Link as LinkIcon, Loader2, PenTool, X } from 'lucide-react'
+import { Check, ChevronDown, Link as LinkIcon, PenTool, X } from 'lucide-react'
 import {
     CaptureUpdateAction,
     Excalidraw,
@@ -12,6 +12,8 @@ import {
     restoreElements,
     WelcomeScreen,
 } from '@excalidraw/excalidraw'
+// Exception (styles/theme.css, cascade layers): Excalidraw's CSS stays unlayered,
+// with our skin over it (whiteboard.css says why).
 import '@excalidraw/excalidraw/index.css'
 import './whiteboard.css'
 import type {
@@ -27,9 +29,12 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { avatarColorClass, blobAppUrl, fetchBlob } from '@/lib/spaces-presentation'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { createBoardSaver, type BoardSaver } from '@/lib/whiteboard-saver'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { useTheme } from '@/contexts/theme-context'
 import { useSpaceLive, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { LoadingState } from '@/components/kit/page'
 
 // A shared board (Excalidraw), synced Excalidraw's own way on top of the
 // spaces live channel: per-element last-writer-wins. Every element carries
@@ -506,9 +511,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
 
     if (load.phase === 'loading') {
         return (
-            <div className="flex-1 flex items-center justify-center gap-2 text-base text-muted-foreground">
-                <Loader2 className="size-3.5 animate-spin" /> Opening board…
-            </div>
+            <LoadingState align="center" label="Opening board…" className="flex-1 justify-center" />
         )
     }
 
@@ -517,13 +520,14 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
             <div className="flex-1 flex items-center justify-center p-8 text-center">
                 <div className="max-w-xs text-base text-muted-foreground">
                     <p>Could not open this board: {load.message}</p>
-                    <button
-                        type="button"
+                    <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => setRetryTick((t) => t + 1)}
-                        className="mt-3 rounded-md border border-border px-3 py-1 text-sm hover:bg-accent"
+                        className="mt-3"
                     >
                         Try again
-                    </button>
+                    </Button>
                 </div>
             </div>
         )
@@ -565,61 +569,60 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                 // person's cursor.
                 renderTopRightUI={() => (
                     <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            title="Copy board link"
-                            aria-label="Copy board link"
+                        <IconButton
+                            label="Copy board link"
+                            tooltip="Copy board link"
+                            variant="overlay"
+                            size="xl"
                             onClick={() => void copySpacesLink(spaces.assetUrl(org.address, space.id, boardId))}
-                            className="flex size-9 items-center justify-center rounded-lg border border-border bg-popover text-muted-foreground shadow-sm hover:bg-accent/50 hover:text-foreground"
                         >
                             <LinkIcon className="size-4" />
-                        </button>
-                        <button
-                            type="button"
-                            title="Close the board"
-                            aria-label="Close board"
+                        </IconButton>
+                        <IconButton
+                            label="Close board"
+                            tooltip="Close the board"
+                            variant="overlay"
+                            size="xl"
                             onClick={onClose}
-                            className="flex size-9 items-center justify-center rounded-lg border border-border bg-popover text-muted-foreground shadow-sm hover:bg-accent/50 hover:text-foreground"
                         >
                             <X className="size-4" />
-                        </button>
+                        </IconButton>
                         <Popover open={switcherOpen} onOpenChange={setSwitcherOpen}>
                             <PopoverTrigger asChild>
-                                <button
-                                    type="button"
-                                    title="Switch board"
-                                    className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-popover px-2.5 text-sm font-medium text-foreground shadow-sm hover:bg-accent/50"
+                                <Button
+                                    variant="outline"
+                                    size="lg"
+                                    tooltip="Switch board"
                                 >
                                     <PenTool className="size-3.5 text-muted-foreground" />
                                     <span className="max-w-40 truncate">{spaces.whiteboardDisplayName(boardPath)}</span>
                                     <ChevronDown className="size-3 text-muted-foreground" />
-                                </button>
+                                </Button>
                             </PopoverTrigger>
                             <PopoverContent align="end" sideOffset={6} className="w-60 p-1">
                                 <div className="max-h-64 overflow-y-auto">
                                     {allBoards.map((b) => (
-                                        <button
+                                        <RowButton
                                             key={b.id}
-                                            type="button"
+                                            selected={b.id === boardId}
                                             onClick={() => {
                                                 setSwitcherOpen(false)
                                                 if (b.id !== boardId) onSelectBoard(b.id)
                                             }}
-                                            className={cn(
-                                                'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
-                                                b.id === boardId ? 'font-medium text-foreground' : 'text-foreground/90 hover:bg-accent/50',
-                                            )}
+                                            className={cn('flex h-8 items-center gap-2 px-2 text-sm text-foreground', b.id === boardId && 'font-medium')}
                                         >
                                             <span className="flex-1 truncate">{spaces.whiteboardDisplayName(b.path)}</span>
                                             {b.id === boardId && <Check className="size-3.5 shrink-0 text-muted-foreground" />}
-                                        </button>
+                                        </RowButton>
                                     ))}
                                 </div>
                                 <div className="mt-1 border-t border-border pt-1">
-                                    <input
+                                    <Input
+                                        variant="inline"
+                                        size="md"
                                         disabled={!writable}
                                         placeholder="New board…"
-                                        className="h-8 w-full rounded-md bg-transparent px-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:bg-accent/30"
+                                        className="text-sm"
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter') submitNewBoard(e.currentTarget.value)
                                         }}
@@ -641,6 +644,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                         {initials(c.username)}
                                     </div>
                                 ))}
+                                {/* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */}
                                 {liveCollabs.length > 5 && (
                                     <div className="flex size-[1.6rem] items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground ring-2 ring-background">
                                         +{liveCollabs.length - 5}

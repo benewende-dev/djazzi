@@ -1,6 +1,6 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import { CHARTER_MAX, type Member, type Space } from '@rowboat/spaces-protocol';
 
 import { DriPicker } from '@/components/dri-picker';
@@ -10,6 +10,7 @@ import { friendlyError } from '@/lib/spaces/errors';
 import { markSpacesChanged, useOrg, useOrgClient } from '@/lib/spaces/invites';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { SkeletonRows } from '@/components/skeleton';
 
 // New space (2026-11-02, desktop's create form): a name and who can find it.
 // Private by default, as on desktop; open spaces show in Browse for everyone
@@ -117,7 +118,7 @@ export default function NewSpaceScreen() {
       </Group>
       {autonomous ? (
         roster === null ? (
-          <ActivityIndicator />
+          <SkeletonRows count={3} leading="avatar" label />
         ) : (
           <>
             <DriPicker members={roster} value={dri} onChange={setDri} footer="The agent joins the space when it is made." />

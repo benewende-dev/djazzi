@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import * as analytics from '@/lib/analytics'
 import { listNames } from '@/lib/spaces-invites'
@@ -119,7 +119,7 @@ export function InviteLinkPanel({ orgId, spaceIds }: { orgId: string; spaceIds: 
                     variant="outline"
                     disabled={state.kind !== 'ready'}
                     onClick={() => void copyLink(link)}
-                    className="min-w-24 rounded-md"
+                    className="min-w-24"
                 >
                     {copy === 'copied'
                         ? <><Check className="size-3.5 text-success" /> Copied</>

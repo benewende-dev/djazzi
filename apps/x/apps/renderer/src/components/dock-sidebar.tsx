@@ -3,7 +3,9 @@ import { SidebarChatContextMenu } from "./sidebar-chat-context-menu"
 "use client"
 
 import { Keys } from '@/components/keys'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
+import { Badge } from '@/components/kit/badge'
+import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { SHORTCUTS, type ShortcutKeys } from '@/lib/shortcuts'
 import { readLastSpace, resolveSpacesLocation } from '@/lib/spaces-navigation'
 
@@ -41,42 +43,34 @@ import { Bell,
 // Spaces and Chats use Phosphor's chat bubbles (2026-10-22: picked over
 // Lucide's squares after trying Phosphor across the whole sidebar).
 import { type IconProps } from "@phosphor-icons/react"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { ConfirmDialog } from "@/components/kit/confirm-dialog"
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from "@/components/ui/context-menu"
+} from "@/components/kit/context-menu"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+} from "@/components/kit/dropdown-menu"
 import {
   Popover,
   PopoverAnchor,
   PopoverContent,
-} from "@/components/ui/popover"
-import { Input } from "@/components/ui/input"
+} from "@/components/kit/popover"
+import { Input } from "@/components/kit/input"
 import { cn } from "@/lib/utils"
-import { toast } from "@/lib/toast"
+import { toast } from "@/components/kit/toast"
 import * as analytics from '@/lib/analytics'
 import { getPinnedApps, onPinnedAppsChanged, unpinApp } from "@/lib/pinned-apps"
 import { isOutOfCredits, CREDIT_EXHAUSTED_EVENT, CREDIT_REPLENISHED_EVENT } from "@/lib/credit-status"
 import { ProfileSettings } from "@/components/spaces/profile-settings"
+import { LoadingState, SectionTitle } from "@/components/kit/page"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { SPACES_ENABLED } from "@/lib/feature-flags"
 import { OrgMonogram, type SpaceSelection } from "@/components/spaces-view"
@@ -97,6 +91,8 @@ import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
 import { openPlans } from '@/lib/plans-window'
+import { sayFailed } from "@/lib/say-failed"
+import { Reveal } from "@/components/kit/reveal"
 
 // The app's left navigation collapsed to a slim icon rail (Notion/Linear
 // style): a full-height strip of the same monochrome glyphs the panel sidebar
@@ -128,7 +124,6 @@ const DOCK_SHORTCUTS: Record<string, ShortcutKeys | undefined> = {
   spaces: SHORTCUTS.spaces,
   settings: SHORTCUTS.settings,
 }
-const RAIL_BUTTON_PX = 32
 const RAIL_ICON_PX = 18
 
 /** The most recently opened space — App writes it on every space navigation;
@@ -495,7 +490,7 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
   return (
     <div className="max-h-80 overflow-y-auto p-2">
       {logLoading ? (
-        <div className="py-4 text-center text-sm text-muted-foreground">Loading…</div>
+        <LoadingState size="sm" align="center" />
       ) : logEvents.length === 0 ? (
         <div className="py-4 text-center text-sm text-muted-foreground">No recent activity.</div>
       ) : (
@@ -505,21 +500,16 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
               key={`${event.runId}-${event.ts}-${idx}`}
               className="flex items-start gap-2 rounded-xs px-2 py-1 text-sm hover:bg-accent"
             >
-              <span className="shrink-0 text-2xs leading-4 text-muted-foreground/70">
+              <span className="shrink-0 text-2xs leading-4 text-muted-foreground">
                 {formatEventTime(event.ts)}
               </span>
               <span className="shrink-0">
-                <span className={cn(
-                  "inline-block rounded-xs px-1 py-0.5 text-2xs font-medium leading-none",
-                  event.level === 'error' ? "bg-destructive/15 text-destructive" :
-                  event.level === 'warn' ? "bg-warning/15 text-warning" :
-                  "bg-muted text-muted-foreground"
-                )}>
+                <Badge variant={event.level === 'error' ? 'danger' : event.level === 'warn' ? 'warning' : 'neutral'}>
                   {SERVICE_LABELS[event.service]?.split(" ").slice(-1)[0] || event.service}
-                </span>
+                </Badge>
               </span>
               <div className="min-w-0 flex-1">
-                <p className="leading-4 text-foreground/80">{event.message}</p>
+                <p className="leading-4 text-ink-secondary">{event.message}</p>
                 {event.type === 'error' && (
                   <p
                     className="truncate text-xs leading-4 text-destructive/90"
@@ -731,8 +721,9 @@ export function DockSidebar({
       setLoggingIn(true)
       const result = await window.ipc.invoke('oauth:connect', { provider: 'rowboat' })
       if (!result.success) setLoggingIn(false)
-    } catch {
+    } catch (err) {
       setLoggingIn(false)
+      sayFailed('Could not sign in to Rowboat', err)
     }
   }, [])
 
@@ -886,7 +877,7 @@ export function DockSidebar({
     // stale ids in localStorage and must not eat pin slots.
     const activePinCount = pinnedChatIds.filter((id) => recentRuns.some((r) => r.id === id)).length
     if (!isPinned && activePinCount >= MAX_PINNED_CHATS) {
-      toast(`You can pin up to ${MAX_PINNED_CHATS} chats`, 'error')
+      toast.error(`You can pin up to ${MAX_PINNED_CHATS} chats`)
       return
     }
     const next = isPinned ? pinnedChatIds.filter((id) => id !== chatId) : [...pinnedChatIds, chatId]
@@ -928,6 +919,7 @@ export function DockSidebar({
       unread: spacesNotification.unread,
       forYou: spacesNotification.forYou,
     }).catch((error: unknown) => {
+      // Best effort: the badge catches up on the next change.
       console.warn('[dock-badge] Failed to sync unread counts:', error)
     })
     // No cleanup: retain the last badge when the main window closes.
@@ -1365,9 +1357,9 @@ export function DockSidebar({
         {onNewChat && (
           <Tooltip delayDuration={300}>
             <TooltipTrigger asChild>
-              <button type="button" aria-label="New chat" className="sb-square mb-2" onClick={() => { closeFlyouts(); onNewChat() }}>
+              <IconButton type="button" variant="outline" size="lg" label="New chat" className="mb-2" onClick={() => { closeFlyouts(); onNewChat() }}>
                 <SquarePen />
-              </button>
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={12} className="flex items-center gap-2">
               New chat <Keys keys={SHORTCUTS.newChat} tone="dark" />
@@ -1385,17 +1377,15 @@ export function DockSidebar({
           const item = row.item
           const Icon = item.icon
           const tile = (
-            <button
+            <IconButton
               key={item.key}
               type="button"
-              aria-label={item.label}
+              size="lg"
+              label={item.label}
               data-tour-id={item.tourId}
               data-active={item.running || undefined}
-              className={cn(
-                'rowboat-dock-tile relative flex shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65',
-                'hover:bg-accent hover:text-sidebar-foreground',
-              )}
-              style={{ width: RAIL_BUTTON_PX, height: RAIL_BUTTON_PX }}
+              aria-pressed={!!item.running}
+              className="relative"
               onMouseEnter={(e) => {
                 const r = e.currentTarget.getBoundingClientRect()
                 setHoverTip({ index: i, centerY: r.top + r.height / 2 })
@@ -1414,7 +1404,7 @@ export function DockSidebar({
                   aria-label={item.notification === 'alert' ? 'Unread Spaces activity for you' : 'Unread Spaces activity'}
                 />
               )}
-            </button>
+            </IconButton>
           )
           const menu = contextMenuFor(item.key)
           const wrapped = menu ? (
@@ -1437,12 +1427,13 @@ export function DockSidebar({
                   <Tooltip delayDuration={300}>
                     <TooltipTrigger asChild>
                       <DropdownMenuTrigger asChild>
-                        <button type="button" aria-label={`${accountName}: account and settings`} className={cn('sb-avatar-button', isSyncing && 'is-syncing')}>
+                        {/* Exception (kit/button): the account avatar is the content, and the button carries its syncing ring. */}
+                        <Pressable type="button" aria-label={`${accountName}: account and settings`} className={cn('sb-avatar-button', isSyncing && 'is-syncing')}>
                           <span className="sb-avatar" aria-hidden="true">
                             {accountInitial}
                             {(outOfCredits || hasOauthError) && <span className={cn('sb-avatar-flag', outOfCredits && 'is-alert')} />}
                           </span>
-                        </button>
+                        </Pressable>
                       </DropdownMenuTrigger>
                     </TooltipTrigger>
                     <TooltipContent side="right" sideOffset={12}>{accountName} · {settingsStatus}</TooltipContent>
@@ -1496,7 +1487,7 @@ export function DockSidebar({
             </PopoverAnchor>
             <PopoverContent side="right" align="end" sideOffset={16} className="w-96 p-0">
               <div className="border-b p-3">
-                <h4 className="text-base font-semibold">Sync Activity</h4>
+                <SectionTitle as="h4" size="sm">Sync activity</SectionTitle>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                   {isSyncing || hasServiceErrors ? syncStatusLabel : 'All services up to date'}
                 </p>
@@ -1565,7 +1556,8 @@ export function DockSidebar({
       )}
 
       {/* App switcher overlay (⌥/⌃ + Tab or `): a compact dark pill — same
-          icon scale as the rail, with only the selected item's name below. */}
+          icon scale as the rail, with only the selected item's name below.
+          Exception (kit/dialog): a switcher held open by the keys, not a dialog; a focus trap would take the keys it reads. */}
       {switcherOpen && (
         <div data-slot="dock-overlay" data-state="open" className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/20">
           <div className="flex flex-col items-center gap-2">
@@ -1595,7 +1587,8 @@ export function DockSidebar({
                 })()}
               </div>
             </div>
-            <div className="rounded-full bg-background/60 px-3 py-1 text-xs text-foreground/45 backdrop-blur-md">
+            {/* Exception (kit/badge): the switcher's key hint, a sentence on frosted glass, not a label. */}
+            <div className="rounded-full bg-background/60 px-3 py-1 text-xs text-muted-foreground backdrop-blur-md">
               hold ⌥ or ⌃, tap Tab or ` to cycle · release to switch · Esc to cancel
             </div>
           </div>
@@ -1603,54 +1596,30 @@ export function DockSidebar({
       )}
 
       {/* Chat pending delete confirmation */}
-      <AlertDialog open={!!deleteChatTarget} onOpenChange={(open) => { if (!open) setDeleteChatTarget(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete chat?</AlertDialogTitle>
-            <AlertDialogDescription>
-              &ldquo;{deleteChatTarget?.title}&rdquo; and its full history will be permanently deleted.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-on-color hover:bg-destructive/90"
-              onClick={() => {
+      <ConfirmDialog open={!!deleteChatTarget}
+          onOpenChange={(open) => { if (!open) setDeleteChatTarget(null) }}
+          onConfirm={() => {
                 if (deleteChatTarget) onDeleteRun?.(deleteChatTarget.id)
                 setDeleteChatTarget(null)
               }}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          title="Delete chat?"
+          description={<>&ldquo;{deleteChatTarget?.title}&rdquo; and its full history will be permanently deleted.</>}
+          confirmLabel="Delete"
+          destructive />
 
       {/* Remove-server confirm — hoisted to the root like delete-chat: the
           flyout it's triggered from can close underneath it. */}
-      <AlertDialog open={!!removeOrgTarget} onOpenChange={(open) => { if (!open) setRemoveOrgTarget(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove {removeOrgTarget?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This only removes the server from this device — you can rejoin with an invite link.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-on-color hover:bg-destructive/90"
-              onClick={() => {
+      <ConfirmDialog open={!!removeOrgTarget}
+          onOpenChange={(open) => { if (!open) setRemoveOrgTarget(null) }}
+          onConfirm={() => {
                 const target = removeOrgTarget
                 setRemoveOrgTarget(null)
                 if (target) void window.ipc.invoke('spaces:removeOrg', { orgId: target.id }).then(() => void refreshSpaces())
               }}
-            >
-              Remove
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          title={<>Remove {removeOrgTarget?.name}?</>}
+          description="This only removes the server from this device — you can rejoin with an invite link."
+          confirmLabel="Remove"
+          destructive />
 
       {/* Settings dialogs (main + a connections-tab shortcut) */}
       {availabilityOpen && <AvailabilitySettings onClose={() => setAvailabilityOpen(false)} />}
@@ -1701,16 +1670,16 @@ function ChatsFlyout({
 
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
-      <div className="flex items-center justify-between px-2 pb-2.5 pt-1">
-        <span className="text-sm font-bold text-foreground/70">Chats</span>
+      <div className="flex items-center justify-between px-2 pb-2.5 pt-1 text-sm">
+        <span className="text-sm font-bold text-ink-secondary">Chats</span>
         {onNewChat && (
-          <button
+          <TextButton
             type="button"
             onClick={onNewChat}
-            className="flex items-center gap-1 text-sm font-semibold text-link hover:text-link/80"
+            className="inline-flex items-center gap-1"
           >
             <SquarePen className="size-3" /> New chat
-          </button>
+          </TextButton>
         )}
       </div>
       {recentChats.length === 0 ? (
@@ -1719,11 +1688,13 @@ function ChatsFlyout({
         </div>
       ) : (
         recentChats.map((chat) => (
-          <div key={chat.id} className="group/chat-row relative">
+          <div data-reveal-host="" key={chat.id} className="group/chat-row relative">
             {renamingChatId === chat.id ? (
               <div className="flex h-9 items-center gap-2.5 rounded-lg px-2.5">
                 <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
-                <input
+                <Input
+                  variant="inline"
+                  size="xs"
                   autoFocus
                   value={renameDraft}
                   onChange={(e) => setRenameDraft(e.target.value)}
@@ -1738,7 +1709,7 @@ function ChatsFlyout({
                     }
                   }}
                   onBlur={() => commitRename(chat.id)}
-                  className="h-6 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 text-base outline-none focus:ring-1 focus:ring-ring"
+                  className="min-w-0 flex-1 text-base"
                 />
               </div>
             ) : (
@@ -1750,29 +1721,32 @@ function ChatsFlyout({
                   onRename={onRenameRun ? () => { setRenameDraft(chat.title || ''); setRenamingChatId(chat.id) } : undefined}
                   onRequestDelete={onRequestDelete ? () => onRequestDelete(chat.id, chat.title || '(Untitled chat)') : undefined}
                 >
-                  <button
+                  <RowButton
                     type="button"
                     onClick={() => onOpenRun?.(chat.id)}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-foreground/90 hover:bg-accent"
+                    className="flex items-center gap-2.5 px-2.5 py-2 text-sm text-foreground"
                   >
                     <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate pr-5">{chat.title || '(Untitled chat)'}</span>
                     {pinnedChatIds.includes(chat.id) && (
-                      <Pin className="size-3 shrink-0 text-muted-foreground/70 transition-opacity group-hover/chat-row:opacity-0" />
+                      <Pin className="size-3 shrink-0 text-muted-foreground transition-opacity group-hover/chat-row:opacity-0" />
                     )}
-                  </button>
+                  </RowButton>
                 </SidebarChatContextMenu>
                 {onRenameRun && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="Chat options"
-                        onClick={(e) => e.stopPropagation()}
-                        className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/chat-row:opacity-100 data-[state=open]:opacity-100"
-                      >
-                        <MoreVertical className="size-4" />
-                      </button>
+                      <Reveal asChild>
+                        <IconButton
+                          type="button"
+                          size="xs"
+                          label="Chat options"
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2"
+                        >
+                          <MoreVertical className="size-4" />
+                        </IconButton>
+                      </Reveal>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="right" align="start">
                       <DropdownMenuItem onClick={() => onTogglePin(chat.id)}>
@@ -1806,14 +1780,14 @@ function ChatsFlyout({
         ))
       )}
       {onOpenChatHistory && recentChats.length > 0 && (
-        <button
+        <RowButton
           type="button"
           onClick={onOpenChatHistory}
-          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground hover:bg-accent"
+          className="flex items-center gap-2.5 px-2.5 py-2 text-sm text-muted-foreground"
         >
           <ArrowUpRight className="size-4 shrink-0" />
           View all
-        </button>
+        </RowButton>
       )}
     </div>
   )
@@ -1846,26 +1820,26 @@ function SpacesFlyout({
 }) {
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
-      <div className="flex items-center justify-between px-2 pb-2.5 pt-1">
-        <span className="text-sm font-bold text-foreground/70">Spaces</span>
-        <button
+      <div className="flex items-center justify-between px-2 pb-2.5 pt-1 text-sm">
+        <span className="text-sm font-bold text-ink-secondary">Spaces</span>
+        <TextButton
           type="button"
           onClick={onAddOrg}
-          className="flex items-center gap-1 text-sm font-semibold text-link hover:text-link/80"
+          className="inline-flex items-center gap-1"
         >
           <Plus className="size-3" /> Add organization
-        </button>
+        </TextButton>
       </div>
       {loading ? (
-        <div className="px-2.5 pb-2 text-sm text-muted-foreground">Loading…</div>
+        <div className="px-2.5"><LoadingState size="sm" /></div>
       ) : orgs.length === 0 ? (
-        <button
+        <RowButton
           type="button"
           onClick={onAddOrg}
-          className="px-2.5 pb-2 text-left text-sm italic text-muted-foreground hover:text-foreground"
+          className="px-2.5 py-2 text-sm italic text-muted-foreground"
         >
           Create an organization or join one with an invite.
-        </button>
+        </RowButton>
       ) : (
         orgs.map((org) => (
           <FlyoutOrgRows
@@ -1907,10 +1881,10 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
     setSigningIn(true)
     try {
       await window.ipc.invoke('spaces:signInOrg', { orgId: org.id })
-      toast(`Signed back into ${org.name}`, 'success')
+      toast.success(`Signed back into ${org.name}`)
       onChanged()
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
+      toast.error(err instanceof Error ? err.message : 'Sign-in failed')
     } finally {
       setSigningIn(false)
     }
@@ -1927,7 +1901,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
       onChanged()
       onOpenSpace(org.id, space.id)
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not create the space', 'error')
+      toast.error(err instanceof Error ? err.message : 'Could not create the space')
     }
   }
 
@@ -1939,7 +1913,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
       await window.ipc.invoke('spaces:renameSpace', { orgId: org.id, spaceId, name })
       onChanged()
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not rename the space', 'error')
+      toast.error(err instanceof Error ? err.message : 'Could not rename the space')
     }
   }
 
@@ -1971,44 +1945,48 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         markSelfDirectUnsupported(org.id)
         setSelfUnsupported(true)
       }
-      toast(selfDirectFailureMessage(org.name, err), 'error')
+      toast.error(selfDirectFailureMessage(org.name, err))
     }
   }
 
   return (
     <>
-      <div className="group/org flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground" title={`You are ${org.memberId}`}>
+      <div data-reveal-host="" className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground" title={`You are ${org.memberId}`}>
         <OrgMonogram org={org} size="sm" />
         <span className="flex-1 truncate">{org.name}</span>
         {needsSignIn ? (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={() => void signInAgain()}
             disabled={signingIn}
-            className="rounded-sm border border-border bg-background px-1.5 py-px text-xs text-foreground/80 hover:bg-accent disabled:opacity-50"
-            title={`Session expired — ${org.authError}`}
+            tooltip={`Session expired — ${org.authError}`}
           >
             {signingIn ? 'Signing in…' : 'Sign in again'}
-          </button>
+          </Button>
         ) : org.error ? (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={onChanged}
-            className="rounded-sm border border-border bg-background px-1.5 py-px text-xs text-foreground/80 hover:bg-accent"
-            title={org.error}
+            tooltip={org.error}
           >
             Retry
-          </button>
+          </Button>
         ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Server options"
-              className="flex size-5 items-center justify-center rounded-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/org:opacity-100 data-[state=open]:opacity-100"
-            >
-              <MoreVertical className="size-3.5" />
-            </button>
+            <Reveal asChild>
+              <IconButton
+                type="button"
+                size="xs"
+                label="Server options"
+              >
+                <MoreVertical className="size-3.5" />
+              </IconButton>
+            </Reveal>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="start">
             <DropdownMenuItem onClick={() => setCreating(true)}>
@@ -2033,18 +2011,16 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         for (const [key, badge] of unread) if (key.startsWith(`${org.id}/`)) forYou += badge.forYou
         const active = activeSpace?.orgId === org.id && activeSpace.view === 'activity'
         return (
-          <button
+          <RowButton
             type="button"
             onClick={() => onOpenActivity(org.id)}
-            className={cn(
-              'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
-              active && 'bg-sidebar-accent',
-            )}
+            selected={active}
+            className="flex items-center gap-2.5 py-2 pl-5 pr-2.5 text-sm text-foreground"
           >
             <Bell className="size-3.5 shrink-0 text-muted-foreground" />
             <span className={cn('min-w-0 flex-1 truncate', forYou > 0 && !active && 'font-medium text-foreground')}>Activity</span>
             {!active && <UnreadBadge badge={{ unread: forYou, forYou }} />}
-          </button>
+          </RowButton>
         )
       })()}
       {org.spaces.filter((space) => !space.archived).map((space) => {
@@ -2054,9 +2030,10 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
           return (
             <div key={space.id} className="flex items-center gap-1 py-0.5 pl-5 pr-2">
               <Input
+                variant="inline"
+                size="sm"
                 autoFocus
                 value={renameValue}
-                className="h-7 text-sm"
                 onChange={(e) => setRenameValue(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void renameSpace(space.id)
@@ -2073,17 +2050,15 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         return (
           <ContextMenu key={space.id}>
             <ContextMenuTrigger asChild>
-              <button
+              <RowButton
                 type="button"
                 onClick={() => onOpenSpace(org.id, space.id)}
-                className={cn(
-                  'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
-                  active && 'bg-sidebar-accent',
-                )}
+                selected={active}
+                className="flex items-center gap-2.5 py-2 pl-5 pr-2.5 text-sm text-foreground"
               >
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !active && 'font-medium text-foreground')}>{space.name}</span>
                 {!active && <UnreadBadge badge={badge} />}
-              </button>
+              </RowButton>
             </ContextMenuTrigger>
             <ContextMenuContent>
               <ContextMenuItem
@@ -2099,18 +2074,18 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         )
       })}
       {org.spaces.length === 0 && !org.error && !creating && (
-        <button
+        <RowButton
           type="button"
           onClick={() => setCreating(true)}
-          className="flex w-full items-center gap-2 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-muted-foreground hover:bg-accent"
+          className="flex items-center gap-2 py-2 pl-5 pr-2.5 text-sm text-muted-foreground"
         >
           <Plus className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Create the first space</span>
-        </button>
+        </RowButton>
       )}
       {/* Direct messages — a DM is a space with a two-person roster; the row is the person. */}
       {directsOn && (
-        <div className="flex h-6 items-end pl-5 pr-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/70">
+        <div className="flex h-6 items-end pl-5 pr-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <span className="truncate">Direct messages</span>
         </div>
       )}
@@ -2120,15 +2095,13 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         const self = isSelfDirect(dm, org.memberId)
         const label = self ? selfName : profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.displayName ?? spaceDisplayName(org, dm)
         return (
-          <button
+          <RowButton
             key={dm.id}
             type="button"
             onClick={() => onOpenSpace(org.id, dm.id)}
             onMouseEnter={() => prefetchStream(org.id, dm.id)}
-            className={cn(
-              'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
-              active && 'bg-sidebar-accent',
-            )}
+            selected={active}
+            className="flex items-center gap-2.5 py-2 pl-5 pr-2.5 text-sm text-foreground"
           >
             <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={label} size="sm" className="size-4 rounded-xs text-2xs" />
             <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !active && 'font-medium text-foreground')}>
@@ -2136,34 +2109,34 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
               {self && <span className="ml-1.5 font-normal text-muted-foreground">you</span>}
             </span>
             {!active && <UnreadBadge badge={badge} direct />}
-          </button>
+          </RowButton>
         )
       })}
       {directsOn && !selfDm && (
-        <button
+        <RowButton
           type="button"
           onClick={() => void openSelf()}
           title={selfUnsupported
             ? `Notes to self need a newer server — ${org.name} hasn't been updated yet`
             : 'Notes to self — only you (and your agent) can see this'}
           className={cn(
-            'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
+            'flex items-center gap-2.5 py-2 pl-5 pr-2.5 text-sm text-foreground',
             selfUnsupported && 'opacity-50',
           )}
         >
           <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === org.memberId)?.avatarUrl} id={org.memberId} name={selfName} size="sm" className="size-4 rounded-xs text-2xs" />
           <span className="min-w-0 flex-1 truncate">{selfName}<span className="ml-1.5 font-normal text-muted-foreground">you</span></span>
-        </button>
+        </RowButton>
       )}
       {directsOn && (
-        <button
+        <RowButton
           type="button"
           onClick={() => setNewDirectOpen(true)}
-          className="flex w-full items-center gap-2 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-muted-foreground hover:bg-accent"
+          className="flex items-center gap-2 py-2 pl-5 pr-2.5 text-sm text-muted-foreground"
         >
           <Plus className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">New message</span>
-        </button>
+        </RowButton>
       )}
       <NewDirectDialog org={org} open={newDirectOpen} onOpenChange={setNewDirectOpen} onOpened={onOpenSpace} />
       {creating && (
@@ -2172,7 +2145,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             autoFocus
             value={newName}
             placeholder="Space name"
-            className="h-7 text-sm"
+            size="sm"
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void createSpace()

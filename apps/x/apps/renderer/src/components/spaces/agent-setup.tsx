@@ -1,10 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Check, Copy, ExternalLink, Hash, Loader2, Plug, Plus } from 'lucide-react'
+import { Check, Copy, ExternalLink, Hash, Plug, Plus } from 'lucide-react'
 import { refreshMembers } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { AgentSetup, Logo, SetupStep, SetupValue } from '@/lib/agent-kinds'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
+import { Segmented } from '@/components/kit/segmented'
+import { Button, TextButton } from '@/components/kit/button'
+import { Count } from '@/components/kit/badge'
 import { cn } from '@/lib/utils'
+import { Spinner } from '@/components/kit/page'
 
 // How to connect an agent with a new key (Harbor spec §8 Connectors,
 // 2026-09-30): the body of the Agents dialog's Connect screen. It renders the
@@ -21,12 +25,10 @@ export function AgentLogo({ logo, className }: { logo: Logo | undefined; classNa
             </span>
         )
     }
-    // `[.dark_&]:`, not `dark:`: index.css compiles `dark:` against the OS setting, App.css against the
-    // app's theme class, so `dark:` fires under a dark OS even when the app is light. This follows the app.
     return (
         <>
-            <img src={logo.light} alt="" className={cn('shrink-0 rounded-md [.dark_&]:hidden', className)} />
-            <img src={logo.dark} alt="" className={cn('hidden shrink-0 rounded-md [.dark_&]:block', className)} />
+            <img src={logo.light} alt="" className={cn('shrink-0 rounded-md dark:hidden', className)} />
+            <img src={logo.dark} alt="" className={cn('hidden shrink-0 rounded-md dark:block', className)} />
         </>
     )
 }
@@ -43,8 +45,10 @@ function shortened(text: string): string {
 function CopyButton({ text, label }: { text: string; label: string }) {
     const [copied, setCopied] = useState(false)
     return (
-        <button
+        <Button
             type="button"
+            variant="outline"
+            size="xs"
             aria-label={label}
             onClick={() =>
                 void navigator.clipboard.writeText(text).then(
@@ -52,14 +56,13 @@ function CopyButton({ text, label }: { text: string; label: string }) {
                         setCopied(true)
                         setTimeout(() => setCopied(false), 1500)
                     },
-                    () => toast('Could not copy', 'error'),
+                    () => toast.error('Could not copy'),
                 )
             }
-            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground hover:bg-accent"
         >
-            {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+            {copied ? <Check /> : <Copy />}
             {copied ? 'Copied' : 'Copy'}
-        </button>
+        </Button>
     )
 }
 
@@ -90,6 +93,7 @@ function CodeBlock({ text, caption, label, secret }: { text: string; caption: st
 /** One value to paste (a key, an address), with Copy beside it and what it is before it. */
 export function CopyField({ value }: { value: SetupValue }) {
     return (
+        // Exception (kit/card): a one-line code block, CodeBlock's sibling, not a card.
         <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-muted/50 py-1 pr-1 pl-3">
             {value.label && <span className="shrink-0 font-mono text-xs text-muted-foreground">{value.label}</span>}
             <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{value.secret ? shortened(value.text) : value.text}</code>
@@ -98,14 +102,19 @@ export function CopyField({ value }: { value: SetupValue }) {
     )
 }
 
-function Step({ n, title, note, children }: { n: number; title: string; note?: string; children?: ReactNode }) {
+function Step({ n, title, note, link, children }: { n: number; title: string; note?: string; link?: SetupStep['link']; children?: ReactNode }) {
     return (
         <li className="flex min-w-0 gap-3">
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">{n}</span>
+            <Count variant="muted" size="md" value={n} />
             <div className="flex min-w-0 flex-1 flex-col gap-1.5 pb-1">
                 {/* The same heading and note sizes as every agent-page section (ScreenHeader, 2026-11-13). */}
                 <div className="text-base font-semibold text-foreground">{title}</div>
                 {note && <div className="text-sm leading-snug text-muted-foreground">{note}</div>}
+                {link && (
+                    <TextButton type="button" variant="muted" onClick={() => window.open(link.url, '_blank')} className="inline-flex items-center gap-1 self-start">
+                        {link.label} <ExternalLink className="size-3" />
+                    </TextButton>
+                )}
                 {children}
             </div>
         </li>
@@ -144,9 +153,9 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
             await window.ipc.invoke('spaces:addMembers', { orgId: org.id, spaceId, memberIds: [agentId] })
             refreshMembers(org.id, spaceId, { force: true })
             setInSpaces((prev) => ({ agentId, ids: new Set([...(prev?.agentId === agentId ? prev.ids : []), spaceId]) }))
-            toast(`Added ${agentName} to #${spaceName}`, 'success')
+            toast.success(`Added ${agentName} to #${spaceName}`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : `Could not add ${agentName}`, 'error')
+            toast.error(err instanceof Error ? err.message : `Could not add ${agentName}`)
         } finally {
             setAdding(null)
         }
@@ -163,15 +172,16 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
                         {added ? (
                             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" /> Added</span>
                         ) : (
-                            <button
+                            <Button
                                 type="button"
+                                variant="outline"
+                                size="xs"
                                 aria-label={`Add ${agentName} to #${space.name}`}
                                 disabled={!known || adding !== null}
                                 onClick={() => void add(space.id, space.name)}
-                                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
                             >
-                                {adding === space.id ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />} Add
-                            </button>
+                                {adding === space.id ? <Spinner size="xs" /> : <Plus />} Add
+                            </Button>
                         )}
                     </li>
                 )
@@ -232,7 +242,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
     if (!homeReady) {
         return (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-                <Loader2 className="size-3.5 animate-spin" /> Preparing the {kind.label} setup…
+                <Spinner size="sm" /> Preparing the {kind.label} setup…
             </div>
         )
     }
@@ -242,27 +252,12 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
     return (
         <div className="flex min-w-0 flex-col gap-3">
             {routes.length > 1 && (
-                <div role="radiogroup" aria-label="How to set it up" className="flex gap-1 self-start rounded-lg bg-muted p-0.5">
-                    {routes.map((r) => (
-                        <button
-                            key={r.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={r.id === route.id}
-                            onClick={() => setRouteId(r.id)}
-                            className={cn(
-                                'rounded-md px-2.5 py-1 text-sm',
-                                r.id === route.id ? 'bg-background font-medium text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                            )}
-                        >
-                            {r.label}
-                        </button>
-                    ))}
-                </div>
+                <Segmented className="self-start" label="How to set it up" value={route.id} onChange={setRouteId}
+                    options={routes.map((r) => ({ value: r.id, label: r.label }))} />
             )}
             <ol className="flex min-w-0 flex-col gap-4">
                 {route.steps.map((step, i) => (
-                    <Step key={`${route.id}-${i}`} n={i + 1} title={step.title} {...(step.note ? { note: step.note } : {})}>
+                    <Step key={`${route.id}-${i}`} n={i + 1} title={step.title} {...(step.note ? { note: step.note } : {})} {...(step.link ? { link: step.link } : {})}>
                         <StepBody step={step} />
                     </Step>
                 ))}
@@ -275,13 +270,14 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
             <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>Long values are shortened on screen; Copy copies them in full.</span>
                 {kind.docsUrl && (
-                    <button
+                    <TextButton
                         type="button"
+                        variant="muted"
                         onClick={() => window.open(kind.docsUrl, '_blank')}
-                        className="inline-flex shrink-0 items-center gap-1 underline-offset-2 hover:text-foreground hover:underline"
+                        className="inline-flex shrink-0 items-center gap-1"
                     >
                         {kind.label} setup docs <ExternalLink className="size-3" />
-                    </button>
+                    </TextButton>
                 )}
             </div>
         </div>

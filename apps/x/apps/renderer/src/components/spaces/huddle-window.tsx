@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
-// The app's theme tokens and base styles: this window loads only index.css otherwise.
+import { useEffect, useMemo, useRef, useState } from 'react'
+// Tailwind, the theme and the base styles, for the huddle's own window.
 import '@/App.css'
 import '@/styles/huddle.css'
 import { AnimatePresence } from 'motion/react'
 import { AudioLines, ChevronDown } from 'lucide-react'
 import { sameTask, transcriptText, type HuddleExtract, type HuddleLine, type HuddleLiveTask, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
-import { Button } from '@/components/ui/button'
-import { Toaster } from '@/components/ui/sonner'
+import { Button, RowButton } from '@/components/kit/button'
+import { Segmented } from '@/components/kit/segmented'
+import { Toaster } from '@/components/kit/toast'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleCall } from '@/components/spaces/huddle-call'
 import { HuddleLiveCall } from '@/components/spaces/huddle-live-call'
-import { HuddleOrb } from '@/components/spaces/huddle-orb'
+import { HuddleOrb, OrbFace } from '@/components/spaces/huddle-orb'
 import { HuddleStep, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleReview, type HuddleDraft } from '@/components/spaces/huddle-review'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
@@ -18,8 +19,7 @@ import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
 import { postHuddle } from '@/lib/huddle-post'
 import { huddleAccent } from '@/lib/huddle-orb'
 import { humanizeModelError } from '@/lib/billing-error'
-import { toast } from '@/lib/toast'
-import { avatarColorClass, initials } from '@/lib/spaces-presentation'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
@@ -79,10 +79,28 @@ export function HuddleWindow() {
     )
 }
 
+// The manager (exp/huddle-manager, 2026-12-10): offered first, before your agents, when the space
+// has cloud agents to manage. Picking an agent is the huddle as before.
+const MANAGER_ID = 'huddle-manager'
+
 function Huddle({ payload }: { payload: HuddleWindowPayload }) {
-    const { orgId, spaceId, spaceName, agents } = payload
-    const [agentId, setAgentId] = useState(agents[0]!.id)
+    const { orgId, spaceId, spaceName, manager } = payload
+    const agents = useMemo(() => (manager ? [{ id: MANAGER_ID, name: manager.name, briefing: manager.briefing }, ...payload.agents] : payload.agents), [manager, payload.agents])
+    const [agentId, setAgentId] = useState((payload.agents.find((a) => !a.owner) ?? payload.agents[0]!).id)
     const agent = agents.find((a) => a.id === agentId) ?? agents[0]!
+    // Yours (and the manager) and the channel agents others own, as two tabs (2026-12-10, Gagan:
+    // "maybe tab, like one is mine, and then a shared ... before you start the call").
+    const mine = agents.filter((a) => !('owner' in a && a.owner))
+    const shared = agents.filter((a) => 'owner' in a && a.owner)
+    const tab: 'mine' | 'shared' = shared.some((a) => a.id === agent.id) ? 'shared' : 'mine'
+    const shown = tab === 'shared' ? shared : mine
+    const pickTab = (next: 'mine' | 'shared') => {
+        const first = (next === 'shared' ? shared : mine)[0]
+        if (first && next !== tab) setAgentId(first.id)
+    }
+    // Someone else's agent isn't woken at the start: each warm-up is a run on its owner's setup.
+    const warm = !('owner' in agent && agent.owner)
+    const team = agent.id === MANAGER_ID ? manager?.team : undefined
     const [step, setStep] = useState<Step>('start')
     // Kept for a read that has to be tried again, with the list agreed in the call and what was taken off it.
     const transcriptRef = useRef('')
@@ -119,7 +137,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     // sense, yeah build"): connecting is ~3.5 s of round trips that can't overlap a click. It has no mic
     // until Start and hangs up on its own after a minute (lib/huddle-live-connection.ts). A different
     // agent or voice makes another; the window closing hangs it up.
-    const liveInstructionsFor = liveReady && voiceList ? liveInstructions(agent.name, agent.briefing, payload.keyterms) : null
+    const liveInstructionsFor = liveReady && voiceList ? liveInstructions(agent.name, agent.briefing, payload.keyterms, !!team) : null
     useEffect(() => {
         if (step !== 'start' || !liveInstructionsFor || !liveVoice) return
         // A quick run through the agents or voices makes only the one that is settled on.
@@ -141,7 +159,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const endCallRef = useRef<(() => void) | null>(null)
 
     const layout = step === 'call' ? 'call' : step === 'review' || step === 'posting' ? 'review' : 'lobby'
-    useEffect(() => { void window.ipc.invoke('huddle:setLayout', { layout }).catch(() => {}) }, [layout])
+    useEffect(() => { void window.ipc.invoke('huddle:setLayout', { layout }).catch(() => { /* Best effort: the window keeps its layout */ }) }, [layout])
 
     // Closing the window mid-call hangs up rather than throwing the call away.
     useEffect(() => {
@@ -174,12 +192,14 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             setDrafts((drafts) => {
                 const from = drafts.reduce((max, d) => Math.max(max, d.key), -1) + 1
                 const found = out.tasks.filter((t) => !drafts.some((d) => sameTask(d.title, t.title)))
-                return [...drafts, ...found.map((t, i) => ({ ...t, key: from + i, approved: !agreed || t.asked, ...(agreed ? { suggested: true } : {}) }))]
+                // With the manager, a suggestion goes to your first agent on the team until you change it.
+                const doer = team ? (team.find((m) => m.mine) ?? team[0])?.id : undefined
+                return [...drafts, ...found.map((t, i) => ({ ...t, ...(doer ? { agentId: doer } : {}), key: from + i, approved: !agreed || t.asked, ...(agreed ? { suggested: true } : {}) }))]
             })
             setReading(null)
         } catch (err) {
             // The gateway refuses with a bare 403 when credits run out (2026-11-25); say so.
-            toast(err instanceof Error ? humanizeModelError(err.message) : 'Couldn’t read the standup', 'error')
+            toast.error(err instanceof Error ? humanizeModelError(err.message) : 'Couldn’t read the standup')
             setReading('failed')
         }
         setStep('review')
@@ -197,7 +217,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         }
         transcriptRef.current = transcriptText(agent.name, lines)
         setSummary(EMPTY_SUMMARY)
-        setDrafts(tasks.map(({ kind, title, detail, quote, asked }, key) => ({ kind, title, detail, quote, asked, key, approved: true })))
+        setDrafts(tasks.map(({ kind, title, detail, quote, asked, agentId }, key) => ({ kind, title, detail, quote, asked, ...(agentId ? { agentId } : {}), key, approved: true })))
         setStep(tasks.length > 0 ? 'review' : 'extracting')
         if (spoke) void pickOut()
     }
@@ -207,12 +227,12 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         setStep('posting')
         try {
             const tasks = withTasks
-                ? drafts.filter((d) => d.approved && d.title.trim()).map((d) => ({ kind: d.kind, title: d.title.trim(), detail: d.detail.trim(), quote: d.quote, asked: d.asked }))
+                ? drafts.filter((d) => d.approved && d.title.trim()).map((d) => ({ kind: d.kind, title: d.title.trim(), detail: d.detail.trim(), quote: d.quote, asked: d.asked, ...(d.agentId ? { agentId: d.agentId } : {}) }))
                 : []
-            const rootMessageId = await postHuddle({ orgId, spaceId, agent: { id: agent.id, name: agent.name }, summary, tasks })
+            const rootMessageId = await postHuddle({ orgId, spaceId, agent: { id: agent.id, name: agent.name }, summary, tasks, ...(team ? { team } : {}) })
             await window.ipc.invoke('huddle:posted', { orgId, spaceId, rootMessageId })
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Couldn’t post the huddle', 'error')
+            toast.error(err instanceof Error ? err.message : 'Couldn’t post the huddle')
             setStep('review')
         }
     }
@@ -227,27 +247,34 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8">
                         <div className="my-auto flex flex-col items-center py-4 text-center">
                             <HuddleOrb id={agent.id} name={agent.name} className={wide ? 'w-[min(440px,42vh)]' : 'w-[min(304px,38vh)]'} />
+                            {/* Exception (kit/page): a huddle's hero title, whose 30–60px size follows the window and is the design. */}
                             <h1 className={cn('font-semibold', wide ? 'mt-1 text-6xl leading-[50px] tracking-[-0.035em]' : '-mt-3 text-3xl leading-8 tracking-[-0.025em]')}>Huddle with {agent.name}</h1>
                             <p className={cn('text-muted-foreground', wide ? 'mt-3 text-lg leading-[25px]' : 'mt-2 max-w-[260px] text-base leading-5')}>
                                 Talk through your day. Nothing starts until you approve it.
                             </p>
-                            {agents.length > 1 && (
-                                <div className={cn('flex flex-wrap justify-center gap-2', wide ? 'mt-9' : 'mt-6')} role="radiogroup" aria-label="Your agent">
-                                    {agents.map((a) => (
-                                        <button
+                            {mine.length > 0 && shared.length > 0 && (
+                                <Segmented className={wide ? 'mt-9' : 'mt-6'} label="Whose agents" value={tab} onChange={pickTab}
+                                    options={[{ value: 'mine', label: 'Mine' }, { value: 'shared', label: `Shared · ${shared.length}` }]} />
+                            )}
+                            {(shown.length > 1 || shared.length > 0) && (
+                                <div className={cn('flex max-h-[30vh] flex-wrap justify-center gap-2 overflow-y-auto', mine.length > 0 && shared.length > 0 ? 'mt-4' : wide ? 'mt-9' : 'mt-6')} role="radiogroup" aria-label={tab === 'shared' ? 'Shared agents' : 'Your agent'}>
+                                    {shown.map((a) => (
+                                        <RowButton
                                             key={a.id}
                                             type="button"
                                             role="radio"
                                             aria-checked={a.id === agent.id}
                                             onClick={() => setAgentId(a.id)}
+                                            selected={a.id === agent.id}
                                             className={cn(
-                                                'flex h-11 items-center gap-2 rounded-full pl-2 pr-4 text-base transition-colors',
-                                                a.id === agent.id ? 'bg-[var(--huddle-pill)] font-medium' : 'text-muted-foreground hover:text-foreground',
+                                                'flex h-11 w-auto items-center gap-2 pl-2 pr-4 text-base',
+                                                a.id === agent.id ? 'font-medium' : 'text-muted-foreground',
                                             )}
                                         >
-                                            <span className={cn('grid size-7 place-items-center rounded-full text-xs font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
+                                            <OrbFace id={a.id} name={a.name} className="size-7" />
                                             {a.name}
-                                        </button>
+                                            {'owner' in a && a.owner && <span className="text-sm font-normal text-muted-foreground">· {a.owner}’s</span>}
+                                        </RowButton>
                                     ))}
                                 </div>
                             )}
@@ -262,7 +289,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                     <AudioLines className="size-3.5 text-muted-foreground" aria-hidden="true" />
                                     <span className="font-medium">{voiceList.voices.find((v) => v.id === liveVoice)?.label ?? liveVoice}</span>
                                     <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
-                                    {/* The system's menu, over the pill: the list says how each sounds. */}
+                                    {/* Exception (kit/field): the system's menu, invisible over the pill that draws it; the list says how each sounds. */}
                                     <select
                                         aria-label={`${agent.name}’s voice`}
                                         value={liveVoice}
@@ -276,7 +303,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 </label>
                             </div>
                         )}
-                        <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-lg' : 'h-[52px] w-full max-w-[344px] text-lg')} onClick={() => {
+                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => {
                             callAtRef.current = Date.now()
                             setStep('call')
                         }} disabled={!canStart}>
@@ -290,8 +317,8 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             {step === 'call' && (
                 <HuddleStep id="call">
                     {engine === 'live'
-                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
-                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />}
+                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} warm={warm} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
+                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} warm={warm} onHangUp={hungUp} endRef={endCallRef} />}
                 </HuddleStep>
             )}
 
@@ -309,6 +336,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                 <HuddleStep id="review">
                     <HuddleReview
                         agentName={agent.name}
+                        {...(team ? { team } : {})}
                         spaceName={spaceName}
                         minutes={minutes}
                         summary={summary}

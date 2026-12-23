@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import { PanelLeft, PanelLeftClose, Plus, RefreshCw } from 'lucide-react'
 import type { rowboatApp } from '@x/shared'
 import { AppFrame } from '@/components/apps/app-frame'
+import { Pressable, TextButton } from '@/components/kit/button'
 import { CatalogTab } from '@/components/apps/catalog'
+import { Segmented } from '@/components/kit/segmented'
+import { Page } from '@/components/kit/page'
 import { themeForIndex } from '@/components/apps/card-theme'
 import { AppCard, FICHE_CSS } from '@/components/apps/app-card'
 import { FICHES, accessOf, fallbackIcon } from '@/components/apps/fiches'
@@ -12,7 +15,7 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-} from '@/components/ui/context-menu'
+} from '@/components/kit/context-menu'
 
 // Apps home (spec §14): "My apps" grid + Catalog placeholder (M3). Cards are
 // AppSummary-driven; click opens the app full-height on its own origin.
@@ -21,18 +24,16 @@ const CARD_CSS = `
 .ma-page {
   container-type: inline-size;
   /* The page's own names for theme roles (2026-12-07, theme migration). */
-  --ma-bg:var(--background);
   --ma-card-from:var(--raised); --ma-card-mid:var(--ground-soft); --ma-card-to:var(--ground);
   --ma-sheen:color-mix(in srgb, var(--raised) 55%, transparent); --ma-top-highlight:color-mix(in srgb, var(--raised) 90%, transparent);
   --ma-border:var(--border); --ma-border-hover:var(--input);
   --ma-shadow:0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
   --ma-title:var(--foreground); --ma-desc:var(--ink-secondary);
-  --ma-h1:var(--foreground); --ma-sub:var(--muted-foreground); --ma-lastrun:var(--muted-foreground);
+  --ma-sub:var(--muted-foreground); --ma-lastrun:var(--muted-foreground);
   --ma-off-bg:var(--selected); --ma-off-fg:var(--muted-foreground);
   --ma-new-border:var(--input); --ma-new-title:var(--ink-secondary); --ma-new-hint:var(--muted-foreground);
   --ma-pat-opacity:0.10; --ma-glow-opacity:0.16; --ma-glow-hover-opacity:0.24;
   --ma-badge-mix:20%; --ma-pill-mix:16%; --ma-tint:16%; --ma-tint-hover:22%;
-  height:100%; overflow:auto; background:var(--ma-bg);
 }
 /* Raised is dark here, so the sheen and the top edge are a touch of ink,
    and the shadow is deeper to read on the dark page. */
@@ -42,20 +43,13 @@ const CARD_CSS = `
   --ma-pat-opacity:0.05; --ma-glow-opacity:0.10; --ma-glow-hover-opacity:0.16;
   --ma-badge-mix:15%; --ma-pill-mix:13%; --ma-tint:20%; --ma-tint-hover:26%;
 }
-.ma-inner { max-width:1120px; margin:0 auto; padding:34px 30px 48px; }
-.ma-h1 { font-size: var(--text-3xl); font-weight:650; letter-spacing:-0.02em; color:var(--ma-h1); margin:0 0 4px; }
-.ma-sub { font-size:clamp(13px,1.5cqw,14px); color:var(--ma-sub); margin:0 0 clamp(14px,2cqw,20px); }
 .ma-hint { font-size: var(--text-sm); color:var(--ma-sub); margin:-6px 0 clamp(12px,1.8cqw,16px); }
 .ma-welcome {
   border:1px solid var(--ma-border); border-radius:var(--radius-xl); padding:12px 16px;
   font-size: var(--text-sm); color:var(--ma-desc); margin-bottom:clamp(14px,2cqw,20px);
   background:var(--muted);
 }
-.ma-welcome button { color:var(--ma-title); font-weight:600; text-decoration:underline; text-underline-offset:3px; background:none; border:none; padding:0; font-size:inherit; cursor:pointer; }
 .ma-owner { font-size: var(--text-sm); color:var(--ma-sub); margin:-4px 0 8px; }
-.ma-tabs { display:flex; gap:6px; margin-bottom:clamp(14px,2cqw,22px); }
-.ma-tab { border:1px solid var(--ma-border); background:transparent; color:var(--ma-sub); border-radius:999px; padding:5px 14px; font-size: var(--text-sm); font-weight:600; cursor:pointer; }
-.ma-tab.on { color:var(--ma-title); border-color:var(--ma-border-hover); background:var(--selected); }
 .ma-banner { border:1px solid color-mix(in srgb, var(--destructive) 40%, transparent); background:color-mix(in srgb, var(--destructive) 10%, transparent); color:var(--ma-title); border-radius:var(--radius-xl); padding:10px 14px; font-size: var(--text-sm); margin-bottom:16px; }
 .ma-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%,248px),1fr)); gap:clamp(14px,2cqw,24px); }
 .ma-card {
@@ -98,19 +92,19 @@ const CARD_CSS = `
 .ma-pat-beams::before { background-image: repeating-linear-gradient(100deg, var(--ma-hue) 0 2px, transparent 2px 34px); }
 .ma-top { display:flex; justify-content:flex-end; gap:6px; }
 .ma-badge {
-  display:inline-flex; align-items:center; height:22px; padding:0 10px; border-radius:999px;
+  display:inline-flex; align-items:center; height:22px; padding:0 10px; border-radius:var(--radius-full);
   font-size: var(--text-2xs); font-weight:600; letter-spacing:0.07em;
   color: var(--ma-hue); background: color-mix(in srgb, var(--ma-hue) var(--ma-badge-mix), transparent);
 }
 .ma-badge.off { color: var(--ma-off-fg); background: var(--ma-off-bg); }
 .ma-badge.err { color:var(--destructive); background:color-mix(in srgb, var(--destructive) 14%, transparent); }
-.ma-title { font-size:clamp(17px,2.3cqw,21px); font-weight:600; letter-spacing:-0.02em; color:var(--ma-title); margin:clamp(12px,2cqw,18px) 0 8px; }
+.ma-title { font-size:clamp(var(--text-lg),2.3cqw,var(--text-xl)); font-weight:600; letter-spacing:-0.02em; color:var(--ma-title); margin:clamp(12px,2cqw,18px) 0 8px; }
 .ma-desc {
-  font-size:clamp(13px,1.5cqw,14.5px); font-weight:400; line-height:1.45; color:var(--ma-desc); margin:0;
+  font-size:clamp(var(--text-sm),1.5cqw,var(--text-base)); font-weight:400; line-height:1.45; color:var(--ma-desc); margin:0;
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
 }
 .ma-footer { margin-top:auto; padding-top:clamp(14px,2cqw,22px); display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:999px; white-space:nowrap; }
+.ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue-ink); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:var(--radius-full); white-space:nowrap; }
 .ma-lastrun { font-size: var(--text-sm); color:var(--ma-lastrun); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ma-new {
   width:100%; font:inherit; min-height:clamp(190px,24cqw,244px); border-radius:var(--radius-2xl); border:1px dashed var(--ma-new-border);
@@ -235,19 +229,24 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
   const noOwnApps = appsLoaded && apps.length === 0
   const activeTab = tab ?? (noOwnApps ? 'catalog' : 'mine')
 
+  // The page every page is (2026-12-10, "pages look the same"); .ma-page keeps the
+  // cards' own names for theme roles and the container their sizes are measured in.
   return (
-    <div className="ma-page">
-      <style>{CARD_CSS}</style>
-      <style>{FICHE_CSS}</style>
-      <div className="ma-inner">
-        <h1 className="ma-h1">Apps</h1>
-        <p className="ma-sub">Apps that live inside Rowboat, powered by your agents and integrations.</p>
-
-        <div className="ma-tabs">
-          <button type="button" className={`ma-tab${activeTab === 'mine' ? ' on' : ''}`} onClick={() => setTab('mine')}>My apps</button>
-          <button type="button" className={`ma-tab${activeTab === 'catalog' ? ' on' : ''}`} onClick={() => setTab('catalog')}>Catalog</button>
-        </div>
-
+    <Page
+      className="ma-page"
+      title="Apps"
+      description="Apps that live inside Rowboat, powered by your agents and integrations."
+      toolbar={
+        <Segmented
+          label="Apps"
+          value={activeTab}
+          onChange={setTab}
+          options={[{ value: 'mine', label: 'My apps' }, { value: 'catalog', label: 'Catalog' }]}
+        />
+      }
+    >
+        <style>{CARD_CSS}</style>
+        <style>{FICHE_CSS}</style>
         {serverError && (
           <div className="ma-banner">
             <RefreshCw className="mr-1.5 inline size-3.5" /> Apps server unavailable: {serverError}
@@ -259,7 +258,7 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
             {noOwnApps && (
               <div className="ma-welcome">
                 You don&apos;t have any apps of your own yet. Install one from this catalog, or{' '}
-                <button type="button" onClick={onNewApp}>build your own</button>.
+                <TextButton onClick={onNewApp}>build your own</TextButton>.
               </div>
             )}
             <CatalogTab onInstalled={(folder) => { setSelectedFolder(folder); setTab('mine') }} />
@@ -280,15 +279,15 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
                   onTogglePin={() => (pinnedFolders.includes(app.folder) ? unpinApp(app.folder) : pinApp(app.folder))}
                 />
               ))}
-              <button type="button" className="ma-new" onClick={onNewApp}>
+              {/* Exception (kit/button): the dashed "new" tile closing the app card grid, sized as a card. */}
+              <Pressable className="ma-new" onClick={onNewApp}>
                 <Plus className="size-5" />
                 <div className="ma-new-title">New app</div>
                 <div className="ma-new-hint">Describe one to the copilot</div>
-              </button>
+              </Pressable>
             </div>
           </>
         )}
-      </div>
-    </div>
+    </Page>
   )
 }

@@ -9,6 +9,7 @@ import {
     mergeMessages,
     stripThreadRef,
     threadLabelOf,
+    threadTitleOf,
     threadRefOf,
     threadRootOf,
     withThreadRef,
@@ -52,6 +53,10 @@ describe('thread identity', () => {
     })
     it('labels a plain thread by its root’s first line, markdown scaffolding stripped', () => {
         expect(threadLabelOf('# Ship it\ndetails')).toBe('Ship it')
+        // A thread's name: topic, then session, then first line (2026-12-08).
+        expect(threadTitleOf({ title: 'Goal' }, { body: 'first', session: { title: 'Sess' } })).toBe('Goal')
+        expect(threadTitleOf(null, { body: 'Session: the long ask', session: { title: 'sessions vs threads' } })).toBe('sessions vs threads')
+        expect(threadTitleOf(undefined, { body: 'first line\nmore' })).toBe('first line')
         expect(threadLabelOf('\n\n- first bullet\nmore')).toBe('first bullet')
         expect(threadLabelOf('![shot](https://x/b/abc)')).toBe('Thread')
         expect(threadLabelOf('   ')).toBe('Thread')
@@ -115,6 +120,12 @@ describe('stream helpers', () => {
         expect(isContinuation(a, b)).toBe(true)
         expect(isContinuation(b, c)).toBe(false)
         expect(isContinuation(a, viaAgent)).toBe(false)
+    })
+    it('never groups live messages under an imported Slack author', () => {
+        const live = msg({ id: 'live' })
+        const imported = msg({ id: 'imported', author: { ...live.author, slack: { workspace: 'team.slack.com', channelId: 'C1', userId: 'U1', name: 'Alex', timestamp: '1.000001' } } })
+        expect(isContinuation(imported, live)).toBe(false)
+        expect(isContinuation(live, imported)).toBe(false)
     })
     it('labels days relative to now', () => {
         const now = new Date('2026-08-19T15:00:00')

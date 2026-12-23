@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { TextButton } from '@/components/kit/button'
+import { SectionTitle } from '@/components/kit/page'
 import { HuddleOrb } from '@/components/spaces/huddle-orb'
 import type { HuddleCardContent, HuddleQuestion, HuddleRecap } from '@/lib/huddle-message'
 import { cn } from '@/lib/utils'
@@ -22,7 +24,7 @@ function Recap({ recap, memberNames }: { recap: HuddleRecap; memberNames: Map<st
         <>
             <div className="flex items-center gap-2">
                 <HuddleOrb id={id} name={recap.agentName} live={false} className="-my-2 -ml-2.5 w-[60px] shrink-0" />
-                <h3 className="min-w-0 break-words text-lg font-semibold leading-[22px] tracking-[-0.015em]">Huddle with {recap.agentName}</h3>
+                <SectionTitle as="h3" className="break-words">Huddle with {recap.agentName}</SectionTitle>
             </div>
             {recap.sections.length > 0 && (
                 <dl className="mt-3 flex flex-col gap-2.5 text-base leading-[21px]">
@@ -49,9 +51,9 @@ function Question({ question, memberNames }: { question: HuddleQuestion; memberN
             </div>
             <p className="mt-2 whitespace-pre-line break-words text-lg font-medium leading-6 tracking-[-0.01em]">{question.question}</p>
             {question.said.length > 0 && (
-                <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="-mb-2 mt-0.5 h-9 text-sm text-muted-foreground transition-colors hover:text-foreground">
+                <TextButton variant="muted" onClick={() => setOpen(!open)} aria-expanded={open} className="mt-2 block text-sm">
                     {open ? 'Hide what was said' : 'Show what was said before it'}
-                </button>
+                </TextButton>
             )}
             {open && (
                 <div className="mb-1 mt-1.5 flex flex-col gap-1.5 text-sm leading-[19px] text-muted-foreground">

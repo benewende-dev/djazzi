@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Minus, X } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 import { readAssistantPreference, writeAssistantPreference } from '@/lib/assistant-dock'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { ChatHeader } from '@/components/chat-header'
 import { CodeSessionControls, CodeSessionHeader, type CodeSessionHeaderProps } from '@/components/code/code-session-header'
 import { type PromptInputMessage, type Mention } from '@/components/ai-elements/prompt-input'
@@ -14,7 +14,7 @@ import { type CallPreset, type PermissionMode, type StagedAttachment, type Model
 import { ChatSessionPane, ChatSessionComposer } from '@/components/chat-session'
 import type { QueuedSessionMessage } from '@x/shared/src/sessions.js'
 import { useTabMeta } from '@/lib/tab-meta'
-import { useSidebar } from '@/components/ui/sidebar'
+import { useSidebar } from '@/components/kit/sidebar'
 import type { ChatPaneSize } from '@/contexts/theme-context'
 import type { PermissionDecision } from '@x/shared/src/code-mode.js'
 import {
@@ -25,6 +25,7 @@ import {
   type TokenUsage,
   createEmptyChatTabViewState,
 } from '@/lib/chat-conversation'
+import { PaneHeader } from '@/components/kit/page'
 
 const MIN_WIDTH = 360
 const MAX_WIDTH = 1600
@@ -405,6 +406,7 @@ export function ChatSidebar({
   }, [isOpen, isMaximized, paneSize, width, floating, floatingSize])
 
   return (
+    // Exception (kit/card): the assistant's resizable pane, docked beside the page or floating over it.
     <div
       ref={paneRef}
       data-chat-sidebar-root
@@ -454,6 +456,7 @@ export function ChatSidebar({
 
       {showContent && (
         <>
+          {/* Exception (kit/page): the window's title bar over the chat, 40px, a tier above the panes' bars. */}
           <header
             className={cn(floating ? 'titlebar-no-drag' : 'titlebar-drag-region', 'flex h-10 shrink-0 items-stretch border-b border-border bg-sidebar')}
             style={{
@@ -468,24 +471,24 @@ export function ChatSidebar({
             {isMaximized && onNavigateBack && onNavigateForward && (
               <>
                 <div className="titlebar-no-drag flex items-center gap-1 pr-2 shrink-0">
-                  <button
+                  <IconButton
                     type="button"
+                    size="lg"
                     onClick={onNavigateBack}
                     disabled={!canNavigateBack}
-                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-30 disabled:pointer-events-none"
-                    aria-label="Go back"
+                    label="Go back"
                   >
                     <ChevronLeft className="size-5" />
-                  </button>
-                  <button
+                  </IconButton>
+                  <IconButton
                     type="button"
+                    size="lg"
                     onClick={onNavigateForward}
                     disabled={!canNavigateForward}
-                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-30 disabled:pointer-events-none"
-                    aria-label="Go forward"
+                    label="Go forward"
                   >
                     <ChevronRight className="size-5" />
-                  </button>
+                  </IconButton>
                 </div>
                 <div className="titlebar-no-drag self-stretch w-px bg-border/70" aria-hidden="true" />
               </>
@@ -510,30 +513,29 @@ export function ChatSidebar({
             {onOpenFullScreen && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
+                  <IconButton
+                    size="lg"
                     onClick={onOpenFullScreen}
-                    className="titlebar-no-drag my-1 mr-2 h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-                    aria-label={isMaximized ? (onMinimize ? 'Restore chat panel' : 'Dock chat to side pane') : 'Expand chat'}
+                    className="titlebar-no-drag my-1 mr-2"
+                    label={isMaximized ? (onMinimize ? 'Restore chat panel' : 'Dock chat to side pane') : 'Expand chat'}
                   >
                     {isMaximized
                       ? (isMiddlePlacement ? <ArrowLeft className="size-5" /> : <ArrowRight className="size-5" />)
                       : (isMiddlePlacement ? <ArrowRight className="size-5" /> : <ArrowLeft className="size-5" />)}
-                  </Button>
+                  </IconButton>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">{isMaximized ? (onMinimize ? 'Restore chat panel' : 'Dock to side pane') : 'Expand chat'}</TooltipContent>
               </Tooltip>
             )}
-            {onMinimize && <Button variant="ghost" size="icon" onClick={onMinimize} className="titlebar-no-drag my-1 size-8 shrink-0" aria-label="Minimize chat" title="Minimize chat"><Minus className="size-4" /></Button>}
-            {onCloseTab && <Button variant="ghost" size="icon" onClick={onCloseTab} className="titlebar-no-drag my-1 mr-1 size-8 shrink-0" aria-label="Close chat tab" title="Close tab — conversation stays in history"><X className="size-4" /></Button>}
+            {onMinimize && <IconButton size="lg" onClick={onMinimize} className="titlebar-no-drag my-1" label="Minimize chat" tooltip="Minimize chat"><Minus /></IconButton>}
+            {onCloseTab && <IconButton size="lg" onClick={onCloseTab} className="titlebar-no-drag my-1 mr-1" label="Close chat tab" tooltip="Close tab — conversation stays in history"><X /></IconButton>}
           </header>
 
-          {codeSessionTabs ?? <div className="rowboat-header flex shrink-0 border-b border-border">
+          {codeSessionTabs ?? <PaneHeader className="items-stretch px-0">
             <TabBar tabs={chatTabs} activeTabId={activeChatTabId} getTabId={(tab) => tab.id}
               getTabTitle={getChatTabTitle} onSwitchTab={onSwitchChatTab}
               onCloseTab={(id) => onCloseChatTabs([id])} onCloseTabs={onCloseChatTabs} layout="scroll" />
-          </div>}
+          </PaneHeader>}
 
           <FileCardProvider onOpenKnowledgeFile={onOpenKnowledgeFile ?? (() => {})} onOpenFile={onOpenFile}>
             <div className="flex min-h-0 flex-1 flex-col">
@@ -566,10 +568,9 @@ export function ChatSidebar({
                 })}
               </div>
 
-              {/* rowboat-composer-dock drops the utility shadow (same as the
-                  full-screen dock): the gradient below does the scroll fade,
-                  so the docked pane carries no container drop shadow. */}
-              <div className={cn('rowboat-composer-dock sticky bottom-0 z-10 bg-background pt-0 shadow-lg', floating ? 'pb-3' : 'pb-12')}>
+              {/* No drop shadow (same as the full-screen dock): the gradient
+                  below does the scroll fade. */}
+              <div className={cn('rowboat-composer-dock sticky bottom-0 z-10 bg-background pt-0', floating ? 'pb-3' : 'pb-12')}>
                 <div className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-linear-to-t from-background to-transparent" />
                 <div className="mx-auto w-full max-w-4xl px-3">
                   {pinnedToCodeSession && <CodeSessionControls {...pinnedToCodeSession} />}

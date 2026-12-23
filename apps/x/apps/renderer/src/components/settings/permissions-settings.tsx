@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { ExternalLink, RefreshCw } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/kit/button"
 import { cn } from "@/lib/utils"
 import type { ipc as ipcShared } from "@x/shared"
+import { SettingsSection } from '@/components/kit/settings'
 
 /**
  * Settings → Permissions: every OS permission Rowboat uses, grouped by the
@@ -191,15 +192,14 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
           What Rowboat can access on this {status.platform === "darwin" ? "Mac" : "device"}, grouped by the feature
           that uses it. Grant what you use — nothing here is required except for its feature.
         </p>
-        <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 text-sm" onClick={refresh}>
-          <RefreshCw className="h-3 w-3" />
+        <Button variant="ghost" size="sm" className="shrink-0" onClick={refresh}>
+          <RefreshCw className="size-3" />
           Refresh
         </Button>
       </div>
 
       {visibleGroups.map((group) => (
-        <div key={group.title} className="space-y-2">
-          <h4 className="text-base font-semibold">{group.title}</h4>
+        <SettingsSection key={group.title} title={group.title}>
           {group.description && <p className="text-sm text-muted-foreground">{group.description}</p>}
           <div className="divide-y rounded-md border">
             {group.rows.map((row) => {
@@ -221,7 +221,6 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-7 text-sm"
                           disabled={busy === row.request}
                           onClick={() => row.request && void request(row.request)}
                         >
@@ -231,20 +230,19 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 gap-1 text-sm text-muted-foreground"
                         onClick={() => openPane(row.settingsSection)}
                       >
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="size-3" />
                         System Settings
                       </Button>
                     </div>
                   </div>
-                  {hint && <p className="text-sm text-muted-foreground/80">{hint}</p>}
+                  {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
                 </div>
               )
             })}
           </div>
-        </div>
+        </SettingsSection>
       ))}
     </div>
   )

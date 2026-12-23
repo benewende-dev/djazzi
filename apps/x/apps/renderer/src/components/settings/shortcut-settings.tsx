@@ -9,10 +9,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+} from "@/components/kit/dialog"
+import { Button, TextButton } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
 import { cn } from "@/lib/utils"
 import { useQuickAskShortcut } from "@/hooks/use-quick-ask-shortcut"
+import { SettingsSection } from "@/components/kit/settings"
 import {
   DEFAULT_QUICK_ASK_SHORTCUT,
   eventCodeToShortcutKey,
@@ -20,8 +22,8 @@ import {
   shortcutDisplayParts,
   type ShortcutModifier,
 } from "@x/shared/src/quick-ask-shortcut.js"
+import { isMac } from "@/lib/shortcuts"
 
-const isMac = typeof navigator !== "undefined" && navigator.platform.toLowerCase().includes("mac")
 
 const MOD_GLYPHS: Record<ShortcutModifier, string> = isMac
   ? { Control: "⌃", Alt: "⌥", Shift: "⇧", Command: "⌘", Super: "⌘" }
@@ -51,12 +53,13 @@ function Keycap({
   size?: "md" | "lg"
 }) {
   return (
+    // Exception (kit/card): a keycap in the shortcut recorder, not a card.
     <kbd
       className={cn(
         "inline-flex items-center justify-center rounded-md font-medium",
         size === "lg" ? "h-11 min-w-11 px-3 text-xl" : "h-8 min-w-8 px-2 text-sm",
         ghost
-          ? "border border-dashed border-muted-foreground/40 text-muted-foreground/60"
+          ? "border border-dashed border-muted-foreground/40 text-muted-foreground"
           : "border border-border bg-muted text-foreground shadow-[inset_0_-1.5px_0_var(--border)]",
       )}
     >
@@ -136,9 +139,9 @@ export function ShortcutSettings() {
   // instead of showing up as keycaps here.
   useEffect(() => {
     if (!open) return
-    void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: true }).catch(() => {})
+    void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: true }).catch(() => { /* Best effort: the old shortcut may fire while you press the new one */ })
     return () => {
-      void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: false }).catch(() => {})
+      void window.ipc.invoke("quickAsk:setShortcutCaptureActive", { active: false }).catch(() => { /* Best effort: capture ends with the next restart */ })
     }
   }, [open])
 
@@ -223,12 +226,8 @@ export function ShortcutSettings() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h4 className="text-base font-medium mb-3">Quick Ask</h4>
-        <p className="text-sm text-muted-foreground mb-4">
-          Summon your Skipper from anywhere — press the shortcut in any app to talk or type; press it again to tuck the text away.
-        </p>
-        <div className="rounded-lg border border-border p-4">
+      <SettingsSection title="Quick Ask" description="Summon your Skipper from anywhere — press the shortcut in any app to talk or type; press it again to tuck the text away.">
+        <Card>
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-base font-medium">Keyboard shortcut</div>
@@ -241,47 +240,47 @@ export function ShortcutSettings() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 gap-1.5 text-sm text-muted-foreground"
                   onClick={() => void apply(null)}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw />
                   Reset to {formatShortcut(DEFAULT_QUICK_ASK_SHORTCUT, isMac)}
                 </Button>
               )}
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="lg"
                 onClick={openModal}
-                className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 transition-colors hover:bg-muted/60"
                 aria-label="Change shortcut"
               >
                 {currentParts.map((part, i) => (
                   <Keycap key={i}>{part}</Keycap>
                 ))}
-              </button>
+              </Button>
             </div>
           </div>
           {!current.registered && (
             <div className="mt-3 flex items-center gap-2 text-sm text-warning">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <AlertTriangle className="size-3.5 shrink-0" />
               <span>
                 Not active — another app is using {formatShortcut(current.accelerator, isMac)}.
                 Pick a different shortcut, or free it up in the other app and{" "}
-                <button
+                <TextButton
                   type="button"
-                  className="underline underline-offset-2 hover:text-foreground"
+                  variant="inherit"
                   onClick={() => void apply(current.accelerator)}
                 >
                   try again
-                </button>
+                </TextButton>
                 .
               </span>
             </div>
           )}
-        </div>
-      </div>
+        </Card>
+      </SettingsSection>
 
       <Dialog open={open} onOpenChange={(next) => { if (!next) closeModal() }}>
-        <DialogContent className="sm:max-w-[420px]" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogContent size="sm" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>Change shortcut</DialogTitle>
             <DialogDescription>

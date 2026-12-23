@@ -1,18 +1,19 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Loader2 } from 'lucide-react'
+import { Check } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Button, RowButton } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
 import { useBaarasseurs } from '@/lib/baarasseurs'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { isDeparted, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
+import { SearchField } from '@/components/kit/search-field'
+import { Spinner } from '@/components/kit/page'
 
 // "Add people" (2026-09-29): any member adds existing org members, people or
 // agents, to a space they are in. The candidates are the org roster (the
@@ -83,10 +84,10 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
             }
             await invokeSpace('spaces:addMembers', { orgId: org.id, spaceId: space.id, memberIds })
             refreshMembers(org.id, space.id, { force: true })
-            toast(picked.size === 1 ? `Added to #${space.name}` : `Added ${picked.size} to #${space.name}`, 'success')
+            toast.success(picked.size === 1 ? `Added to #${space.name}` : `Added ${picked.size} to #${space.name}`)
             onOpenChange(false)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not add them', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not add them')
         } finally {
             setAdding(false)
         }
@@ -94,18 +95,18 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-sm gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+            <DialogContent size="sm" className="gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
                 <DialogHeader className="px-4 pb-2 pt-4">
                     <DialogTitle className="text-base">Add people to #{space.name}</DialogTitle>
                     <DialogDescription className="text-sm">People and agents in {org.name}. They’ll see #{space.name} in their sidebar.</DialogDescription>
                 </DialogHeader>
                 <div className="px-3 pb-2">
-                    <Input
+                    <SearchField
                         autoFocus
                         value={query}
                         placeholder="Search by name"
-                        className="h-8 text-base"
                         onChange={(e) => setQuery(e.target.value)}
+                        onClear={() => setQuery('')}
                     />
                 </div>
                 <div className="max-h-72 overflow-y-auto border-t border-border p-1.5">
@@ -137,13 +138,14 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
                         candidates.map((m) => {
                             const on = picked.has(m.id)
                             return (
-                                <button
+                                <RowButton
                                     key={m.id}
                                     type="button"
                                     role="checkbox"
                                     aria-checked={on}
+                                    selected={on}
                                     onClick={() => toggle(m.id)}
-                                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base hover:bg-accent/60', on && 'bg-accent')}
+                                    className="flex items-center gap-2 px-2 py-1.5 text-base"
                                 >
                                     <MemberAvatar orgId={org.id} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                     <span className="min-w-0 flex-1 truncate">{m.displayName}</span>
@@ -151,14 +153,14 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
                                     <span className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded-xs border', on ? 'border-foreground bg-foreground text-background' : 'border-border')}>
                                         {on && <Check className="size-3" />}
                                     </span>
-                                </button>
+                                </RowButton>
                             )
                         })
                     )}
                 </div>
                 <DialogFooter className="border-t border-border px-3 py-2">
                     <Button size="sm" disabled={picked.size === 0 || adding} onClick={() => void add()}>
-                        {adding && <Loader2 className="size-3.5 animate-spin" />}
+                        {adding && <Spinner size="sm" />}
                         {picked.size > 1 ? `Add ${picked.size}` : 'Add'}
                     </Button>
                 </DialogFooter>

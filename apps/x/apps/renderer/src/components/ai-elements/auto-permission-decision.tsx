@@ -3,10 +3,12 @@
 import { cn } from "@/lib/utils";
 import { ChevronDownIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
-import { quietRowContainerClass, quietRowGlyphSlotClass, quietRowTriggerClass } from "@/components/ai-elements/tool";
+import { quietRowContainerClass, quietRowGlyphSlotClass } from "@/components/ai-elements/tool";
+import { RowButton } from "@/components/kit/button";
 import { ToolCallPart } from "@x/shared/dist/message.js";
 import { ToolPermissionMetadata } from "@x/shared/dist/runs.js";
 import z from "zod";
+import { Reveal } from "@/components/kit/reveal";
 
 export type AutoPermissionDecisionProps = ComponentProps<"div"> & {
   toolCall: z.infer<typeof ToolCallPart>;
@@ -51,10 +53,11 @@ export function AutoPermissionDecision({
 
   return (
     <div className={cn(quietRowContainerClass, className)} {...props}>
-      <button
+      <RowButton
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className={quietRowTriggerClass}
+        data-reveal-host=""
+        className="-mx-1.5 flex cursor-pointer items-center gap-2 px-1.5 py-[3px] text-sm leading-5"
       >
         <span className={quietRowGlyphSlotClass}>
           {!allowed && <span className="size-1.5 rounded-full bg-destructive" />}
@@ -63,13 +66,15 @@ export function AutoPermissionDecision({
           {allowed ? "Auto-allowed" : "Auto-denied"}
         </span>
         <span className="min-w-0 truncate font-mono text-sm text-muted-foreground">{detail}</span>
-        <ChevronDownIcon
-          className={cn(
-            "ml-auto size-3 shrink-0 text-muted-foreground/50 opacity-0 transition-[opacity,transform] group-hover/row:opacity-100",
-            expanded && "rotate-180 opacity-100",
-          )}
-        />
-      </button>
+        <Reveal asChild shown={expanded}>
+          <ChevronDownIcon
+            className={cn(
+              "ml-auto size-3 shrink-0 text-ink-faint transition-[opacity,transform]",
+              expanded && "rotate-180",
+            )}
+          />
+        </Reveal>
+      </RowButton>
       {!allowed && !expanded && (
         <p className="mb-0.5 ml-5 truncate text-sm text-muted-foreground" title={reason}>
           {reason}

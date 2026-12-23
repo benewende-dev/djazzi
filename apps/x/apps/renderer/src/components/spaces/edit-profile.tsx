@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { spaces } from '@x/shared'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/kit/dialog'
+import { Button } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { applyProfileUpdate } from '@/hooks/use-space-members'
 import { useProfileImage } from '@/hooks/use-profile-image'
 import { initials } from '@/lib/spaces-presentation'
@@ -64,7 +64,7 @@ export function EditProfile({ orgId, orgName, onClose }: { orgId: string; orgNam
     }
     const src = photo === null ? undefined : photo?.preview ?? avatar
     return <Dialog open onOpenChange={open => { if (!open && !saving && !reading) onClose() }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent>
             <DialogHeader><DialogTitle>Edit profile</DialogTitle><DialogDescription>Your profile in {orgName ?? 'this organization'}.</DialogDescription></DialogHeader>
             {error && <p role="alert" className="text-base text-destructive">{error}</p>}
             {!member ? <div>{error ? <Button onClick={() => { setError(''); setLoadAttempt(n => n + 1) }}>Try again</Button> : <p role="status">Loading profile…</p>}</div> :

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bookmark, Loader2, Pin, X as XIcon } from 'lucide-react'
+import { Bookmark, Pin, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { cn } from '@/lib/utils'
+import { Button, IconButton } from '@/components/kit/button'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { loadSpaceCorpus, peekSpaceCorpus, pinnedMessages } from '@/lib/spaces-corpus'
 import { removeSaved, useSaved } from '@/lib/spaces-saved'
 import { formatFeedTime, resolveMentions } from '@/lib/spaces-presentation'
+import { Spinner } from '@/components/kit/page'
 
 // The header's bookmark panel: two lists over the same gesture — Pinned
 // (shared, the 📌 reaction; everyone sees the same list) and Saved (personal,
@@ -35,13 +37,11 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
     onOpen: () => void
     onRemove?: (() => void) | undefined
 }) {
+    // A kit row (2026-12-10, "pages look the same"): its remove button shows on
+    // hover and on focus, where it was hidden from the keyboard.
     return (
-        <div className="group/bm relative">
-            <button
-                type="button"
-                onClick={onOpen}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent/60"
-            >
+        <ListRow size="sm" className="items-start gap-2">
+            <ListRowTarget onClick={onOpen} className="flex min-w-0 flex-1 items-start gap-2">
                 <MemberAvatar id={authorId} name={authorName} size="sm" className="mt-0.5" />
                 <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-1.5 text-xs">
@@ -49,20 +49,17 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
                         <span className="text-muted-foreground">{formatFeedTime(postedAt)}</span>
                         <span className="min-w-0 truncate text-muted-foreground">· {topicLabel}</span>
                     </span>
-                    <span className="block truncate text-sm text-foreground/90">{excerpt}</span>
+                    <span className="block truncate text-sm text-foreground">{excerpt}</span>
                 </span>
-            </button>
+            </ListRowTarget>
             {onRemove && (
-                <button
-                    type="button"
-                    aria-label="Remove from saved"
-                    onClick={onRemove}
-                    className="absolute right-1.5 top-1.5 hidden rounded-xs p-0.5 text-muted-foreground hover:bg-background hover:text-foreground group-hover/bm:block"
-                >
-                    <XIcon className="size-3" />
-                </button>
+                <ListRowActions reveal>
+                    <IconButton label="Remove from saved" size="xs" onClick={onRemove}>
+                        <XIcon />
+                    </IconButton>
+                </ListRowActions>
             )}
-        </div>
+        </ListRow>
     )
 }
 
@@ -121,29 +118,28 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
 
             <div className="flex items-center gap-1 px-1 pb-1.5 pt-0.5">
                 {(['pinned', 'saved'] as const).map((t) => (
-                    <button
+                    <Button
                         key={t}
-                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-pressed={tab === t}
                         onClick={() => setTab(t)}
-                        className={cn(
-                            'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-sm capitalize',
-                            tab === t ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
-                        )}
+                        className="capitalize"
                     >
-                        {t === 'pinned' ? <Pin className="size-3" /> : <Bookmark className="size-3" />}
+                        {t === 'pinned' ? <Pin /> : <Bookmark />}
                         {t}
-                    </button>
+                    </Button>
                 ))}
                 <span className="flex-1" />
                 {loading && tab === 'pinned' ? (
-                    <Loader2 className="size-3 animate-spin text-muted-foreground" />
+                    <Spinner size="xs" className="text-muted-foreground" />
                 ) : (
                     <span className="pr-1 text-xs text-muted-foreground">{count}</span>
                 )}
             </div>
             <div className="max-h-80 overflow-y-auto">
-                {tab === 'pinned' &&
-                    pinned.map((m) => (
+                {tab === 'pinned' && pinned.length > 0 && <List variant="plain" aria-label="Pinned">
+                    {pinned.map((m) => (
                         <BookmarkRow
                             key={m.id}
                             authorId={m.author.memberId}
@@ -158,13 +154,14 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                             onRemove={undefined}
                         />
                     ))}
+                </List>}
                 {tab === 'pinned' && pinned.length === 0 && !loading && (
                     <div className="px-2 py-4 text-sm text-muted-foreground">
                         Nothing pinned. Pin a message from its ⋯ menu — pins are shared with the whole space.
                     </div>
                 )}
-                {tab === 'saved' &&
-                    saved.map((s) => (
+                {tab === 'saved' && saved.length > 0 && <List variant="plain" aria-label="Saved">
+                    {saved.map((s) => (
                         <BookmarkRow
                             key={s.messageId}
                             authorId={s.authorId}
@@ -179,6 +176,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                             onRemove={() => removeSaved(orgId, spaceId, s.messageId)}
                         />
                     ))}
+                </List>}
                 {tab === 'saved' && saved.length === 0 && (
                     <div className="px-2 py-4 text-sm text-muted-foreground">
                         Nothing saved. Save a message from its ⋯ menu — saved items are just for you.

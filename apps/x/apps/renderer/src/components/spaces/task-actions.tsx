@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Textarea } from '@/components/kit/textarea'
 import { MemberPicker } from '@/components/spaces/task-pickers'
 import { memberLabel } from '@/lib/spaces-direct'
 import { changeTask, reopenedStatus, type TaskChange } from '@/lib/spaces-tasks'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
+import { Spinner } from '@/components/kit/page'
 
 // The changes to a task that need words (2026-12-01, "pods, org charts and
 // tasks"; harbor spec §7 Tasks). Harbor will not block a task without the
@@ -89,7 +90,7 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{copy.title}</DialogTitle>
                     <DialogDescription>{copy.about}</DialogDescription>
@@ -106,14 +107,14 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
                     )}
                     <div className="flex flex-col gap-1">
                         <label htmlFor="task-action-text" className="text-sm font-medium text-muted-foreground">{copy.field}</label>
-                        <Textarea id="task-action-text" autoFocus={!picksMember} value={text} rows={3} maxLength={kind === 'block' ? 1000 : 4000} placeholder={copy.placeholder} className="text-base"
+                        <Textarea id="task-action-text" autoFocus={!picksMember} value={text} rows={3} maxLength={kind === 'block' ? 1000 : 4000} placeholder={copy.placeholder}
                             onChange={(e) => { setText(e.target.value); setError(null) }} />
                     </div>
                     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{kind === 'cancel' ? 'Keep task' : 'Cancel'}</Button>
                         <Button type="submit" size="sm" variant={kind === 'cancel' ? 'destructive' : 'default'} disabled={!ready}>
-                            {busy && <Loader2 className="size-3.5 animate-spin" />}{copy.confirm}
+                            {busy && <Spinner size="sm" />}{copy.confirm}
                         </Button>
                     </DialogFooter>
                 </form>
@@ -142,7 +143,7 @@ export function useTaskMoves({ orgId, members, selfMemberId, onRefused }: {
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Could not change the task'
             if (onRefused) onRefused(message)
-            else toast(message, 'error')
+            else toast.error(message)
             return false
         }
     }

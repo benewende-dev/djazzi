@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import type { TTSState } from '@/hooks/useVoiceTTS'
+import { IconButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
+import { Reveal } from '@/components/kit/reveal'
 
 const POSITION_STORAGE_KEY = 'talking-head-position'
 
@@ -376,7 +378,7 @@ export function TalkingHeadOverlay({ ttsState, getLevel, onDismiss }: TalkingHea
   }, [offset, dragging])
 
   return (
-    <div
+    <div data-reveal-host=""
       ref={containerRef}
       className={cn(
         'group fixed bottom-28 right-8 z-50 touch-none',
@@ -402,15 +404,20 @@ export function TalkingHeadOverlay({ ttsState, getLevel, onDismiss }: TalkingHea
         }
       `}</style>
       {onDismiss && (
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={onDismiss}
-          className="absolute -right-1 -top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-background text-muted-foreground opacity-0 shadow-sm transition-opacity hover:text-foreground group-hover:opacity-100"
-          aria-label="Hide talking head"
-        >
-          <X className="h-3 w-3" />
-        </button>
+        <Reveal asChild>
+          <IconButton
+            type="button"
+            variant="overlay"
+            size="xs"
+            round
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onDismiss}
+            className="absolute -right-1 -top-1 z-10"
+            label="Hide talking head"
+          >
+            <X />
+          </IconButton>
+        </Reveal>
       )}
       <TalkingHead ttsState={ttsState} getLevel={getLevel} />
     </div>

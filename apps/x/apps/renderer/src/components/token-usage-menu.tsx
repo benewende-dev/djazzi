@@ -7,15 +7,15 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
+} from '@/components/kit/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
+} from '@/components/kit/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
+import { IconButton } from '@/components/kit/button'
 import type { TokenUsage } from '@/lib/chat-conversation'
 import { formatTokenCount, totalTokensOf } from '@/lib/token-usage'
 
@@ -44,33 +44,29 @@ export function TokenUsageMenu({
         // explains it, click opens the stats dialog directly.
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
+            <IconButton
               type="button"
+              size="lg"
               onClick={() => setDialogOpen(true)}
-              className={cn(
-                'inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-                className,
-              )}
-              aria-label="View token usage"
+              className={className}
+              label="View token usage"
             >
-              <BarChart3 className="size-4" strokeWidth={1.8} />
-            </button>
+              <BarChart3 strokeWidth={1.8} />
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent side="bottom">View token usage</TooltipContent>
         </Tooltip>
       ) : (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button
+            <IconButton
               type="button"
-              className={cn(
-                'inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-                className,
-              )}
-              aria-label={`${title} options`}
+              size="sm"
+              className={className}
+              label={`${title} options`}
             >
-              <MoreHorizontal className="size-3.5" strokeWidth={1.8} />
-            </button>
+              <MoreHorizontal strokeWidth={1.8} />
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align={align} className="w-44">
             <DropdownMenuItem onSelect={() => setDialogOpen(true)}>
@@ -98,7 +94,7 @@ export function TokenUsageDialog({ usage, scope, modelCallCount, open, onOpenCha
   const totalText = `${formatTokenCount(totalTokensOf(usage))} tokens`
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>Token usage for this {scope}</DialogTitle>
           <DialogDescription>{totalText}</DialogDescription>

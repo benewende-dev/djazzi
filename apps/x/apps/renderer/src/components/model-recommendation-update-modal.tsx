@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowRight } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import type { IPCChannels } from "@x/shared/dist/ipc.js"
 import {
   Dialog,
@@ -10,8 +10,9 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+} from "@/components/kit/dialog"
+import { Button } from "@/components/kit/button"
+import { Checkbox } from "@/components/kit/input"
 import { providerDisplayNames, type ModelSelection } from "@/components/model-selector"
 import { TASK_SLOTS } from "@/components/settings/task-slots"
 
@@ -131,7 +132,7 @@ export function ModelRecommendationUpdateModal({
         if (!open) void resolve([])
       }}
     >
-      <DialogContent className="w-[min(30rem,calc(100%-2rem))] max-w-lg p-0 gap-0 overflow-hidden rounded-xl">
+      <DialogContent size="lg" className="p-0 gap-0 overflow-hidden rounded-xl">
         <div className="p-6 pb-0">
           <DialogHeader className="space-y-1.5">
             <DialogTitle className="text-xl font-semibold">Switch to recommended models?</DialogTitle>
@@ -159,10 +160,8 @@ export function ModelRecommendationUpdateModal({
           {taskRows.length > 0 && (
             <div className="space-y-2">
               <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
+                <Checkbox
                   aria-label="Background tasks"
-                  className="size-4 shrink-0 cursor-pointer accent-link"
                   checked={tasksChecked === taskRows.length}
                   ref={(el) => {
                     if (el) el.indeterminate = tasksChecked > 0 && tasksChecked < taskRows.length
@@ -240,11 +239,10 @@ function RowLine({
 }) {
   return (
     <label htmlFor={id} className="flex items-start gap-2.5 cursor-pointer">
-      <input
+      <Checkbox
         id={id}
-        type="checkbox"
         aria-label={label}
-        className="mt-[3px] size-4 shrink-0 cursor-pointer accent-link"
+        className="mt-[3px]"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}

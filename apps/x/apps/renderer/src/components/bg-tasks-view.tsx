@@ -1,22 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Streamdown } from '@/components/streamdown'
-import {
-    ListChecks, Play, Square, Loader2, Trash2, Plus, X, AlertCircle,
-    Repeat, Clock, Zap, ChevronLeft, ChevronDown, ChevronRight,
-    Pencil, Check, PanelRightClose, PanelRightOpen, Sparkles,
-    Code2, FolderOpen, LayoutTemplate, MoreVertical,
-} from 'lucide-react'
+import { ListChecks, Play, Square, Trash2, Plus, X, AlertCircle, Repeat, Clock, Zap, ChevronLeft, ChevronDown, ChevronRight, Pencil, Check, PanelRightClose, PanelRightOpen, Sparkles, Code2, FolderOpen, LayoutTemplate, MoreVertical } from 'lucide-react'
 import type { BackgroundTask, BackgroundTaskSummary, Triggers } from '@x/shared/dist/background-task.js'
-import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Switch } from '@/components/kit/switch'
+import { Input } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
+} from '@/components/kit/dropdown-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { BgTaskMenuItems } from '@/components/bg-task-menu-items'
 import { BgTaskCard } from '@/components/bg-task-card'
 import { TASK_IDEAS, say } from '@/lib/task-ideas'
@@ -27,20 +23,11 @@ import {
     DialogDescription,
     DialogHeader,
     DialogTitle,
-} from '@/components/ui/dialog'
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '@/components/kit/dialog'
+import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { useBackgroundTaskAgentStatus } from '@/hooks/use-bg-task-agent-status'
 import { formatRelativeTime } from '@/lib/relative-time'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import { toInstance } from '@/lib/to-instance'
 import * as analytics from '@/lib/analytics'
 import type { ConversationItem } from '@/lib/chat-conversation'
@@ -51,6 +38,9 @@ import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/compone
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import { HtmlFileViewer } from '@/components/html-file-viewer'
 import { runFailure } from '@/lib/run-failure'
+import { EmptyState, ErrorState, LoadingState, Page, PaneHeader, Spinner } from '@/components/kit/page'
+import { List, ListRow, ListRowTarget } from '@/components/kit/list'
+import { Keys } from '@/components/keys'
 
 // ---------------------------------------------------------------------------
 // Trigger helpers (inlined; extract to shared <TriggersEditor> as a follow-up)
@@ -145,29 +135,32 @@ function TriggersEditor({
                                 value={triggers.cronExpr ?? ''}
                                 onChange={e => updateTriggers({ cronExpr: e.target.value })}
                                 placeholder="0 * * * *"
-                                className="h-7 max-w-[160px] font-mono text-sm"
+                                size="sm"
+                                className="max-w-[160px] font-mono"
                             />
-                            <button
+                            <IconButton
                                 type="button"
+                                size="sm"
                                 onClick={() => updateTriggers({ cronExpr: undefined })}
-                                className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                                aria-label="Remove cron"
+                                label="Remove cron"
                             >
                                 <X className="size-3" />
-                            </button>
+                            </IconButton>
                         </div>
                         {triggers.cronExpr && (
                             <div className="text-xs text-muted-foreground">{describeCron(triggers.cronExpr)}</div>
                         )}
                     </div>
                 ) : (
-                    <button
+                    <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={() => updateTriggers({ cronExpr: '0 * * * *' })}
-                        className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        className="mt-0.5"
                     >
-                        <Plus className="size-3" /> Cron
-                    </button>
+                        <Plus /> Cron
+                    </Button>
                 )}
             </div>
 
@@ -187,7 +180,9 @@ function TriggersEditor({
                                         updateTriggers({ windows: next })
                                     }}
                                     placeholder="09:00"
-                                    className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.startTime) ? '' : 'border-destructive'}`}
+                                    size="sm"
+                                    aria-invalid={!HH_MM.test(w.startTime)}
+                                    className="w-20 font-mono"
                                 />
                                 <span className="text-sm text-muted-foreground">–</span>
                                 <Input
@@ -198,39 +193,45 @@ function TriggersEditor({
                                         updateTriggers({ windows: next })
                                     }}
                                     placeholder="12:00"
-                                    className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.endTime) ? '' : 'border-destructive'}`}
+                                    size="sm"
+                                    aria-invalid={!HH_MM.test(w.endTime)}
+                                    className="w-20 font-mono"
                                 />
-                                <button
+                                <IconButton
                                     type="button"
+                                    size="sm"
                                     onClick={() => {
                                         const next = (triggers.windows ?? []).filter((_, i) => i !== idx)
                                         updateTriggers({ windows: next.length === 0 ? undefined : next })
                                     }}
-                                    className="ml-auto inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                                    aria-label="Remove window"
+                                    className="ml-auto"
+                                    label="Remove window"
                                 >
                                     <X className="size-3" />
-                                </button>
+                                </IconButton>
                             </div>
                         ))}
-                        <button
+                        <Button
                             type="button"
+                            variant="ghost"
+                            size="xs"
                             onClick={() => updateTriggers({
                                 windows: [...(triggers.windows ?? []), { startTime: '13:00', endTime: '15:00' }],
                             })}
-                            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                         >
-                            <Plus className="size-3" /> Window
-                        </button>
+                            <Plus /> Window
+                        </Button>
                     </div>
                 ) : (
-                    <button
+                    <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={() => updateTriggers({ windows: [{ startTime: '09:00', endTime: '12:00' }] })}
-                        className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        className="mt-0.5"
                     >
-                        <Plus className="size-3" /> Window
-                    </button>
+                        <Plus /> Window
+                    </Button>
                 )}
             </div>
 
@@ -247,51 +248,56 @@ function TriggersEditor({
                                 rows={5}
                                 autoFocus
                                 placeholder="Emails or calendar events about…"
-                                className="text-sm"
+                                size="sm"
                             />
                             <div className="flex items-center gap-2">
-                                <button
+                                <Button
                                     type="button"
+                                    variant="outline"
+                                    size="xs"
                                     onClick={() => setEditingEvents(false)}
-                                    className="text-xs font-medium text-foreground hover:underline"
                                 >
                                     Done
-                                </button>
-                                <button
+                                </Button>
+                                <Button
                                     type="button"
+                                    variant="destructive-ghost"
+                                    size="xs"
                                     onClick={() => {
                                         updateTriggers({ eventMatchCriteria: undefined })
                                         setEditingEvents(false)
                                     }}
-                                    className="text-xs text-muted-foreground hover:text-destructive"
                                 >
                                     Remove
-                                </button>
+                                </Button>
                             </div>
                         </div>
                     ) : (
-                        <div className="text-sm leading-relaxed text-foreground/85">
+                        <div className="text-sm leading-relaxed text-foreground">
                             {triggers.eventMatchCriteria || <span className="italic text-muted-foreground">No criteria yet.</span>}
-                            <button
+                            <TextButton
                                 type="button"
+                                variant="muted"
                                 onClick={() => setEditingEvents(true)}
-                                className="ml-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                                className="ml-1"
                             >
                                 {triggers.eventMatchCriteria ? 'Edit rule →' : 'Add →'}
-                            </button>
+                            </TextButton>
                         </div>
                     )
                 ) : (
-                    <button
+                    <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={() => {
                             updateTriggers({ eventMatchCriteria: '' })
                             setEditingEvents(true)
                         }}
-                        className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        className="mt-0.5"
                     >
-                        <Plus className="size-3" /> Event rule
-                    </button>
+                        <Plus /> Event rule
+                    </Button>
                 )}
             </div>
         </div>
@@ -372,13 +378,13 @@ function NewTaskDialog({
             const [dir] = await toInstance([res.path], 'projects')
             const added = await window.ipc.invoke('codeProject:add', { path: dir })
             if (!added.git?.isGitRepo) {
-                toast('That folder is not a git repository — coding tasks need one.', 'error')
+                toast.error('That folder is not a git repository — coding tasks need one.')
                 return
             }
             setProjectId(added.project.id)
             setProjectName(added.project.name)
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setAddingProject(false)
         }
@@ -402,10 +408,10 @@ function NewTaskDialog({
                 analytics.bgAgentCreated({ method: 'coding', hasTriggers: Boolean(triggers) })
                 onCreated(result.slug)
             } else {
-                toast(result.error ?? 'Failed to create task', 'error')
+                toast.error(result.error ?? 'Failed to create task')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setSubmitting(false)
         }
@@ -431,49 +437,39 @@ function NewTaskDialog({
                 analytics.bgAgentCreated({ method: 'manual', hasTriggers: Boolean(triggers) })
                 onCreated(result.slug)
             } else {
-                toast(result.error ?? 'Failed to create task', 'error')
+                toast.error(result.error ?? 'Failed to create task')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : String(err), 'error')
+            toast.error(err instanceof Error ? err.message : String(err))
         } finally {
             setSubmitting(false)
         }
     }
 
-    if (!open) return null
-
+    // The kit's Dialog (2026-12-08): Escape, a click outside and its × close it, as Cancel does,
+    // except while the task is being made (Cancel is disabled then too).
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-scrim"
-            onClick={onClose}
-        >
-            <div
-                className="w-full max-w-xl rounded-md border bg-background p-5 shadow-xl"
-                onClick={e => e.stopPropagation()}
-            >
-                <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-lg font-semibold">New background task</h2>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="inline-flex size-7 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                    >
-                        <X className="size-4" />
-                    </button>
-                </div>
+        <Dialog open={open} onOpenChange={(next) => { if (!next && !submitting) onClose() }}>
+            <DialogContent size="xl">
+                <DialogHeader>
+                    <DialogTitle>New background task</DialogTitle>
+                    <DialogDescription className="sr-only">Describe a task for an agent to run on a schedule or on events.</DialogDescription>
+                </DialogHeader>
+                {/* One block, so the dialog's gap sits under the title only and the body keeps its own spacing. */}
+                <div className="min-w-0">
 
                 {mode === 'manual' && (
-                    <button
+                    <RowButton
                         type="button"
                         onClick={() => setMode('templates')}
-                        className="mb-4 flex w-full items-center justify-between gap-2 rounded-md border border-dashed bg-muted/40 px-3 py-2 text-left text-sm hover:border-solid hover:bg-accent"
+                        className="mb-4 flex items-center justify-between gap-2 px-3 py-2 text-sm"
                     >
                         <span className="flex items-center gap-2">
                             <LayoutTemplate className="size-4 shrink-0 text-muted-foreground" />
                             <span className="font-medium">View available templates</span>
                         </span>
                         <ChevronRight className="size-4 text-muted-foreground" />
-                    </button>
+                    </RowButton>
                 )}
 
                 {mode === 'templates' ? (
@@ -488,29 +484,30 @@ function NewTaskDialog({
                                     onSelect: enterCodingMode,
                                 },
                             ].map(preset => (
-                                <button
+                                <RowButton
                                     key={preset.id}
                                     type="button"
                                     onClick={preset.onSelect}
-                                    className="flex w-full items-start gap-2.5 rounded-md border bg-muted/40 px-3 py-2.5 text-left hover:border-foreground/30 hover:bg-accent"
+                                    className="flex items-start gap-2.5 px-3 py-2.5"
                                 >
                                     <preset.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                                     <span className="min-w-0">
                                         <span className="block text-sm font-medium">{preset.title}</span>
                                         <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{preset.description}</span>
                                     </span>
-                                </button>
+                                </RowButton>
                             ))}
                         </div>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => setMode(copilotEnabled ? 'describe' : 'manual')}
-                                className="text-xs text-muted-foreground hover:text-foreground"
                             >
                                 ← Back
-                            </button>
+                            </Button>
                             <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
                         </div>
                     </>
@@ -520,16 +517,16 @@ function NewTaskDialog({
                             <div>
                                 <label className="mb-1 block text-sm text-muted-foreground">Repository</label>
                                 {projectName ? (
-                                    <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2">
+                                    <Card variant="soft" size="none" className="flex items-center justify-between px-3 py-2">
                                         <span className="flex items-center gap-2 text-sm">
                                             <FolderOpen className="size-4 text-muted-foreground" />
                                             <span className="font-medium">{projectName}</span>
                                         </span>
-                                        <button type="button" onClick={pickRepo} className="text-xs text-muted-foreground hover:text-foreground" disabled={addingProject}>Change</button>
-                                    </div>
+                                        <Button type="button" variant="ghost" size="xs" onClick={pickRepo} disabled={addingProject}>Change</Button>
+                                    </Card>
                                 ) : (
                                     <Button variant="outline" size="sm" onClick={pickRepo} disabled={addingProject}>
-                                        {addingProject ? <Loader2 className="mr-1 size-3 animate-spin" /> : <FolderOpen className="mr-1 size-3" />}
+                                        {addingProject ? <Spinner size="xs" className="mr-1" /> : <FolderOpen className="mr-1 size-3" />}
                                         Choose a git repository…
                                     </Button>
                                 )}
@@ -543,7 +540,7 @@ function NewTaskDialog({
                             </div>
                             <div>
                                 <label className="mb-1 block text-sm text-muted-foreground">Instructions</label>
-                                <Textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={6} className="text-sm leading-relaxed" />
+                                <Textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={6} size="sm" />
                             </div>
                             <div>
                                 <label className="mb-2 block text-sm text-muted-foreground">Triggers</label>
@@ -555,17 +552,18 @@ function NewTaskDialog({
                         </div>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => setMode(copilotEnabled ? 'describe' : 'manual')}
-                                className="text-xs text-muted-foreground hover:text-foreground"
                             >
                                 ← Back
-                            </button>
+                            </Button>
                             <div className="flex items-center gap-2">
                                 <Button variant="outline" size="sm" onClick={onClose} disabled={submitting}>Cancel</Button>
                                 <Button size="sm" onClick={submitCoding} disabled={!canSubmitCoding}>
-                                    {submitting && <Loader2 className="mr-1 size-3 animate-spin" />}
+                                    {submitting && <Spinner size="xs" className="mr-1" />}
                                     Create
                                 </Button>
                             </div>
@@ -585,10 +583,11 @@ function NewTaskDialog({
                             placeholder="Describe what the task should do, and when. For example: every morning at 7, sum up my unread emails in one paragraph, with the list of what I need to do."
                             rows={8}
                             autoFocus
-                            className="resize-y text-sm leading-relaxed"
+                            size="sm"
+                            className="resize-y"
                         />
                         <p className="mt-2 text-xs text-muted-foreground">
-                            Tip: be specific about the cadence and the format you want. <kbd className="rounded-xs border bg-muted px-1 py-0.5 text-2xs font-mono">⌘↵</kbd> to submit.
+                            Tip: be specific about the cadence and the format you want. <Keys keys={['mod', 'Enter']} className="align-middle" /> to submit.
                         </p>
 
                         {/* Djazzi (02/10/2026): ideas that fill the field, then the developers' preset. */}
@@ -615,13 +614,14 @@ function NewTaskDialog({
                         </button>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => setMode('manual')}
-                                className="text-xs text-muted-foreground hover:text-foreground"
                             >
                                 Configure manually →
-                            </button>
+                            </Button>
                             <div className="flex items-center gap-2">
                                 <Button variant="outline" size="sm" onClick={onClose} disabled={submitting}>Cancel</Button>
                                 <Button size="sm" onClick={submitDescribe} disabled={!canSubmitDescribe}>
@@ -649,7 +649,8 @@ function NewTaskDialog({
                                     onChange={e => setInstructions(e.target.value)}
                                     placeholder="Show SF weather as one line: `<temp>°F, <conditions>`"
                                     rows={4}
-                                    className="font-mono text-sm"
+                                    size="sm"
+                                    className="font-mono"
                                 />
                                 <p className="mt-1 text-xs text-muted-foreground">
                                     The agent reads the verbs each run to decide whether to update <code className="font-mono">index.md</code> (OUTPUT) or perform an action and journal it (ACTION).
@@ -666,26 +667,28 @@ function NewTaskDialog({
 
                         <div className="mt-5 flex items-center justify-between gap-2">
                             {copilotEnabled ? (
-                                <button
+                                <Button
                                     type="button"
+                                    variant="ghost"
+                                    size="sm"
                                     onClick={() => setMode('describe')}
-                                    className="text-xs text-muted-foreground hover:text-foreground"
                                 >
                                     ← Describe instead
-                                </button>
+                                </Button>
                             ) : <span />}
                             <div className="flex items-center gap-2">
                                 <Button variant="outline" size="sm" onClick={onClose} disabled={submitting}>Cancel</Button>
                                 <Button size="sm" onClick={submitManual} disabled={!canSubmitManual}>
-                                    {submitting && <Loader2 className="mr-1 size-3 animate-spin" />}
+                                    {submitting && <Spinner size="xs" className="mr-1" />}
                                     Create
                                 </Button>
                             </div>
                         </div>
                     </>
                 )}
-            </div>
-        </div>
+                </div>
+            </DialogContent>
+        </Dialog>
     )
 }
 
@@ -705,20 +708,17 @@ function TabButton({
     children: React.ReactNode
 }) {
     return (
-        <button
+        <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={onClick}
             disabled={disabled}
-            className={`relative px-3 py-2.5 text-sm font-medium transition-colors ${
-                active
-                    ? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-foreground'
-                    : disabled
-                        ? 'text-muted-foreground/50 cursor-not-allowed'
-                        : 'text-muted-foreground hover:text-foreground'
-            }`}
+            aria-pressed={active}
+            className="my-1.5"
         >
             {children}
-        </button>
+        </Button>
     )
 }
 
@@ -791,14 +791,16 @@ function OutputPane({ slug, taskName, refreshKey }: { slug: string; taskName: st
     return (
         <div className="relative flex-1 overflow-hidden bg-background">
             {!isEmpty && !loading && (
-                <button
+                <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={() => setViewSource(v => !v)}
-                    className="absolute right-4 top-3 z-10 rounded-md bg-background/70 px-2 py-0.5 text-xs text-muted-foreground backdrop-blur hover:bg-accent hover:text-foreground"
+                    className="absolute right-4 top-3 z-10"
                     aria-label={viewSource ? 'Show rendered output' : 'Show source'}
                 >
                     {viewSource ? 'Rendered' : 'Source'}
-                </button>
+                </Button>
             )}
 
             {showHtml ? (
@@ -809,13 +811,11 @@ function OutputPane({ slug, taskName, refreshKey }: { slug: string; taskName: st
                 <div className="h-full overflow-y-auto">
                     <div className="mx-auto max-w-[720px] px-16 py-8">
                         {loading ? (
-                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <Loader2 className="size-3 animate-spin" /> Loading…
-                            </div>
+                            <LoadingState size="sm" />
                         ) : isEmpty ? (
-                            <p className="text-base italic text-muted-foreground">
-                                No output yet. Click <span className="font-medium text-foreground">Run now</span> in the sidebar, or wait for a trigger to fire.
-                            </p>
+                            <EmptyState title="No output yet">
+                                Click <span className="font-medium text-foreground">Run now</span> in the sidebar, or wait for a trigger to fire.
+                            </EmptyState>
                         ) : viewSource ? (
                             <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-sm leading-relaxed">{body}</pre>
                         ) : (
@@ -878,13 +878,14 @@ function InstructionsBlock({
                     spellCheck
                     placeholder="What should this task keep doing?"
                     rows={8}
-                    className="resize-y font-mono text-sm leading-relaxed"
+                    size="sm"
+                    className="resize-y font-mono"
                 />
                 <div className="flex items-center gap-2">
                     <Button size="sm" onClick={onSave} disabled={saving || !dirty}>
-                        {saving ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />} Save
+                        {saving ? <Spinner size="xs" /> : <Check className="size-3" />} Save
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
+                    <Button variant="outline" size="sm" onClick={onCancel} disabled={saving}>
                         Cancel
                     </Button>
                 </div>
@@ -896,16 +897,17 @@ function InstructionsBlock({
         <div>
             <div className="mb-2 flex items-center justify-between">
                 <div className="text-sm text-muted-foreground">Instructions</div>
-                <button
+                <Button
                     type="button"
+                    variant="ghost"
+                    size="xs"
                     onClick={() => setEditing(true)}
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                 >
-                    <Pencil className="size-3" /> Edit
-                </button>
+                    <Pencil /> Edit
+                </Button>
             </div>
             {draft.instructions.trim() ? (
-                <Streamdown className="prose prose-sm dark:prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                <Streamdown className="max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
                     {draft.instructions}
                 </Streamdown>
             ) : (
@@ -967,15 +969,15 @@ function SetupTab({
             </SectionRegion>
 
             <div className="border-b border-border px-4 py-3">
-                <button
+                <RowButton
                     type="button"
                     onClick={() => setShowAdvanced(!showAdvanced)}
-                    className="flex w-full items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+                    className="-mx-1.5 flex w-auto items-center gap-1.5 px-1.5 py-1 text-sm text-muted-foreground"
                     aria-expanded={showAdvanced}
                 >
                     {showAdvanced ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                     Advanced
-                </button>
+                </RowButton>
                 {showAdvanced && (
                     <div className="mt-3">
                         <div className="grid grid-cols-[74px_1fr] gap-x-3 gap-y-2.5 text-sm">
@@ -991,25 +993,26 @@ function SetupTab({
                         </div>
                         <div className="mt-4">
                             {confirmingDelete ? (
-                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-base">
+                                <Card tone="danger" size="sm" className="flex flex-wrap items-center justify-between gap-2 text-base">
                                     <span className="text-destructive">Delete this task and all its runs?</span>
                                     <div className="flex gap-2">
                                         <Button variant="outline" size="sm" onClick={() => setConfirmingDelete(false)} disabled={saving}>
                                             Cancel
                                         </Button>
                                         <Button variant="destructive" size="sm" onClick={onDelete} disabled={saving}>
-                                            {saving ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />} Delete
+                                            {saving ? <Spinner size="xs" /> : <Trash2 className="size-3" />} Delete
                                         </Button>
                                     </div>
-                                </div>
+                                </Card>
                             ) : (
-                                <button
+                                <Button
                                     type="button"
+                                    variant="destructive-ghost"
+                                    size="sm"
                                     onClick={() => setConfirmingDelete(true)}
-                                    className="text-sm font-medium text-destructive hover:underline"
                                 >
                                     Delete task →
-                                </button>
+                                </Button>
                             )}
                         </div>
                     </div>
@@ -1025,13 +1028,12 @@ function SetupTab({
 // Source of truth: `bg-tasks/<slug>/runs.log` — a plain-text file with one
 // turn id per line (newest first). Transcripts live in the turn runtime's
 // storage; this tab fetches ids via the bg-task IPC, then loads each through
-// the shared agent-transcript loader (turn-first, legacy-run fallback).
+// the shared agent-transcript loader.
 // ---------------------------------------------------------------------------
 
 interface RunRowSummary {
     runId: string
     createdAt?: string
-    trigger?: string
     summary?: string
     error?: string
 }
@@ -1047,9 +1049,9 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
         setLoading(true)
         try {
             const { runIds } = await window.ipc.invoke('bg-task:listRunIds', { slug, limit: 100 })
-            // Fetch transcripts in parallel (turn-first, legacy-run
-            // fallback). Ids whose files no longer exist keep a bare row so
-            // the user knows the run happened.
+            // Fetch transcripts in parallel. Ids that can't be read (files
+            // gone, or runs from before the turn-runtime migration) keep a bare
+            // row so the user knows the run happened.
             const settled = await Promise.allSettled(
                 runIds.map(runId => fetchAgentRunTranscript(runId))
             )
@@ -1061,7 +1063,6 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                     next.push({
                         runId: t.id,
                         ...(t.createdAt === undefined ? {} : { createdAt: t.createdAt }),
-                        ...(t.trigger === undefined ? {} : { trigger: t.trigger }),
                         ...(t.summary === undefined ? {} : { summary: t.summary }),
                         ...(t.error === undefined ? {} : { error: t.error }),
                     })
@@ -1105,27 +1106,20 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
     return (
         <div className="flex-1 overflow-auto">
             {loading ? (
-                <div className="flex items-center gap-2 px-4 py-4 text-sm text-muted-foreground">
-                    <Loader2 className="size-3 animate-spin" /> Loading…
-                </div>
+                <LoadingState size="sm" align="center" />
             ) : rows.length === 0 ? (
-                <div className="px-6 py-12 text-center">
-                    <p className="text-sm text-muted-foreground">
-                        No runs yet. Click <span className="font-medium text-foreground">Run now</span> below.
-                    </p>
-                </div>
+                <EmptyState title="No runs yet" align="center">
+                    Click <span className="font-medium text-foreground">Run now</span> below.
+                </EmptyState>
             ) : (
-                <div className="divide-y divide-border">
+                // A kit list, its rules edge to edge in the pane (2026-12-10, "pages look the same").
+                <List variant="flush" aria-label="Runs">
                     {rows.map(row => {
                         const inFlight = row.runId === currentInFlightRunId
                         const isError = !!row.error
                         return (
-                            <button
-                                key={row.runId}
-                                type="button"
-                                onClick={() => setSelectedRunId(row.runId)}
-                                className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent/30"
-                            >
+                            <ListRow key={row.runId}>
+                            <ListRowTarget onClick={() => setSelectedRunId(row.runId)} className="flex min-w-0 flex-1 items-center gap-3">
                                 <div className={`size-1.5 shrink-0 rounded-full ${
                                     inFlight ? 'bg-progress animate-pulse'
                                         : isError ? 'bg-destructive'
@@ -1136,27 +1130,22 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                                         <span className="font-mono text-xs text-muted-foreground">
                                             {row.createdAt ? formatRunAt(row.createdAt) : row.runId}
                                         </span>
-                                        {row.trigger && (
-                                            <>
-                                                <span className="text-xs text-muted-foreground">·</span>
-                                                <span className="text-xs text-muted-foreground">{row.trigger}</span>
-                                            </>
-                                        )}
                                         {inFlight && (
                                             <span className="text-xs text-progress">· running</span>
                                         )}
                                     </div>
                                     {(row.error || row.summary) && (
-                                        <div className={`truncate text-xs ${row.error ? 'text-destructive' : 'text-foreground/70'}`}>
+                                        <div className={`truncate text-xs ${row.error ? 'text-destructive' : 'text-ink-secondary'}`}>
                                             {row.error ?? row.summary}
                                         </div>
                                     )}
                                 </div>
                                 <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                            </button>
+                            </ListRowTarget>
+                            </ListRow>
                         )
                     })}
-                </div>
+                </List>
             )}
         </div>
     )
@@ -1181,18 +1170,17 @@ function RunTranscriptView({
     return (
         <div className="flex flex-1 flex-col overflow-hidden">
             <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-                <button
+                <IconButton
                     type="button"
+                    size="sm"
                     onClick={onBack}
-                    className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                    aria-label="Back to runs"
+                    label="Back to runs"
                 >
-                    <ChevronLeft className="size-3.5" />
-                </button>
+                    <ChevronLeft />
+                </IconButton>
                 <div className="min-w-0 flex-1">
                     <div className="font-mono text-xs text-muted-foreground">
                         {summary?.createdAt ? formatRunAt(summary.createdAt) : runId}
-                        {summary?.trigger && ` · ${summary.trigger}`}
                         {isInFlight && <span className="ml-1 text-progress">· running</span>}
                     </div>
                 </div>
@@ -1202,15 +1190,15 @@ function RunTranscriptView({
                 {/* Summary header — error or summary, mirrors live-note LastRunTab. */}
                 <div>
                     {summary?.error && (
-                        <div className="mb-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2">
+                        <Card tone="danger" size="sm" className="mb-3 flex items-start gap-2">
                             <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
                             <code className="break-all font-mono text-xs leading-relaxed text-destructive">
                                 {summary.error}
                             </code>
-                        </div>
+                        </Card>
                     )}
                     {summary?.summary && (
-                        <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
+                        <Streamdown className="max-w-none text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
                             {summary.summary}
                         </Streamdown>
                     )}
@@ -1226,15 +1214,11 @@ function RunTranscriptView({
                     <div className="mb-2 text-sm text-muted-foreground">
                         Transcript
                     </div>
-                    {loading && (
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Loader2 className="size-3 animate-spin" /> Loading…
-                        </div>
-                    )}
+                    {loading && <LoadingState size="sm" />}
                     {error && !loading && (
-                        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                        <Card tone="danger" size="sm" className="text-sm text-destructive">
                             Couldn&apos;t load transcript: {error}
-                        </div>
+                        </Card>
                     )}
                     {transcript && !loading && items.length === 0 && (
                         <p className="text-sm italic text-muted-foreground">No messages or tool calls recorded.</p>
@@ -1313,7 +1297,7 @@ function ControlSidebar({
     return (
         <aside className="flex w-[400px] max-w-[40vw] shrink-0 flex-col overflow-hidden border-l border-border bg-background">
             {/* Header */}
-            <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
+            <PaneHeader className="gap-2.5">
                 <ListChecks
                     className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
                 />
@@ -1333,16 +1317,15 @@ function ControlSidebar({
                     disabled={saving}
                     aria-label="Active"
                 />
-                <button
+                <IconButton
                     type="button"
                     onClick={onCollapse}
-                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                    aria-label="Hide sidebar"
-                    title="Hide sidebar"
+                    label="Hide sidebar"
+                    tooltip="Hide sidebar"
                 >
-                    <PanelRightClose className="size-4" />
-                </button>
-            </div>
+                    <PanelRightClose />
+                </IconButton>
+            </PaneHeader>
 
             {/* Status strip */}
             <div className="shrink-0 border-b border-border px-4 py-3">
@@ -1399,7 +1382,7 @@ function ControlSidebar({
                 {isRunning ? (
                     <>
                         <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
-                            <Loader2 className="size-3 animate-spin" /> Running
+                            <Spinner size="xs" /> Running
                         </span>
                         <span className="ml-auto" />
                         <Button variant="destructive" size="sm" onClick={onStop} disabled={saving}>
@@ -1415,7 +1398,7 @@ function ControlSidebar({
                         )}
                         {dirty && !editingInstructions && tab === 'setup' && (
                             <Button variant="outline" size="sm" onClick={onSave} disabled={saving}>
-                                {saving ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />} Save
+                                {saving ? <Spinner size="xs" /> : <Check className="size-3" />} Save
                             </Button>
                         )}
                         <span className="ml-auto" />
@@ -1527,7 +1510,7 @@ function TaskDetail({
                 setDraft(result.task)
                 setEditingInstructions(false)
             } else {
-                toast(result.error ?? 'Failed to save', 'error')
+                toast.error(result.error ?? 'Failed to save')
             }
         } finally {
             setSaving(false)
@@ -1554,7 +1537,7 @@ function TaskDetail({
         analytics.bgAgentRunClicked()
         const result = await window.ipc.invoke('bg-task:run', { slug })
         if (!result.success) {
-            toast(result.error ?? 'Run failed', 'error')
+            toast.error(result.error ?? 'Run failed')
         }
     }
 
@@ -1569,44 +1552,40 @@ function TaskDetail({
             analytics.bgAgentDeleted()
             onDeleted()
         } else {
-            toast(result.error ?? 'Delete failed', 'error')
+            toast.error(result.error ?? 'Delete failed')
         }
     }
 
     if (loading || !task || !draft) {
-        return (
-            <div className="flex h-full items-center justify-center">
-                <Loader2 className="size-6 animate-spin text-muted-foreground" />
-            </div>
-        )
+        return <LoadingState align="center" className="h-full justify-center" />
     }
 
     return (
         <div className="flex h-full flex-col overflow-hidden">
             {/* Top bar — back to list, sidebar toggle when collapsed */}
-            <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-3">
-                <button
+            <PaneHeader className="gap-2 px-3">
+                <IconButton
                     type="button"
                     onClick={onBack}
-                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                    aria-label="Back to background tasks"
+                    label="Back to background tasks"
                 >
-                    <ChevronLeft className="size-4" />
-                </button>
+                    <ChevronLeft />
+                </IconButton>
                 <span className="truncate text-base font-medium text-muted-foreground">Background tasks</span>
                 <span className="ml-auto" />
                 {!sidebarOpen && (
-                    <button
+                    <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => setSidebarOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-sm text-foreground hover:bg-accent hover:text-foreground"
                         aria-label="Show sidebar"
                     >
-                        <PanelRightOpen className="size-3.5" />
+                        <PanelRightOpen />
                         <span>Show details</span>
-                    </button>
+                    </Button>
                 )}
-            </div>
+            </PaneHeader>
 
             {/* Body: main (output) + right sidebar */}
             <div className="flex flex-1 min-h-0">
@@ -1677,7 +1656,7 @@ function TaskDetailsDialog({ summary, onClose }: { summary: BackgroundTaskSummar
 
     return (
         <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-            <DialogContent className="max-w-lg">
+            <DialogContent size="lg">
                 <DialogHeader>
                     <DialogTitle className="truncate pr-6">{summary.name}</DialogTitle>
                     <DialogDescription className="font-mono text-xs">{summary.slug}</DialogDescription>
@@ -1783,7 +1762,6 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
     const startingSlugsRef = useRef(new Set<string>())
     const [detailsTask, setDetailsTask] = useState<BackgroundTaskSummary | null>(null)
     const [deleteTarget, setDeleteTarget] = useState<BackgroundTaskSummary | null>(null)
-    const [deleting, setDeleting] = useState(false)
     const agentStatus = useBackgroundTaskAgentStatus()
 
     const load = useCallback(async () => {
@@ -1815,14 +1793,14 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             const result = await window.ipc.invoke('bg-task:patch', { slug, partial: { active } })
             if (!result.success) {
-                toast(result.error ?? 'Failed to update task', 'error')
+                toast.error(result.error ?? 'Failed to update task')
                 return
             }
             analytics.bgAgentToggled(active)
             // Optimistically reflect the new state without re-fetching the whole list.
             setItems(prev => prev.map(t => t.slug === slug ? { ...t, active } : t))
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Failed to update task', 'error')
+            toast.error(err instanceof Error ? err.message : 'Failed to update task')
         } finally {
             setUpdatingSlugs(prev => {
                 const next = new Set(prev)
@@ -1839,9 +1817,9 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             analytics.bgAgentRunClicked()
             const result = await window.ipc.invoke('bg-task:run', { slug })
-            if (!result.success) toast(result.error ?? 'Run failed', 'error')
+            if (!result.success) toast.error(result.error ?? 'Run failed')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Run failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Run failed')
         } finally {
             startingSlugsRef.current.delete(slug)
             setStartingSlugs(new Set(startingSlugsRef.current))
@@ -1853,10 +1831,10 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         try {
             const result = await window.ipc.invoke('bg-task:stop', { slug })
             if (!result.success && result.error) {
-                toast(result.error, 'error')
+                toast.error(result.error)
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Failed to stop run', 'error')
+            toast.error(err instanceof Error ? err.message : 'Failed to stop run')
         } finally {
             setStoppingSlugs(prev => {
                 const next = new Set(prev)
@@ -1866,23 +1844,13 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         }
     }, [])
 
+    // The kit's ConfirmDialog (2026-12-10) is busy while this runs, and says a failure on itself.
     const handleDelete = useCallback(async () => {
         if (!deleteTarget) return
-        setDeleting(true)
-        try {
-            const result = await window.ipc.invoke('bg-task:delete', { slug: deleteTarget.slug })
-            if (result.success) {
-                analytics.bgAgentDeleted()
-                setDeleteTarget(null)
-                void load()
-            } else {
-                toast(result.error ?? 'Delete failed', 'error')
-            }
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Delete failed', 'error')
-        } finally {
-            setDeleting(false)
-        }
+        const result = await window.ipc.invoke('bg-task:delete', { slug: deleteTarget.slug })
+        if (!result.success) throw new Error(result.error ?? 'Could not delete the task')
+        analytics.bgAgentDeleted()
+        void load()
     }, [deleteTarget, load])
 
     if (selectedSlug) {
@@ -1903,108 +1871,90 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
     }
 
     return (
-        <div className="flex h-full flex-col overflow-hidden bg-background">
-            <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
-                <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-3xl font-[650] tracking-[-0.02em] text-foreground">Background tasks</h2>
-                    <Button size="sm" onClick={() => setShowNewDialog(true)}>
-                        New task
-                    </Button>
-                </div>
-                <p className="mt-1 text-base text-muted-foreground">
-                    Persistent agents that fire on a schedule or in response to events. Toggle a task inactive to pause it.
-                </p>
-            </div>
-            <div className="flex-1 overflow-auto">
-                <div className="mx-auto h-full w-full max-w-[1120px] px-[30px] pb-12">
-                {loading ? (
-                    <div className="flex h-full items-center justify-center">
-                        <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                    </div>
-                ) : error ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-                        <div className="rounded-full bg-muted p-3">
-                            <ListChecks className="size-6 text-muted-foreground" />
-                        </div>
-                        <p className="text-base text-muted-foreground">{error}</p>
-                    </div>
-                ) : items.length === 0 ? (
-                    <div className="flex flex-col gap-8 pt-6">
-                        <div className="flex flex-col items-center gap-3 px-8 text-center">
-                            <div className="rounded-full bg-muted p-3">
-                                <ListChecks className="size-6 text-muted-foreground" />
-                            </div>
-                            <p className="text-base text-muted-foreground">
-                                No background tasks yet.
-                            </p>
+        // The kit's page and states (2026-12-10, "pages look the same"); Djazzi keeps
+        // its cards and the ideas gallery (validated mockup, 02/10/2026).
+        <Page
+            title="Background tasks"
+            description="Persistent agents that fire on a schedule or in response to events. Toggle a task inactive to pause it."
+            actions={
+                <Button size="sm" onClick={() => setShowNewDialog(true)}>
+                    New task
+                </Button>
+            }
+        >
+            {loading ? (
+                <LoadingState />
+            ) : error ? (
+                <ErrorState title="Could not load background tasks" onRetry={() => void load()}>{error}</ErrorState>
+            ) : items.length === 0 ? (
+                <div className="flex flex-col gap-8">
+                    <EmptyState
+                        icon={<ListChecks />}
+                        title="No background tasks yet"
+                        action={
                             <Button size="sm" onClick={() => setShowNewDialog(true)}>
-                                <Plus className="size-3" /> Create your first task
+                                <Plus /> Create your first task
                             </Button>
-                        </div>
-                        <TaskIdeasGallery onPick={startFromIdea} />
-                    </div>
-                ) : (
-                    <div className="flex flex-col gap-2.5">
-                        {items.map(task => {
-                            const live = agentStatus.get(task.slug)
-                            const isRunning = live?.status === 'running'
-                            const isUpdating = updatingSlugs.has(task.slug)
-                            const isStopping = stoppingSlugs.has(task.slug)
-                            const menuProps = {
-                                active: task.active,
-                                busy: isRunning || isStopping || startingSlugs.has(task.slug),
-                                updating: isUpdating,
-                                onOpen: () => setSelectedSlug(task.slug),
-                                onDetails: () => setDetailsTask(task),
-                                onToggleActive: () => { void handleToggleActive(task.slug, !task.active) },
-                                onRun: () => { void handleRunNow(task.slug) },
-                                onDelete: () => setDeleteTarget(task),
-                            }
-                            return (
-                                <ContextMenu key={task.slug}>
-                                    <ContextMenuTrigger asChild>
-                                        <div>
-                                            <BgTaskCard
-                                                task={task}
-                                                lastRun={relativeLabel(task.lastRunAt)}
-                                                running={isRunning}
-                                                stopping={isStopping}
-                                                busy={menuProps.busy}
-                                                updating={isUpdating}
-                                                onOpen={() => setSelectedSlug(task.slug)}
-                                                onToggleActive={(checked) => { void handleToggleActive(task.slug, checked) }}
-                                                onRun={() => { void handleRunNow(task.slug) }}
-                                                onStop={() => handleStop(task.slug)}
-                                                menu={
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <button
-                                                                type="button"
-                                                                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                                                                aria-label={`Options for ${task.name}`}
-                                                            >
-                                                                <MoreVertical className="size-4" />
-                                                            </button>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end" className="w-44">
-                                                            <BgTaskMenuItems {...menuProps} />
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                }
-                                            />
-                                        </div>
-                                    </ContextMenuTrigger>
-                                    <ContextMenuContent className="w-44">
-                                        <BgTaskMenuItems context {...menuProps} />
-                                    </ContextMenuContent>
-                                </ContextMenu>
-                            )
-                        })}
-                        <TaskIdeasGallery onPick={startFromIdea} />
-                    </div>
-                )}
+                        }
+                    />
+                    <TaskIdeasGallery onPick={startFromIdea} />
                 </div>
-            </div>
+            ) : (
+                <div className="flex flex-col gap-2.5">
+                    {items.map(task => {
+                        const live = agentStatus.get(task.slug)
+                        const isRunning = live?.status === 'running'
+                        const isUpdating = updatingSlugs.has(task.slug)
+                        const isStopping = stoppingSlugs.has(task.slug)
+                        const menuProps = {
+                            active: task.active,
+                            busy: isRunning || isStopping || startingSlugs.has(task.slug),
+                            updating: isUpdating,
+                            onOpen: () => setSelectedSlug(task.slug),
+                            onDetails: () => setDetailsTask(task),
+                            onToggleActive: () => { void handleToggleActive(task.slug, !task.active) },
+                            onRun: () => { void handleRunNow(task.slug) },
+                            onDelete: () => setDeleteTarget(task),
+                        }
+                        return (
+                            <ContextMenu key={task.slug}>
+                                <ContextMenuTrigger asChild>
+                                    <div>
+                                        <BgTaskCard
+                                            task={task}
+                                            lastRun={relativeLabel(task.lastRunAt)}
+                                            running={isRunning}
+                                            stopping={isStopping}
+                                            busy={menuProps.busy}
+                                            updating={isUpdating}
+                                            onOpen={() => setSelectedSlug(task.slug)}
+                                            onToggleActive={(checked) => { void handleToggleActive(task.slug, checked) }}
+                                            onRun={() => { void handleRunNow(task.slug) }}
+                                            onStop={() => handleStop(task.slug)}
+                                            menu={
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <IconButton type="button" label={`Options for ${task.name}`}>
+                                                            <MoreVertical />
+                                                        </IconButton>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end" className="w-44">
+                                                        <BgTaskMenuItems {...menuProps} />
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
+                                            }
+                                        />
+                                    </div>
+                                </ContextMenuTrigger>
+                                <ContextMenuContent className="w-44">
+                                    <BgTaskMenuItems context {...menuProps} />
+                                </ContextMenuContent>
+                            </ContextMenu>
+                        )
+                    })}
+                    <TaskIdeasGallery onPick={startFromIdea} />
+                </div>
+            )}
 
             <NewTaskDialog
                 open={showNewDialog}
@@ -2021,26 +1971,10 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
 
             <TaskDetailsDialog summary={detailsTask} onClose={() => setDetailsTask(null)} />
 
-            <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null) }}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Delete &ldquo;{deleteTarget?.name}&rdquo;?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This permanently removes the task, its output, and all run history. This can&apos;t be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={e => { e.preventDefault(); void handleDelete() }}
-                            disabled={deleting}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                            {deleting ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-        </div>
+            <ConfirmDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }} onConfirm={handleDelete}
+                title={<>Delete &ldquo;{deleteTarget?.name}&rdquo;?</>}
+                description="This permanently removes the task, its output, and all run history. This can’t be undone."
+                confirmLabel="Delete" destructive />
+        </Page>
     )
 }

@@ -7,9 +7,9 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+} from "@/components/kit/dialog"
+import { Button } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
 
 const GOOGLE_CLIENT_ID_SETUP_GUIDE_URL =
   "https://github.com/rowboatlabs/rowboat/blob/main/google-setup.md"
@@ -50,7 +50,7 @@ export function GoogleClientIdModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(28rem,calc(100%-2rem))] max-w-md p-0 gap-0 overflow-hidden rounded-xl">
+      <DialogContent className="p-0 gap-0 overflow-hidden rounded-xl">
         <div className="p-6 pb-0">
           <DialogHeader className="space-y-1.5">
             <DialogTitle className="text-xl font-semibold">Google OAuth Credentials</DialogTitle>
@@ -75,7 +75,8 @@ export function GoogleClientIdModal({
                   handleSubmit()
                 }
               }}
-              className="font-mono text-sm"
+              size="md"
+              className="font-mono"
               autoFocus
             />
           </div>
@@ -95,7 +96,8 @@ export function GoogleClientIdModal({
                   handleSubmit()
                 }
               }}
-              className="font-mono text-sm"
+              size="md"
+              className="font-mono"
             />
           </div>
           <p className="text-sm text-muted-foreground">
@@ -112,7 +114,7 @@ export function GoogleClientIdModal({
         </div>
         <div className="flex justify-end gap-2 px-6 py-4 border-t bg-muted/30">
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => onOpenChange(false)}
             disabled={isSubmitting}

@@ -1,18 +1,18 @@
 import { useState, type ReactNode } from 'react'
 import { Copy } from 'lucide-react'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger,
-} from '@/components/ui/context-menu'
+} from '@/components/kit/context-menu'
 
 export function MessageContextMenu({ text, children }: { text: string; children: ReactNode }) {
   const [selectionText, setSelectionText] = useState('')
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value)
-      toast('Copied to clipboard', 'success')
+      toast.success('Copied to clipboard')
     } catch {
-      toast('Could not copy to clipboard', 'error')
+      toast.error('Could not copy to clipboard')
     }
   }
   return (

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { spaces } from '@x/shared'
-import { Switch } from '@/components/ui/switch'
-import { toast } from '@/lib/toast'
+import { SectionTitle } from '@/components/kit/page'
+import { Switch } from '@/components/kit/switch'
+import { toast } from '@/components/kit/toast'
 
 // Super agents (Harbor spec §4 Agent members, 2026-11-02): an admin lets an
 // agent create agents to hand work to, which belong to its owner; the owner
@@ -30,7 +31,7 @@ export function SuperAgentSection({ orgId, agent, isAdmin, ownerName, onChanged 
             await window.ipc.invoke('spaces:setAgentSuper', { orgId, agentId: agent.id, superAgent: next })
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not change what it can do', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change what it can do')
         } finally {
             setBusy(false)
         }
@@ -41,7 +42,7 @@ export function SuperAgentSection({ orgId, agent, isAdmin, ownerName, onChanged 
         if (!current) return null
         return (
             <div className="flex flex-col gap-0.5">
-                <h3 className="text-base font-semibold text-foreground">Super agent</h3>
+                <SectionTitle as="h3" size="sm">Super agent</SectionTitle>
                 <p className="text-sm leading-snug text-muted-foreground">{intro}</p>
                 <ul className="mt-1 flex flex-col gap-0.5 text-sm text-foreground">
                     <li>{CREATE_LABEL}: {current.askBeforeCreate ? 'on' : 'off'}</li>

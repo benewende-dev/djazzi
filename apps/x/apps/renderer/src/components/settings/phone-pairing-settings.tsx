@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { QRCodeSVG } from "qrcode.react"
-import { Copy, Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
-import { toast } from "sonner"
+import { Copy } from "lucide-react"
+import { Button, IconButton } from "@/components/kit/button"
+import { Switch } from "@/components/kit/switch"
+import { toast } from "@/components/kit/toast"
+import { LoadingState } from '@/components/kit/page'
+import { SettingsRow, SettingsSection } from '@/components/kit/settings'
 
 type PairingInfo = {
   running: boolean
@@ -60,10 +62,7 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!info) {
     return (
-      <div className="flex items-center gap-2 text-base text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
-        Loading...
-      </div>
+      <LoadingState />
     )
   }
 
@@ -87,73 +86,49 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
-        <div className="min-w-0">
-          <div className="text-base font-medium">Allow connections from your network</div>
-          <div className="text-sm text-muted-foreground mt-0.5">
-            Lets your phone reach this Mac over Wi-Fi or Tailscale. Anyone with the
-            pairing code below can read your notes and chat as you — only turn this
-            on for networks you trust.
-          </div>
-        </div>
-        <Switch checked={info.lanEnabled} onCheckedChange={handleLanToggle} disabled={toggling} />
-      </div>
+      <SettingsRow label="Allow connections from your network"
+        description="Lets your phone reach this Mac over Wi-Fi or Tailscale. Anyone with the pairing code below can read your notes and chat as you — only turn this on for networks you trust."
+        control={<Switch aria-label="Allow connections from your network" checked={info.lanEnabled} onCheckedChange={handleLanToggle} disabled={toggling} />} />
 
       {info.lanEnabled ? (
-        <div className="space-y-3">
-          <div>
-            <h4 className="text-base font-medium">Pair your phone</h4>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              Open the Rowboat app on your phone and scan this code. Both devices need
-              to be on the same network.
-            </p>
-          </div>
+        <SettingsSection title="Pair your phone" description="Open the Rowboat app on your phone and scan this code. Both devices need to be on the same network.">
           {/* The quiet zone stays light in either appearance so a phone can read the code (2026-12-07, consistent-ui theme). */}
-          <div className="light inline-block rounded-lg border bg-background p-3">
+          {/* Exception (kit/card): the QR code's frame, an image frame that must stay light. */}
+          <div className="inline-block rounded-lg border bg-content-paper p-3">
             <QRCodeSVG value={qrPayload} size={192} />
           </div>
-        </div>
+        </SettingsSection>
       ) : (
         <p className="text-sm text-muted-foreground">
           Turn on network access to show the pairing code.
         </p>
       )}
 
-      <div className="space-y-2">
-        <h4 className="text-base font-medium">Manual pairing</h4>
-        <p className="text-sm text-muted-foreground">
-          For the iOS simulator or if scanning fails, enter these in the phone app.
-        </p>
+      <SettingsSection title="Manual pairing" description="For the iOS simulator or if scanning fails, enter these in the phone app.">
         <div className="flex items-center gap-2 text-sm">
           <code className="rounded-xs bg-muted px-2 py-1 font-mono">{primaryUrl}</code>
-          <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => copy("Server address", primaryUrl)}>
+          <IconButton label="Copy server address" onClick={() => copy("Server address", primaryUrl)}>
             <Copy className="size-3.5" />
-          </Button>
+          </IconButton>
         </div>
         <div className="flex items-center gap-2 text-sm">
           <code className="rounded-xs bg-muted px-2 py-1 font-mono truncate max-w-[280px]">{token}</code>
-          <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => copy("Pairing token", token)}>
+          <IconButton label="Copy pairing token" onClick={() => copy("Pairing token", token)}>
             <Copy className="size-3.5" />
-          </Button>
+          </IconButton>
         </div>
-      </div>
+      </SettingsSection>
 
-      <div className="space-y-2">
-        <h4 className="text-base font-medium">Reset pairing</h4>
-        <p className="text-sm text-muted-foreground">
-          Creates a new pairing code. Every paired phone is disconnected and has to
-          pair again — use this if the code may have leaked.
-        </p>
+      <SettingsSection title="Reset pairing" description="Creates a new pairing code. Every paired phone is disconnected and has to pair again — use this if the code may have leaked.">
         <Button
-          variant="outline"
+          variant="destructive-ghost"
           size="sm"
-          className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
           disabled={rotating}
           onClick={handleRotate}
         >
           {rotating ? "Resetting…" : "Reset pairing code"}
         </Button>
-      </div>
+      </SettingsSection>
     </div>
   )
 }

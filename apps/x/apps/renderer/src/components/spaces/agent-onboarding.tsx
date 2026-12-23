@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronRight, Loader2 } from 'lucide-react'
+import { Check, ChevronRight } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { ChatGptSignIn } from '@/components/spaces/agent-sign-in'
 import { readiness, type Funding, type PendingKey } from '@/lib/agent-onboarding'
 import { cn } from '@/lib/utils'
+import { Badge } from '@/components/kit/badge'
+import { RowButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Spinner } from '@/components/kit/page'
 
 // The simple way to add an agent (2026-12-05, Arjun: "the user doesn't need to
 // know about Hermes"). Create a new agent asks what it is for and what it runs
 // on, and Rowboat picks the rest: general work is Hermes, unnamed; coding asks
 // Codex or Claude Code, since people have a preference there, and says which
 // can use a ChatGPT subscription. Nothing is recommended or preselected. The
-// screens before it stay as they were behind Advanced setup. This file holds
-// the pieces; agents-dialog.tsx holds the screens.
+// screens before it stay as they were behind Advanced setup. Since 2026-12-07
+// New agent opens on a list of agents instead, and Rowboat cloud there leads to
+// the last two steps (agents-dialog.tsx, Agent first). This file holds the
+// pieces; agents-dialog.tsx holds the screens.
 
 /** The Rowboat mark, for what Rowboat itself runs. `BASE_URL` is `./` on the desktop and `/` on the web. */
 export function RowboatMark({ className }: { className?: string }) {
@@ -20,7 +26,7 @@ export function RowboatMark({ className }: { className?: string }) {
 
 /** A fact about a choice, beside its name ("Works with ChatGPT Plus / Pro"). Never a recommendation. */
 export function ChoiceTag({ children }: { children: ReactNode }) {
-    return <span className="ml-1.5 rounded-full border border-border px-1.5 py-px align-[1px] text-2xs font-medium text-muted-foreground">{children}</span>
+    return <Badge variant="outline" pill className="ml-1.5 align-[1px]">{children}</Badge>
 }
 
 /**
@@ -39,15 +45,15 @@ export function ChoiceRow({ icon, title, tag, note, selected, onClick, children 
 }) {
     const radio = selected !== undefined
     return (
-        <div className={cn('rounded-lg border transition-colors', selected ? 'border-foreground/50 bg-accent ring-1 ring-foreground/20' : 'border-border hover:bg-accent/50')}>
-            <button
+        <div className={cn('rounded-lg border transition-colors', selected ? 'border-foreground/50 bg-accent ring-1 ring-foreground/20' : 'border-border hover:bg-accent')}>
+            <RowButton
                 type="button"
                 {...(radio ? { role: 'radio', 'aria-checked': selected } : {})}
                 aria-label={title}
                 onClick={onClick}
-                className="group flex w-full items-center gap-3.5 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                className="group flex items-center gap-3.5 px-4 py-3"
             >
-                <span className="flex size-7 shrink-0 items-center justify-center text-foreground/80">{icon}</span>
+                <span className="flex size-7 shrink-0 items-center justify-center text-ink-secondary">{icon}</span>
                 <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium text-foreground">
                         {title}
@@ -60,9 +66,9 @@ export function ChoiceRow({ icon, title, tag, note, selected, onClick, children 
                         {selected && <Check className="size-2.5" />}
                     </span>
                 ) : (
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground" />
+                    <ChevronRight className="size-4 shrink-0 text-ink-faint transition-colors group-hover:text-foreground" />
                 )}
-            </button>
+            </RowButton>
             {selected && children && <div className="flex flex-col gap-1.5 px-4 pb-3 pl-[3.625rem]">{children}</div>}
         </div>
     )
@@ -116,9 +122,9 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
 
     const where = spaceNames.length === 0 ? '' : spaceNames.length <= 2 ? ` in ${spaceNames.map((n) => `#${n}`).join(' and ')}` : ` in ${spaceNames.length} spaces`
     const pageLink = (label: string) => (
-        <button type="button" onClick={onOpenPage} className="underline underline-offset-2 hover:text-foreground">
+        <TextButton type="button" variant="inherit" onClick={onOpenPage}>
             {label}
-        </button>
+        </TextButton>
     )
 
     if (keyError) {
@@ -142,7 +148,7 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
                     <div className="h-full w-1/3 animate-pulse rounded-full bg-foreground/70" />
                 </div>
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <Loader2 className="size-3 animate-spin" />
+                    <Spinner size="xs" />
                     {state === 'adding-key' ? 'Adding your key…' : 'Setting up its machine…'}
                 </p>
                 {pendingKey && state === 'setting-up' && <p className="text-xs text-muted-foreground">Keep this open: your key is added as soon as the machine is up.</p>}
@@ -164,7 +170,7 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
         )
     }
     return (
-        <div role="status" className="flex items-start gap-3 rounded-lg border border-border bg-accent/40 px-4 py-3">
+        <Card variant="soft" role="status" className="flex items-start gap-3">
             <Check className="mt-0.5 size-4 shrink-0 text-success" />
             <div className="min-w-0">
                 <p className="text-sm font-medium text-foreground">
@@ -172,6 +178,6 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
                 </p>
                 <p className="mt-0.5 text-sm leading-snug text-muted-foreground">Mention @{agent.displayName} in a message, or send it a direct message.</p>
             </div>
-        </div>
+        </Card>
     )
 }

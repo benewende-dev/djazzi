@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Loader2, RotateCw, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react'
 
 // Custom element provided by electron-chrome-extensions (injected via the
 // preload script): a row of extension action icons for the given session
@@ -23,8 +23,8 @@ import type { DisplayMediaRequest, DisplayMediaSource, HttpAuthRequest } from '@
 
 import { BrowserTabRail } from '@/components/browser-pane/browser-tab-rail'
 import { closeOtherBrowserTabs } from '@/components/browser-pane/browser-tab-actions'
-import { toast } from '@/lib/toast'
-import { Button } from '@/components/ui/button'
+import { toast } from '@/components/kit/toast'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import {
   Dialog,
   DialogContent,
@@ -32,9 +32,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+} from '@/components/kit/dialog'
+import { Checkbox, Input } from '@/components/kit/input'
 import { cn } from '@/lib/utils'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 /**
  * Embedded browser pane.
@@ -138,7 +139,7 @@ function BrowserHttpAuthDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel() }}>
-      <DialogContent className="w-[min(24rem,calc(100%-2rem))] max-w-sm">
+      <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>Sign in</DialogTitle>
           <DialogDescription>
@@ -204,16 +205,12 @@ function BrowserScreenSharePickerDialog({
   const renderSources = (sources: DisplayMediaSource[]) => (
     <div className="grid grid-cols-3 gap-2">
       {sources.map((source) => (
-        <button
+        <RowButton
           key={source.id}
           type="button"
           onClick={() => setSelectedId(source.id)}
-          className={cn(
-            'flex min-w-0 flex-col gap-1.5 rounded-md border p-1.5 text-left transition-colors',
-            source.id === selectedId
-              ? 'border-ring bg-accent'
-              : 'border-border hover:bg-accent/50',
-          )}
+          selected={source.id === selectedId}
+          className="flex min-w-0 flex-col gap-1.5 p-1.5"
         >
           <div className="flex h-20 items-center justify-center overflow-hidden rounded-xs bg-muted">
             {source.thumbnailDataUrl ? (
@@ -230,14 +227,14 @@ function BrowserScreenSharePickerDialog({
             ) : null}
             <span className="truncate text-sm text-foreground">{source.name}</span>
           </div>
-        </button>
+        </RowButton>
       ))}
     </div>
   )
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel() }}>
-      <DialogContent className="w-[min(36rem,calc(100%-2rem))] max-w-xl">
+      <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle>Share your screen</DialogTitle>
           <DialogDescription>
@@ -262,11 +259,10 @@ function BrowserScreenSharePickerDialog({
           <label
             className={cn(
               'flex items-center gap-2 text-sm',
-              audioAvailable ? 'text-foreground' : 'text-muted-foreground/60',
+              audioAvailable ? 'text-foreground' : 'text-ink-faint',
             )}
           >
-            <input
-              type="checkbox"
+            <Checkbox
               checked={audioAvailable && shareAudio}
               disabled={!audioAvailable}
               onChange={(e) => setShareAudio(e.target.checked)}
@@ -598,18 +594,18 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
 
   const handleCloseOtherTabs = useCallback((tabId: string) => {
     void closeOtherBrowserTabs(tabId).catch((error) => {
-      toast(error instanceof Error ? error.message : 'Could not close browser tabs', 'error')
+      toast.error(error instanceof Error ? error.message : 'Could not close browser tabs')
     })
   }, [])
 
   const handleReloadTab = useCallback((tabId: string) => {
-    void window.ipc.invoke('browser:reload', { tabId }).catch(() => toast('Could not reload tab', 'error'))
+    void window.ipc.invoke('browser:reload', { tabId }).catch(() => toast.error('Could not reload tab'))
   }, [])
 
   const handleDuplicateTab = useCallback((url: string) => {
     void window.ipc.invoke('browser:newTab', { url }).then((result) => {
-      if (!result.ok) toast(result.error ?? 'Could not duplicate tab', 'error')
-    }).catch(() => toast('Could not duplicate tab', 'error'))
+      if (!result.ok) toast.error(result.error ?? 'Could not duplicate tab')
+    }).catch(() => toast.error('Could not duplicate tab'))
   }, [])
 
   const toggleRail = useCallback(() => {
@@ -658,50 +654,39 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="rowboat-header flex shrink-0 items-center gap-1 border-b border-border bg-sidebar px-2">
-          <button
+        <PaneHeader className="field-on-ground gap-1 bg-sidebar px-2">
+          <IconButton
             type="button"
             onClick={handleBack}
             disabled={!activeTab?.canGoBack}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors',
-              activeTab?.canGoBack ? 'hover:bg-accent hover:text-foreground' : 'opacity-40',
-            )}
-            aria-label="Back"
+            label="Back"
           >
-            <ArrowLeft className="size-4" />
-          </button>
-          <button
+            <ArrowLeft />
+          </IconButton>
+          <IconButton
             type="button"
             onClick={handleForward}
             disabled={!activeTab?.canGoForward}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors',
-              activeTab?.canGoForward ? 'hover:bg-accent hover:text-foreground' : 'opacity-40',
-            )}
-            aria-label="Forward"
+            label="Forward"
           >
-            <ArrowRight className="size-4" />
-          </button>
-          <button
+            <ArrowRight />
+          </IconButton>
+          <IconButton
             type="button"
             onClick={handleReload}
             disabled={!activeTab}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors',
-              activeTab ? 'hover:bg-accent hover:text-foreground' : 'opacity-40',
-            )}
-            aria-label="Reload"
+            label="Reload"
           >
             {activeTab?.loading ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Spinner size="md" />
             ) : (
-              <RotateCw className="size-4" />
+              <RotateCw />
             )}
-          </button>
+          </IconButton>
           <form onSubmit={handleSubmitAddress} className="flex-1 min-w-0">
-            <input
+            <Input
               type="text"
+              size="sm"
               value={addressValue}
               onChange={(e) => setAddressValue(e.target.value)}
               onFocus={(e) => {
@@ -713,11 +698,6 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
                 setAddressValue(activeTab?.url ?? '')
               }}
               placeholder="Enter URL or search..."
-              className={cn(
-                'h-7 w-full rounded-md border border-transparent bg-background px-3 text-base text-foreground',
-                'placeholder:text-muted-foreground/60',
-                'focus:border-border focus:outline-hidden',
-              )}
               spellCheck={false}
               autoCorrect="off"
               autoCapitalize="off"
@@ -728,15 +708,15 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
             alignment="bottom right"
             className="ml-1 flex shrink-0 items-center"
           />
-          <button
+          <IconButton
             type="button"
             onClick={onClose}
-            className="ml-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Close browser"
+            className="ml-1 shrink-0"
+            label="Close browser"
           >
-            <X className="size-4" />
-          </button>
-        </div>
+            <X />
+          </IconButton>
+        </PaneHeader>
 
         <div
           ref={viewportRef}
