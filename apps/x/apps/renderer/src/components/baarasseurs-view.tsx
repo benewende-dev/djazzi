@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Copy, FileText, Loader2, MessageSquare, MoreHorizontal, Pause, Play, Settings2, SquarePen, Trash2, Users, X, Zap } from 'lucide-react'
+import { toast } from 'sonner'
 import { SHAPE_COLORS, SHAPE_IDS, baarasseurAgentId, DOCUMENTS_DIR, DOCUMENTS_LIMIT, nextRunAt } from '@x/shared/dist/baarasseur.js'
 import { AgentAvatarImage } from '@/components/agent-avatar'
 import { AgentShape, shapeFor } from '@/components/djazzi-agent-shape'
@@ -14,7 +15,7 @@ import { useModels } from '@/hooks/use-models'
 import { appLang } from '@/lib/prompt-library'
 import { cn } from '@/lib/utils'
 import {
-  HOURS, TEMPLATES, TOOLS, WEEKDAYS, describeSystem, duplicateOf, templateOf, idFor, parseDescribed, templateToBaarasseur, tint,
+  HOURS, TEMPLATES, TOOLS, WEEKDAYS, describeSystem, duplicateOf, templateOf, idFor, idForNew, parseDescribed, templateToBaarasseur, tint,
   markBaarasseurSeen, runBotNow, scheduleLabel, tokensWords, useApprovals, useBaarasseurs, useBaarasseurUnread, useBotUsage,
   type Baarasseur, type BaarasseurApproval, type BaarasseurSchedule,
 } from '@/lib/baarasseurs'
@@ -115,6 +116,8 @@ export function BaarasseursView({ runs, workingAgents, openAgent, onOpen, onClos
   const [editing, setEditing] = useState<{ draft: Baarasseur; isNew: boolean } | null>(null)
   /** The approvals being answered: every bot's, or one's. */
   const [reviewing, setReviewing] = useState<'all' | string | null>(null)
+  const [busyBots, setBusyBots] = useState<string[]>([])
+  const acting = useRef(new Set<string>())
   const latest = useMemo(() => latestByAgent(runs), [runs])
   const taken = team.map((b) => b.id)
   const open = team.find((b) => baarasseurAgentId(b.id) === openAgent) ?? null
@@ -134,23 +137,47 @@ export function BaarasseursView({ runs, workingAgents, openAgent, onOpen, onClos
     const agentId = baarasseurAgentId(b.id)
     onOpen(agentId, latest.get(agentId)?.id ?? null)
   }
+  const maker = useNewBot(taken)
   const create = async (b: Baarasseur) => {
-    const id = idFor(b.name, taken)
+    const id = idForNew(b, taken)
     await upsert({ ...b, id })
+    maker.clear()
     setEditing(null)
     onOpen(baarasseurAgentId(id), null)
   }
+  // One thing at a time for a bot: a second click while the first is on its
+  // way would run it, or copy it, twice.
+  const act = async (b: Baarasseur, run: () => Promise<void>) => {
+    if (acting.current.has(b.id)) return
+    acting.current.add(b.id)
+    setBusyBots([...acting.current])
+    try {
+      await run()
+    } catch {
+      toast.error('Something went wrong. Try again.')
+    } finally {
+      acting.current.delete(b.id)
+      setBusyBots([...acting.current])
+    }
+  }
   const actions = (b: Baarasseur): BotActions => ({
-    onRunNow: async () => { onOpen(baarasseurAgentId(b.id), await runBotNow(b)) },
-    onTogglePause: () => upsert({ ...b, paused: !b.paused }),
+    busy: busyBots.includes(b.id),
+    onRunNow: () => void act(b, async () => { onOpen(baarasseurAgentId(b.id), await runBotNow(b)) }),
+    onTogglePause: () => void act(b, () => upsert({ ...b, paused: !b.paused })),
     onSettings: () => setEditing({ draft: b, isNew: false }),
-    onDuplicate: async () => {
+    onDuplicate: () => void act(b, async () => {
       const copy = duplicateOf(b, taken, appLang())
       await upsert(copy)
       setEditing({ draft: copy, isNew: false })
-    },
+    }),
     onOpenGroups,
   })
+  // Said in a notification: the window that asked may be closed by then.
+  const answer = async (a: BaarasseurApproval, approved: boolean) => {
+    const result = await decide(a, approved)
+    if (result === 'not-saved') toast.error('Could not save. Try again.')
+    if (result === 'not-said') toast.error('Your answer did not reach the bot. Tell it in its conversation.')
+  }
 
   if (editing) {
     return (
@@ -174,7 +201,7 @@ export function BaarasseursView({ runs, workingAgents, openAgent, onOpen, onClos
 
   const review = reviewing && (
     <ApprovalReview team={team} approvals={reviewing === 'all' ? waiting : waiting.filter((a) => a.bot === reviewing)}
-      onDecide={decide} onClose={() => setReviewing(null)}
+      onDecide={(a, approved) => void answer(a, approved)} onClose={() => setReviewing(null)}
       onOpenConversation={(a) => { setReviewing(null); onOpen(baarasseurAgentId(a.bot), a.sessionId) }} />
   )
   const rows = { team, latest, unread, workingAgents, openAgent, waiting, onOpen: openOne, actions }
@@ -183,7 +210,7 @@ export function BaarasseursView({ runs, workingAgents, openAgent, onOpen, onClos
     const agentId = baarasseurAgentId(open.id)
     return (
       <div className="flex min-h-0 flex-1">
-        <aside aria-label="Djazzi Bots" className="hidden w-[280px] shrink-0 flex-col border-r border-border bg-ground-soft lg:flex">
+        <aside aria-label="Djazzi Bots" className="hidden w-[280px] shrink-0 flex-col border-r border-border bg-ground-soft md:flex">
           <button type="button" onClick={onClose}
             className="mx-2 mt-3 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-base font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
             <ChevronLeft className="size-4" /><span>Djazzi Bots</span>
@@ -202,7 +229,7 @@ export function BaarasseursView({ runs, workingAgents, openAgent, onOpen, onClos
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-2xl flex-col gap-6 px-6 py-10">
         <h1 className="font-serif text-4xl font-medium leading-tight tracking-tight">Djazzi Bots</h1>
-        <NewBot taken={taken} team={team} onCreate={create} onSettings={(draft) => setEditing({ draft, isNew: true })}>
+        <NewBot maker={maker} team={team} onCreate={create} onSettings={(draft) => setEditing({ draft, isNew: true })}>
           {waiting.length > 0 && (
             <button type="button" onClick={() => setReviewing('all')}
               className="flex w-full items-center gap-3 rounded-2xl border border-border px-4 py-3 text-left text-base font-medium hover:bg-accent">
@@ -220,10 +247,12 @@ export function BaarasseursView({ runs, workingAgents, openAgent, onOpen, onClos
 }
 
 interface BotActions {
-  onRunNow: () => Promise<void>
-  onTogglePause: () => Promise<void>
+  /** One of them is on its way. */
+  busy: boolean
+  onRunNow: () => void
+  onTogglePause: () => void
   onSettings: () => void
-  onDuplicate: () => Promise<void>
+  onDuplicate: () => void
   onOpenGroups?: () => void
 }
 
@@ -232,17 +261,19 @@ function BotMenu({ b, working, actions, className }: { b: Baarasseur; working: b
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className={className} aria-label="More"><MoreHorizontal className="size-4" /></Button>
+        <Button variant="ghost" size="icon" className={cn(className, actions.busy && 'opacity-100')} disabled={actions.busy} aria-label="More">
+          {actions.busy ? <Loader2 className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem disabled={working} onSelect={() => void actions.onRunNow()}><Zap className="size-4" /><span>Run now</span></DropdownMenuItem>
+        <DropdownMenuItem disabled={working} onSelect={actions.onRunNow}><Zap className="size-4" /><span>Run now</span></DropdownMenuItem>
         {(b.schedule || b.paused) && (
-          <DropdownMenuItem onSelect={() => void actions.onTogglePause()}>
+          <DropdownMenuItem onSelect={actions.onTogglePause}>
             {b.paused ? <Play className="size-4" /> : <Pause className="size-4" />}<span>{b.paused ? 'Resume' : 'Pause'}</span>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={actions.onSettings}><Settings2 className="size-4" /><span>Settings</span></DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void actions.onDuplicate()}><Copy className="size-4" /><span>Duplicate</span></DropdownMenuItem>
+        <DropdownMenuItem onSelect={actions.onDuplicate}><Copy className="size-4" /><span>Duplicate</span></DropdownMenuItem>
         {actions.onOpenGroups && <DropdownMenuItem onSelect={actions.onOpenGroups}><Users className="size-4" /><span>Add to a group</span></DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -269,6 +300,7 @@ function BotList({ team, latest, unread, workingAgents, openAgent, waiting, onOp
         const active = agentId === openAgent
         const working = workingAgents.has(agentId)
         const asks = waiting.filter((a) => a.bot === b.id).length
+        const doable = actions(b)
         return (
           <li key={b.id} className={cn('group/bot relative rounded-xl', active ? 'bg-selected' : 'hover:bg-accent')}>
             <button type="button" aria-current={active ? 'page' : undefined} onClick={() => onOpen(b)}
@@ -281,12 +313,12 @@ function BotList({ team, latest, unread, workingAgents, openAgent, waiting, onOp
                     : b.paused ? <span className="block truncate text-sm text-muted-foreground">Paused</span>
                       : <span className="block truncate text-sm text-muted-foreground" data-no-translate>{run?.title || b.role}</span>}
               </span>
-              <span className="flex shrink-0 flex-col items-end gap-1 transition-opacity group-focus-within/bot:opacity-0 group-hover/bot:opacity-0">
+              <span className={cn('flex shrink-0 flex-col items-end gap-1 transition-opacity group-focus-within/bot:opacity-0 group-hover/bot:opacity-0', doable.busy && 'opacity-0')}>
                 {run && <span className="text-xs tabular-nums text-muted-foreground" data-no-translate>{when(run.modifiedAt)}</span>}
                 {!active && <UnreadBadge count={unread.get(agentId) ?? 0} />}
               </span>
             </button>
-            <BotMenu b={b} working={working} actions={actions(b)}
+            <BotMenu b={b} working={working} actions={doable}
               className="absolute right-2 top-1/2 size-8 -translate-y-1/2 opacity-0 focus-visible:opacity-100 group-focus-within/bot:opacity-100 group-hover/bot:opacity-100 data-[state=open]:opacity-100" />
           </li>
         )
@@ -296,49 +328,70 @@ function BotList({ team, latest, unread, workingAgents, openAgent, waiting, onOp
 }
 
 /**
+ * The bot being made: the sentence, then the bot prepared from it or picked
+ * ready-made. Kept by the page, so coming back from its settings finds it.
+ */
+function useNewBot(taken: string[]) {
+  const [sentence, setSentence] = useState('')
+  const [draft, setDraft] = useState<Baarasseur | null>(null)
+  const [busy, setBusy] = useState<'describe' | 'create' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  // The latest thing asked for: a slower preparation must not replace it.
+  const asked = useRef(0)
+  const saving = useRef(false)
+
+  const describe = async () => {
+    if (!sentence.trim() || busy) return
+    const mine = ++asked.current
+    setBusy('describe'); setError(null)
+    try {
+      const res = await window.ipc.invoke('llm:generate', { prompt: sentence.trim(), system: describeSystem(appLang()) })
+      if (asked.current !== mine) return
+      const filled = res.text ? parseDescribed(res.text) : null
+      if (!filled?.name?.trim() || !filled.mission?.trim()) throw new Error(res.error ?? 'empty')
+      setDraft({ ...blank(taken), shape: shapeFor(filled.name, SHAPE_IDS), ...filled })
+      setBusy(null)
+    } catch {
+      if (asked.current !== mine) return
+      setError('Djazzi could not prepare it. Try again, or set it up yourself.')
+      setBusy(null)
+    }
+  }
+  /** Shows this one (or none), whatever was being prepared. */
+  const show = (b: Baarasseur | null) => { asked.current++; setBusy(null); setError(null); setDraft(b) }
+  const create = async (save: (b: Baarasseur) => Promise<void>) => {
+    if (!draft?.name.trim() || saving.current) return
+    saving.current = true
+    setBusy('create'); setError(null)
+    try {
+      await save({ ...draft, name: draft.name.trim() })
+    } catch {
+      setError('Could not save. Try again.')
+    } finally {
+      saving.current = false
+      setBusy(null)
+    }
+  }
+  const clear = () => { show(null); setSentence('') }
+  return { sentence, setSentence, draft, setDraft, busy, error, describe, show, create, clear }
+}
+
+/**
  * Creating one: a sentence, then a card that says what was understood. A
  * ready-made bot opens the same card. The children (the bots there are) step
  * aside meanwhile: one thing at a time.
  */
-function NewBot({ taken, team, onCreate, onSettings, children }: {
-  taken: string[]
+function NewBot({ maker, team, onCreate, onSettings, children }: {
+  maker: ReturnType<typeof useNewBot>
   team: Baarasseur[]
   onCreate: (b: Baarasseur) => Promise<void>
   onSettings: (draft: Baarasseur) => void
   children: ReactNode
 }) {
   const lang = appLang()
-  const [sentence, setSentence] = useState('')
-  const [draft, setDraft] = useState<Baarasseur | null>(null)
-  const [busy, setBusy] = useState<'describe' | 'create' | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { sentence, setSentence, draft, setDraft, busy, error, describe, show, create } = maker
   const [browsing, setBrowsing] = useState(false)
   const ready = TEMPLATES.filter((t) => !team.some((b) => templateOf(b)?.id === t.id))
-
-  const describe = async () => {
-    if (!sentence.trim() || busy) return
-    setBusy('describe'); setError(null)
-    try {
-      const res = await window.ipc.invoke('llm:generate', { prompt: sentence.trim(), system: describeSystem(lang) })
-      const filled = res.text ? parseDescribed(res.text) : null
-      if (!filled?.name?.trim() || !filled.mission?.trim()) throw new Error(res.error ?? 'empty')
-      setDraft({ ...blank(taken), shape: shapeFor(filled.name, SHAPE_IDS), ...filled })
-    } catch {
-      setError('Djazzi could not prepare it. Try again, or set it up yourself.')
-    } finally {
-      setBusy(null)
-    }
-  }
-  const create = async () => {
-    if (!draft?.name.trim()) return
-    setBusy('create'); setError(null)
-    try {
-      await onCreate({ ...draft, name: draft.name.trim() })
-    } catch {
-      setError('Could not save. Try again.')
-      setBusy(null)
-    }
-  }
   const alert = error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
 
   if (draft) {
@@ -348,7 +401,7 @@ function NewBot({ taken, team, onCreate, onSettings, children }: {
           <Avatar b={draft} size="lg" />
           <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm text-muted-foreground"><span>Name</span>
             <Input autoFocus value={draft.name} maxLength={40} onFocus={(e) => e.target.select()} onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              onKeyDown={(e) => { if (e.key === 'Enter') void create() }} className="h-10 text-lg font-semibold text-foreground" data-no-translate /></label>
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void create(onCreate) }} className="h-10 text-lg font-semibold text-foreground" data-no-translate /></label>
         </div>
         <p className="whitespace-pre-wrap text-base leading-relaxed" data-no-translate>{draft.mission}</p>
         <div className="flex flex-col gap-1 text-base text-muted-foreground">
@@ -357,11 +410,11 @@ function NewBot({ taken, team, onCreate, onSettings, children }: {
         </div>
         {alert}
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="lg" onClick={() => void create()} disabled={!draft.name.trim() || busy === 'create'}>
+          <Button size="lg" onClick={() => void create(onCreate)} disabled={!draft.name.trim() || busy === 'create'}>
             {busy === 'create' && <Loader2 className="size-4 animate-spin" />}<span>Create</span>
           </Button>
-          <Button size="lg" variant="ghost" onClick={() => { setDraft(null); setError(null) }}>Cancel</Button>
-          <Button size="lg" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => onSettings(draft)}>More settings</Button>
+          <Button size="lg" variant="ghost" disabled={busy === 'create'} onClick={() => show(null)}>Cancel</Button>
+          <Button size="lg" variant="ghost" className="ml-auto text-muted-foreground" disabled={busy === 'create'} onClick={() => onSettings(draft)}>More settings</Button>
         </div>
       </section>
     )
@@ -374,7 +427,7 @@ function NewBot({ taken, team, onCreate, onSettings, children }: {
         <Textarea rows={1} value={sentence} disabled={busy === 'describe'} onChange={(e) => setSentence(e.target.value)}
           aria-label="What should your new bot do?" placeholder="What should your new bot do?"
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void describe() } }}
-          className="max-h-40 min-h-0 flex-1 resize-none border-0 bg-transparent px-0 py-1.5 text-base shadow-none focus-visible:ring-0 dark:bg-transparent" />
+          className="field-sizing-content max-h-40 min-h-0 flex-1 resize-none border-0 bg-transparent px-0 py-1.5 text-base shadow-none focus-visible:ring-0 dark:bg-transparent" />
         <button type="submit" aria-label="Create a bot" disabled={!sentence.trim() || busy === 'describe'}
           className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40">
           {busy === 'describe' ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
@@ -382,7 +435,7 @@ function NewBot({ taken, team, onCreate, onSettings, children }: {
       </form>
       {alert && (
         <div className="flex flex-wrap items-center gap-2">{alert}
-          <Button variant="ghost" size="sm" onClick={() => onSettings({ ...blank(taken), mission: sentence.trim() })}>Set it up myself</Button>
+          <Button variant="ghost" size="sm" onClick={() => onSettings({ ...blank(team.map((b) => b.id)), mission: sentence.trim() })}>Set it up myself</Button>
         </div>
       )}
       {children}
@@ -397,10 +450,10 @@ function NewBot({ taken, team, onCreate, onSettings, children }: {
           {(browsing || team.length === 0) && (
             <ul className="flex flex-col gap-0.5">
               {ready.map((t) => {
-                const b = templateToBaarasseur(t, taken)
+                const b = templateToBaarasseur(t, team.map((x) => x.id))
                 return (
                   <li key={t.id}>
-                    <button type="button" onClick={() => setDraft(b)} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left hover:bg-accent" data-no-translate>
+                    <button type="button" onClick={() => show(b)} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left hover:bg-accent" data-no-translate>
                       <Avatar b={b} />
                       <span className="min-w-0 flex-1">
                         <b className="block truncate text-base font-semibold">{t.role[lang]}</b>
@@ -422,49 +475,38 @@ function NewBot({ taken, team, onCreate, onSettings, children }: {
 function ApprovalReview({ team, approvals, onDecide, onClose, onOpenConversation }: {
   team: Baarasseur[]
   approvals: BaarasseurApproval[]
-  onDecide: (a: BaarasseurApproval, approved: boolean) => Promise<void>
+  onDecide: (a: BaarasseurApproval, approved: boolean) => void
   onClose: () => void
   onOpenConversation: (a: BaarasseurApproval) => void
 }) {
-  // Answered or put off here: the list on disk follows a moment later.
+  // Answered or put off since it opened: none comes back under the pointer.
   const [done, setDone] = useState<string[]>([])
-  const [error, setError] = useState<string | null>(null)
   const left = approvals.filter((a) => !done.includes(a.id))
   const a = left[0]
   const b = a && team.find((x) => x.id === a.bot)
   const over = !a || !b
-  useEffect(() => { if (over && !error) onClose() }, [over, error, onClose])
-  const answer = async (approved: boolean) => {
-    setDone((ids) => [...ids, a.id]); setError(null)
-    try {
-      await onDecide(a, approved)
-    } catch {
-      setError('Your answer did not reach the bot. Tell it in its conversation.')
-    }
-  }
+  useEffect(() => { if (over) onClose() }, [over, onClose])
+  if (over) return null
+  const next = () => setDone((ids) => [...ids, a.id])
+  const answer = (approved: boolean) => { next(); onDecide(a, approved) }
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="sm:max-w-xl">
         <DialogDescription className="text-sm">{left.length > 1 ? `${left.length} things to approve` : 'One thing to approve'}</DialogDescription>
-        {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-        {over ? <DialogTitle>Nothing left to do</DialogTitle> : (
-          <>
-            <div className="flex items-start gap-3">
-              <Avatar b={b} />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-muted-foreground" data-no-translate>{`${b.name} · ${when(a.createdAt)}`}</p>
-                <DialogTitle className="mt-1 leading-snug" data-no-translate>{a.summary}</DialogTitle>
-              </div>
-            </div>
-            {a.detail && <div key={a.id} className="max-h-[45vh] overflow-auto whitespace-pre-wrap rounded-xl bg-muted px-4 py-3 text-base leading-relaxed" data-no-translate>{a.detail}</div>}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="lg" onClick={() => void answer(true)}>Approve</Button>
-              <Button size="lg" variant="outline" onClick={() => void answer(false)}>Refuse</Button>
-              <Button size="lg" variant="ghost" onClick={() => setDone((ids) => [...ids, a.id])}>Later</Button>
-              <Button size="icon" variant="ghost" className="ml-auto" aria-label="Conversation" title="Conversation" onClick={() => onOpenConversation(a)}><MessageSquare className="size-4" /></Button>
-            </div>
-          </>
-        )}
+        <div className="flex items-start gap-3">
+          <Avatar b={b} />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm text-muted-foreground" data-no-translate>{`${b.name} · ${when(a.createdAt)}`}</p>
+            <DialogTitle className="mt-1 leading-snug" data-no-translate>{a.summary}</DialogTitle>
+          </div>
+        </div>
+        {a.detail && <div key={a.id} className="max-h-[45vh] overflow-auto whitespace-pre-wrap rounded-xl bg-muted px-4 py-3 text-base leading-relaxed" data-no-translate>{a.detail}</div>}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="lg" onClick={() => answer(true)}>Approve</Button>
+          <Button size="lg" variant="outline" onClick={() => answer(false)}>Refuse</Button>
+          <Button size="lg" variant="ghost" onClick={next}>Later</Button>
+          <Button size="icon" variant="ghost" className="ml-auto" aria-label="Conversation" title="Conversation" onClick={() => onOpenConversation(a)}><MessageSquare className="size-4" /></Button>
+        </div>
       </DialogContent>
     </Dialog>
   )
@@ -490,7 +532,7 @@ function Conversation({ b, chatHost, hasChat, runs, working, waiting, onReview, 
     <div className="relative flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center gap-1 border-b border-border px-3 py-2">
-          <Button size="icon" variant="ghost" className="lg:hidden" onClick={onBack} aria-label="Back"><ChevronLeft className="size-4" /></Button>
+          <Button size="icon" variant="ghost" className="md:hidden" onClick={onBack} aria-label="Back"><ChevronLeft className="size-4" /></Button>
           <button type="button" aria-expanded={details} title="Its details" onClick={() => setDetails(!details)}
             className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-1 text-left hover:bg-accent">
             <Avatar b={b} size="sm" working={working} />

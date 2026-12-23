@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
+
 // DJAZZI(22/12/2026): the Djazzi Bots page made very simple — one sentence to
 // create a bot, the bots as contacts, approvals answered one at a time.
 
@@ -11,6 +14,15 @@ let files: Record<string, string>
 let generated: string
 type Args = { path: string; data: string; sessionId?: string }
 let calls: Array<[string, Args]>
+/** What a call waits for before it answers, by channel: a slow server, or one that refuses. */
+let slow: Record<string, () => Promise<unknown>>
+const sent = () => calls.filter(([c]) => c === 'sessions:sendOrQueueMessage').length
+const statuses = () => JSON.parse(files['config/baarasseurs-approvals.json']).approvals.map((a: { id: string; status: string }) => [a.id, a.status])
+function gate() {
+  let open = () => {}
+  const wait = new Promise<void>((resolve) => { open = resolve })
+  return { open, wait: () => wait }
+}
 
 async function show(props: Partial<Record<string, unknown>> = {}) {
   vi.resetModules()
@@ -22,6 +34,8 @@ async function show(props: Partial<Record<string, unknown>> = {}) {
 
 beforeEach(() => {
   calls = []
+  slow = {}
+  toastError.mockClear()
   generated = ''
   files = {
     'config/baarasseurs.json': JSON.stringify({ baarasseurs: [bot('awa', 'Awa'), bot('mariama', 'Mariama')] }),
@@ -31,6 +45,7 @@ beforeEach(() => {
     on: () => () => {},
     invoke: async (channel: string, args: Args) => {
       calls.push([channel, args])
+      await slow[channel]?.()
       if (channel === 'workspace:readFile') { if (files[args.path]) return { data: files[args.path] }; throw new Error('none') }
       if (channel === 'workspace:writeFile') files[args.path] = args.data
       if (channel === 'llm:generate') return { text: generated }
@@ -62,8 +77,7 @@ describe('the Djazzi Bots page', () => {
     await waitFor(() => expect(calls.some(([c, a]) => c === 'sessions:sendOrQueueMessage' && a.sessionId === 's1')).toBe(true))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Later' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    const saved = JSON.parse(files['config/baarasseurs-approvals.json']).approvals
-    expect(saved.map((a: { id: string; status: string }) => [a.id, a.status])).toEqual([['old', 'pending'], ['new', 'approved']])
+    expect(statuses()).toEqual([['old', 'pending'], ['new', 'approved']])
   })
 
   it('creates a bot from one sentence, once its card is confirmed', async () => {
@@ -98,5 +112,96 @@ describe('the Djazzi Bots page', () => {
     await screen.findByText('Or take a ready-made bot')
     expect(screen.queryByRole('list', { name: 'Your bots' })).toBeNull()
     expect(screen.getAllByRole('listitem').length).toBe(12)
+  })
+
+  // The review of 23/12/2026.
+  it('says so when the last answer did not reach the bot, its window closed', async () => {
+    files['config/baarasseurs-approvals.json'] = JSON.stringify({ approvals: [approval('only', '20', 'Only one')] })
+    slow['sessions:sendOrQueueMessage'] = () => Promise.reject(new Error('down'))
+    await show()
+    fireEvent.click(await screen.findByRole('button', { name: 'One thing to approve' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Your answer did not reach the bot. Tell it in its conversation.'))
+  })
+
+  it('keeps both answers when they are given faster than the server writes', async () => {
+    await show()
+    fireEvent.click(await screen.findByRole('button', { name: '2 things to approve' }))
+    const write = gate()
+    slow['workspace:writeFile'] = write.wait
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    await screen.findByText('Old posts')
+    fireEvent.click(screen.getByRole('button', { name: 'Refuse' }))
+    // Answered: no longer asked, even before the list on disk says so.
+    await waitFor(() => expect(screen.queryByRole('button', { name: /to approve/ })).toBeNull())
+    write.open()
+    await waitFor(() => expect(sent()).toBe(2))
+    expect(statuses()).toEqual([['old', 'refused'], ['new', 'approved']])
+  })
+
+  it('asks again for an answer that could not be written', async () => {
+    slow['workspace:writeFile'] = () => Promise.reject(new Error('down'))
+    await show()
+    fireEvent.click(await screen.findByRole('button', { name: '2 things to approve' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Could not save. Try again.'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Later' }))
+    await screen.findByRole('button', { name: '2 things to approve' })
+    expect(sent()).toBe(0)
+  })
+
+  it('runs a bot once, however often it is asked while starting', async () => {
+    const start = gate()
+    slow['sessions:create'] = start.wait
+    await show()
+    const row = within(await screen.findByRole('list', { name: 'Your bots' })).getAllByRole('listitem')[0]
+    const more = within(row).getByRole('button', { name: 'More' }) as HTMLButtonElement
+    fireEvent.keyDown(more, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Run now' }))
+    await waitFor(() => expect(more.disabled).toBe(true))
+    start.open()
+    await waitFor(() => expect(more.disabled).toBe(false))
+    expect(calls.filter(([c]) => c === 'sessions:create')).toHaveLength(1)
+  })
+
+  it('keeps a ready-made bot tied to its template, whatever its name', async () => {
+    files = {}
+    const { onOpen } = await show()
+    fireEvent.click((await screen.findAllByRole('listitem'))[1].querySelector('button')!)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Fatou' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith('baarasseur-accountant', null))
+  })
+
+  it('does not replace the bot picked meanwhile with the one prepared', async () => {
+    files = {}
+    generated = '{"name":"Relances","mission":"Relance les clients."}'
+    const answer = gate()
+    slow['llm:generate'] = answer.wait
+    await show()
+    const field = await screen.findByRole('textbox', { name: 'What should your new bot do?' })
+    fireEvent.change(field, { target: { value: 'Relance mes clients' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    fireEvent.click((await screen.findAllByRole('listitem'))[0].querySelector('button')!)
+    const picked = (screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value
+    answer.open()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe(picked)
+  })
+
+  it('creates one bot on a double Enter, and finds it again after a look at its settings', async () => {
+    generated = '{"name":"Relances","mission":"Relance les clients."}'
+    const { onOpen } = await show()
+    const field = await screen.findByRole('textbox', { name: 'What should your new bot do?' })
+    fireEvent.change(field, { target: { value: 'Relance mes clients' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('button', { name: 'More settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    expect((name as HTMLInputElement).value).toBe('Relances')
+    fireEvent.keyDown(name, { key: 'Enter' })
+    fireEvent.keyDown(name, { key: 'Enter' })
+    await waitFor(() => expect(onOpen).toHaveBeenCalled())
+    expect(calls.filter(([c, a]) => c === 'workspace:writeFile' && a.path === 'config/baarasseurs.json')).toHaveLength(1)
   })
 })

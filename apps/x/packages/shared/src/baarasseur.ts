@@ -622,6 +622,16 @@ export function templateOf(b: Pick<Baarasseur, "id">): Template | undefined {
     return TEMPLATES.find((t) => t.id === id);
 }
 
+/**
+ * The id a new one is saved under: its template's when it comes from one,
+ * whatever name it was given, else from its name. The template (its
+ * playbooks) is found by that id: « Comptable SYSCOHADA » saved as
+ * `comptable-syscohada` had lost them (23/12/2026).
+ */
+export function idForNew(b: Pick<Baarasseur, "id" | "name">, taken: string[]): string {
+    return idFor(templateOf(b)?.id ?? b.name, taken);
+}
+
 /** Its name is still its title: the user has not named it yet. */
 export function isUnnamed(b: Pick<Baarasseur, "name" | "role">): boolean {
     return b.name.trim().toLowerCase() === b.role.trim().toLowerCase();

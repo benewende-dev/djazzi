@@ -106,7 +106,7 @@ export default function RecruitScreen() {
     if (!b.name.trim()) { Alert.alert('Give it a name first.'); return; }
     setBusy('save');
     try {
-      const id = isNew ? shared.idFor(b.name, taken) : b.id;
+      const id = isNew ? shared.idForNew(b, taken) : b.id;
       const forgotten = editing ? editing.memory.filter((m) => !b.memory.includes(m)) : [];
       await upsert({ ...b, id, name: b.name.trim(), role: b.role.trim(), mission: b.mission.trim() }, forgotten);
       if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
