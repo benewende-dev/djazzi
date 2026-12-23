@@ -47,11 +47,14 @@ export default function TasksScreen() {
   const toggle = async (key: string) => {
     if (!rpc || !list) return;
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const next: List = { blocks: list.blocks.map((b) => (b.kind === 'item' && b.item.key === key ? { ...b, item: { ...b.item, checked: !b.item.checked } } : b)) };
-    setList(next);
+    const item = list.blocks.find((b) => b.kind === 'item' && b.item.key === key);
+    if (!item || item.kind !== 'item') return;
+    const checked = !item.item.checked;
+    setList({ blocks: list.blocks.map((b) => (b.kind === 'item' && b.item.key === key ? { ...b, item: { ...b.item, checked } } : b)) });
+    // 23/12/2026: upstream replaced todo:save (the whole list) with edits by item.
     try {
-      const res = await rpc.call('todo:save', { list: next as never });
-      if (res.list) setList(res.list as List);
+      const res = await rpc.call('todo:toggle', { key, checked });
+      if (!res.success) void load();
     } catch {
       void load();
     }

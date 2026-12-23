@@ -34,7 +34,7 @@ describe('Work execution entitlement', () => {
     expect(freeMediaServer('djazzi-motion')).toBe(false);
   });
   it('keeps personal task organization in Chat while protecting delegation and schedules', () => {
-    for (const channel of ['todo:get', 'todo:save', 'todo:listArchived', 'todo:dismiss', 'todo:restore']) expect(workChannel(channel, null)).toBe(false);
+    for (const channel of ['todo:get', 'todo:update', 'todo:toggle', 'todo:remove', 'todo:move', 'todo:listArchived', 'todo:dismiss', 'todo:restore']) expect(workChannel(channel, null)).toBe(false);
     for (const channel of ['todo:addItem', 'todo:addSubItem']) {
       expect(workChannel(channel, { text: 'Prepare a presentation', run: false })).toBe(false);
       for (const input of [{ text: 'Task', run: true }, { text: '@djazzi prepare it', run: false }, { text: '@rowboat prepare it', run: false }, { text: 'Task', run: false, code: { projectId: 'p' } }]) expect(workChannel(channel, input)).toBe(true);

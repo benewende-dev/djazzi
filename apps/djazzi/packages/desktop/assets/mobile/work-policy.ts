@@ -36,7 +36,9 @@ const WORK_PREFIXES = ['projects:', 'apps:', 'codeMode:', 'codeProject:', 'codeS
 const STOP_CHANNELS = new Set(['todo:stopRun', 'bg-task:stop', 'live-note:stop', 'runs:stop', 'codeSession:stop', 'terminal:dispose', 'codeRun:resolvePermission', 'spaces:stopRowboat', 'spaces:unsubscribeSpace', 'spaces:removeOrg']);
 // DJAZZI(15/10/2026): personal tasks belong to Chat. Organizing the list
 // stays available; delegating execution and the planner still require Work.
-const PERSONAL_TASK_CHANNELS = new Set(['todo:get', 'todo:save', 'todo:getPlanner', 'todo:getConversation', 'todo:getSessionConversation', 'todo:clearCompleted', 'todo:dismiss', 'todo:listArchived', 'todo:deleteArchived', 'todo:restore', 'todo:declineSuggestion']);
+// 23/12/2026: upstream replaced todo:save with edits by item (update, toggle,
+// remove, move); they organize the list too.
+const PERSONAL_TASK_CHANNELS = new Set(['todo:get', 'todo:update', 'todo:toggle', 'todo:remove', 'todo:move', 'todo:getPlanner', 'todo:getConversation', 'todo:getSessionConversation', 'todo:clearCompleted', 'todo:dismiss', 'todo:listArchived', 'todo:deleteArchived', 'todo:restore', 'todo:declineSuggestion']);
 export function workChannel(channel: string, input: unknown, workRoot?: string): boolean {
   if (STOP_CHANNELS.has(channel)) return false;
   if (PERSONAL_TASK_CHANNELS.has(channel)) return false;
