@@ -12,7 +12,7 @@ import { appLang } from '@/lib/prompt-library'
 // step, the save) is shared with the phone: @x/shared/baarasseur.
 
 export type { Baarasseur, BaarasseurApproval, BaarasseurSchedule, BotUsage, Template }
-export { BOT_CATEGORIES, BOT_IDEAS, DECIDED_WORDS, FEATURED_TEMPLATES, TEMPLATES, TOOLS, WEEKDAYS, TRYOUT_NOTE, describeSystem, duplicateOf, idFor, parseDescribed, templateCategory, templateOf, tryoutRequest, type BotCategory } from '@x/shared/dist/baarasseur.js'
+export { TEMPLATES, TOOLS, WEEKDAYS, describeSystem, duplicateOf, idFor, idForNew, parseDescribed, templateOf } from '@x/shared/dist/baarasseur.js'
 
 let team: Baarasseur[] = []
 let loaded = false
@@ -215,17 +215,38 @@ function usePolled<T>(read: () => Promise<T>, initial: T): [T, () => Promise<voi
 
 const readApprovals = async () => parseApprovals(await readJson(APPROVALS_PATH))
 
+/** Answers are written one after the other: each rewrites the whole list, and two at once lost the first. */
+let answers: Promise<unknown> = Promise.resolve()
+
 export function useApprovals() {
   const [list, reload] = usePolled(readApprovals, [] as BaarasseurApproval[])
+  /** Answered here: gone at once, the list on disk follows. */
+  const [answered, setAnswered] = useState<string[]>([])
   /** Marks it, then gives the answer to the bot where it asked (or in a new conversation). */
-  const decide = useCallback(async (a: BaarasseurApproval, approved: boolean) => {
-    const current = await readApprovals()
-    const next = current.map((x) => (x.id === a.id ? { ...x, status: approved ? 'approved' as const : 'refused' as const, decidedAt: new Date().toISOString() } : x))
-    await window.ipc.invoke('workspace:writeFile', { path: APPROVALS_PATH, data: JSON.stringify({ approvals: next }, null, 2), opts: { mkdirp: true } })
-    await reload()
-    await sayToBot(baarasseurAgentId(a.bot), a.sessionId, approvalAnswer(a, approved, appLang()))
+  const decide = useCallback(async (a: BaarasseurApproval, approved: boolean): Promise<'said' | 'not-saved' | 'not-said'> => {
+    setAnswered((ids) => [...ids, a.id])
+    const saved = answers.then(async () => {
+      const current = await readApprovals()
+      const next = current.map((x) => (x.id === a.id ? { ...x, status: approved ? 'approved' as const : 'refused' as const, decidedAt: new Date().toISOString() } : x))
+      await window.ipc.invoke('workspace:writeFile', { path: APPROVALS_PATH, data: JSON.stringify({ approvals: next }, null, 2), opts: { mkdirp: true } })
+    })
+    answers = saved.catch(() => {})
+    try {
+      await saved
+    } catch {
+      // Not written: it still waits for an answer.
+      setAnswered((ids) => ids.filter((id) => id !== a.id))
+      return 'not-saved'
+    }
+    void reload()
+    try {
+      await sayToBot(baarasseurAgentId(a.bot), a.sessionId, approvalAnswer(a, approved, appLang()))
+    } catch {
+      return 'not-said'
+    }
+    return 'said'
   }, [reload])
-  return { approvals: list, pending: list.filter((a) => a.status === 'pending'), decide, reload }
+  return { approvals: list, pending: list.filter((a) => a.status === 'pending' && !answered.includes(a.id)), decide, reload }
 }
 
 const readUsage = async () => parseUsage(await readJson(USAGE_PATH))

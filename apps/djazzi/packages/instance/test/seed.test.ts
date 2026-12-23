@@ -94,6 +94,9 @@ describe('seedWorkdir', () => {
     const design = await fs.readFile(path.join(dir, 'skills', 'djazzi-app-design', 'SKILL.md'), 'utf8');
     expect(design).toBe(DESIGN_SKILL);
     expect(design).toContain('two or three directions');
+    // The request before any style of ours (22/12/2026).
+    expect(design).toContain('There is no default style');
+    expect(design.indexOf('A style named by the user wins')).toBeLessThan(design.indexOf('| Direction |'));
     expect(design).toMatch(/^---\nname: App design\ndescription: .+\ntools: \[file-readText, file-writeText, file-mkdir\]\n---\n/);
     expect(skill).toMatch(/^---\nname: .+\ndescription: .+\ntools: \[listMcpTools, executeMcpTool\]\n---/);
     expect(skill).toContain('`djazzi-media` MCP server');

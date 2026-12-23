@@ -622,6 +622,16 @@ export function templateOf(b: Pick<Baarasseur, "id">): Template | undefined {
     return TEMPLATES.find((t) => t.id === id);
 }
 
+/**
+ * The id a new one is saved under: its template's when it comes from one,
+ * whatever name it was given, else from its name. The template (its
+ * playbooks) is found by that id: « Comptable SYSCOHADA » saved as
+ * `comptable-syscohada` had lost them (23/12/2026).
+ */
+export function idForNew(b: Pick<Baarasseur, "id" | "name">, taken: string[]): string {
+    return idFor(templateOf(b)?.id ?? b.name, taken);
+}
+
 /** Its name is still its title: the user has not named it yet. */
 export function isUnnamed(b: Pick<Baarasseur, "name" | "role">): boolean {
     return b.name.trim().toLowerCase() === b.role.trim().toLowerCase();
@@ -764,42 +774,9 @@ export function upsertChange(b: Baarasseur, forgotten: string[] = []) {
 
 
 // ---------------------------------------------------------------------------
-// DJAZZI(26/11/2026): the Djazzi Bots page — the catalogue's categories, what
-// waits for the user's approval, and how much each bot works. Kept here so
+// DJAZZI(26/11/2026): the Djazzi Bots page — what waits for the
+// user's approval, and how much each bot works. Kept here so
 // the desktop and the phone read the same files the same way.
-
-export type BotCategory = "sales" | "finance" | "assistant" | "shop" | "hr" | "content" | "data" | "business";
-export const BOT_CATEGORIES: ReadonlyArray<{ id: BotCategory; label: Words }> = [
-    { id: "sales", label: { fr: "Ventes", en: "Sales" } },
-    { id: "finance", label: { fr: "Comptabilité", en: "Finance" } },
-    { id: "assistant", label: { fr: "Assistant", en: "Assistant" } },
-    { id: "shop", label: { fr: "Boutique", en: "Shop" } },
-    { id: "hr", label: { fr: "RH", en: "HR" } },
-    { id: "content", label: { fr: "Contenu", en: "Content" } },
-    { id: "data", label: { fr: "Données", en: "Data" } },
-    { id: "business", label: { fr: "Entreprise", en: "Business" } },
-];
-/** Each template's category; one not listed falls under the assistant. */
-export const TEMPLATE_CATEGORY: Record<string, BotCategory> = {
-    sales: "sales", accountant: "finance", assistant: "assistant", shop: "shop", hr: "hr",
-    logistics: "shop", designer: "content", analyst: "data", "community-manager": "content",
-    founder: "business", seo: "content", "customer-service": "sales",
-};
-export const templateCategory = (t: Pick<Template, "id">): BotCategory => TEMPLATE_CATEGORY[t.id] ?? "assistant";
-/** The page's ideas to start from: the one picked is also the sentence Djazzi prepares the bot from. */
-export const BOT_IDEAS: ReadonlyArray<Words> = [
-    { fr: "Relancer mes clients chaque lundi", en: "Follow up with my customers every Monday" },
-    { fr: "Trier ma boîte mail chaque matin", en: "Sort my inbox every morning" },
-    { fr: "Suivre mes stocks", en: "Keep track of my stock" },
-    { fr: "Résumer mes réunions", en: "Sum up my meetings" },
-];
-/** How a decided one reads in the activity. */
-export const DECIDED_WORDS: Record<"approved" | "refused", Words> = {
-    approved: { fr: "Validé", en: "Approved" },
-    refused: { fr: "Refusé", en: "Refused" },
-};
-/** The two the page puts forward, « Choisis par Djazzi ». */
-export const FEATURED_TEMPLATES = ["accountant", "shop"] as const;
 
 /** What a bot asked the user to approve (written by the core, decided in the app). */
 export const APPROVALS_PATH = "config/baarasseurs-approvals.json";
