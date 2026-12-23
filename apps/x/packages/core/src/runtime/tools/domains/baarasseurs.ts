@@ -22,10 +22,10 @@ export const baarasseurTools: z.infer<typeof BuiltinToolsSchema> = {
                 : { success: false, error: "Unknown baarasseur or empty note." };
         },
     },
-    // DJAZZI(07/11/2026): the user renames it in a conversation (« appelle-toi Awa »).
+    // DJAZZI(07/11/2026): the user renames it in a conversation (« appelle-toi Emma »).
     "baarasseur-update": {
         permission: "none",
-        description: "Change your own name or role as a baarasseur, when the user asks for it (« Appelle-toi Awa », « tu es maintenant notre comptable »). The app shows the new name at once.",
+        description: "Change your own name or role as a baarasseur, when the user asks for it (« Appelle-toi Emma », « tu es maintenant notre comptable »). The app shows the new name at once.",
         inputSchema: z.object({
             id: z.string().describe("Your baarasseur id, as your instructions give it."),
             name: z.string().optional().describe("The new first name, if the user gave one."),

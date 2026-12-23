@@ -20,10 +20,12 @@ describe('the baarasseurs, app side (06/10/2026)', () => {
     expect(describeSystem('fr')).toContain('French, with « tu »')
     expect(describeSystem('en')).toContain(JSON.stringify(TOOLS))
     expect(describeSystem('en')).not.toContain('$TOOLS')
+    // DJAZZI(23/12/2026): a European first name, unless the user gives one.
+    expect(describeSystem('fr')).toContain('a common European first name')
   })
 
   it('offers the site carousel as templates, each with both languages and known tools', () => {
-    // DJAZZI(28/11/2026): jobs, never first names: the user names the bot.
+    // DJAZZI(28/11/2026): their ids are jobs, never first names: a renamed bot keeps its playbooks.
     expect(TEMPLATES.map((t) => t.id)).toEqual(['sales', 'accountant', 'assistant', 'shop', 'hr', 'logistics', 'designer', 'analyst', 'community-manager', 'founder', 'seo', 'customer-service'])
     for (const t of TEMPLATES) {
       expect(t.role.fr && t.role.en && t.mission.fr && t.mission.en).toBeTruthy()
