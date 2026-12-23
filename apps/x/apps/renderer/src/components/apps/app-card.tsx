@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { Access } from '@/components/apps/fiches'
 import type { CardTheme } from '@/components/apps/card-theme'
+import { Pressable } from '@/components/kit/button'
 
 // Djazzi (02/10/2026): one card for the catalog and for « My apps ». A
 // tinted band with the app's icon, its name, who made it, what it is for,
@@ -48,24 +49,19 @@ export function AppCard({ theme, icon: Icon, title, by, summary, access, corner,
   /** Hover text, e.g. the reason a local app is invalid. */
   label?: string
 }) {
+  // Upstream pattern (2026-12-10): a transparent hit area covers the card and
+  // its buttons sit above it, so no button lives inside a div role="button".
   return (
     <div
-      role="button"
-      tabIndex={0}
-      title={label}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          onOpen()
-        }
-      }}
       className="ma-card fc"
       style={{ '--ma-hue': theme.hue, '--ma-glow': theme.glow } as CSSProperties}
     >
+      {/* Exception (kit/button): a transparent hit area over a card in a grid, the card is the surface. */}
+      <Pressable type="button" aria-label={title} title={label} onClick={onOpen}
+        className="absolute inset-0 rounded-2xl" />
       <div className="fc-cover">
         <span className="fc-tile"><Icon className="size-5" /></span>
-        {corner && <div className="fc-corner">{corner}</div>}
+        {corner && <div className="fc-corner z-10">{corner}</div>}
       </div>
       <div className="fc-body">
         <div className="ma-title">{title}</div>

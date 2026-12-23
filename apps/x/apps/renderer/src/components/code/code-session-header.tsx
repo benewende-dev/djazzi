@@ -4,12 +4,14 @@ import { useState } from 'react'
 import { Check, Copy, GitBranch } from 'lucide-react'
 import type { CodeSession, CodeSessionStatus } from '@x/shared/src/code-sessions.js'
 import type { ApprovalPolicy, CodingAgent } from '@x/shared/src/code-mode.js'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Badge } from '@/components/kit/badge'
+import { Button, IconButton } from '@/components/kit/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { refreshCodeSessions } from './use-code-sessions'
 import { CODE_PANELS, type CodePanel } from './code-panels'
+import { Reveal } from '@/components/kit/reveal'
 export interface CodeSessionHeaderProps {
   session: CodeSession
   status: CodeSessionStatus
@@ -22,18 +24,13 @@ type SessionPatch = { clearPolicy?: boolean; codeModeEnabled?: boolean; agent?: 
 function StatusPill({ status }: { status: CodeSessionStatus }) {
   if (status === 'idle') return null
   const working = status === 'working'
+  // The kit has no progress tint (2026-12-08, kit badges): working is a
+  // neutral pill whose dot carries the progress colour.
   return (
-    <span
-      className={cn(
-        'flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
-        working
-          ? 'bg-[color-mix(in_oklab,var(--progress)_12%,transparent)] text-progress'
-          : 'bg-[color-mix(in_oklab,var(--destructive)_12%,transparent)] text-destructive',
-      )}
-    >
-      <span className={cn('size-1.5 rounded-full bg-current', !working && 'animate-pulse')} />
+    <Badge variant={working ? 'neutral' : 'danger'} size="md" pill>
+      <span className={cn('size-1.5 rounded-full', working ? 'bg-progress' : 'animate-pulse bg-current')} />
       {working ? 'Working' : 'Needs you'}
-    </span>
+    </Badge>
   )
 }
 
@@ -53,28 +50,31 @@ function WorktreeChip({ branch, path }: { branch: string; path: string }) {
     }
   }
   return (
-    <span
-      className="group/wt hidden max-w-56 shrink items-center gap-1 rounded-full bg-muted py-0.5 pl-2 pr-1 text-xs text-muted-foreground @[520px]:flex"
+    <Badge
+      data-reveal-host=""
+      size="md"
+      pill
+      className="hidden max-w-56 shrink @[520px]:flex"
     >
       <GitBranch className="size-3 shrink-0" />
       <span className="truncate" title={`${branch}\n${path}`}>{branch}</span>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button
-            type="button"
-            onClick={() => void copy()}
-            aria-label="Copy worktree path"
-            className={cn(
-              'flex size-4 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/wt:opacity-100',
-              copied && 'opacity-100 text-progress',
-            )}
-          >
-            {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-          </button>
+          <Reveal asChild shown={copied}>
+            <IconButton
+              type="button"
+              size="xs"
+              round
+              onClick={() => void copy()}
+              label="Copy worktree path"
+            >
+              {copied ? <Check /> : <Copy />}
+            </IconButton>
+          </Reveal>
         </TooltipTrigger>
         <TooltipContent side="bottom">{copied ? 'Copied' : 'Copy worktree path'}</TooltipContent>
       </Tooltip>
-    </span>
+    </Badge>
   )
 }
 
@@ -107,18 +107,14 @@ export function CodeSessionControls({ session, panel, onTogglePanel }: CodeSessi
         return (
           <Tooltip key={id}>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 onClick={() => onTogglePanel(id)}
                 aria-pressed={active}
-                aria-label={label}
-                className={cn(
-                  'flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-                  active && 'bg-accent text-foreground',
-                )}
+                label={label}
               >
-                <Icon className="size-4" />
-              </button>
+                <Icon />
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="bottom">{active ? `Hide ${label.toLowerCase()}` : label}</TooltipContent>
           </Tooltip>
@@ -127,7 +123,7 @@ export function CodeSessionControls({ session, panel, onTogglePanel }: CodeSessi
       </>}
       <WorktreeActions session={session} />
       <Button variant="ghost" size="sm"
-        className={cn('h-7 shrink-0 gap-1 text-sm text-muted-foreground hover:text-foreground', session.codeModeEnabled !== false && 'ml-auto')}
+        className={cn(session.codeModeEnabled !== false && 'ml-auto')}
         onClick={() => void setDone(!session.doneAt)}>{session.doneAt ? 'Reopen' : 'Mark as done'}</Button>
     </div>
   )

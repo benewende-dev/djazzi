@@ -19,6 +19,10 @@ export const light = {
   accent: '#000000',
   onAccent: '#ffffff',
   destructive: '#ff3b30',
+  /** Done, live (2026-12-10): Apple's system green. */
+  success: '#34c759',
+  /** A search match (2026-12-12, #1606): Notes' yellow find wash, as the web's search marks matches. */
+  searchMatch: 'rgba(255,204,0,0.38)',
 };
 
 // Dark is a warm charcoal, not pure black: the same hint of warmth as light,
@@ -37,6 +41,8 @@ export const dark: typeof light = {
   accent: '#f2efe9',
   onAccent: '#171614',
   destructive: '#ff5a4f',
+  success: '#30d158',
+  searchMatch: 'rgba(255,214,10,0.30)',
 };
 
 export type Colors = typeof light;

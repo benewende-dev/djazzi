@@ -1,8 +1,10 @@
 import { useThreadsPreference, useThreadsScroll } from '@/hooks/use-threads-view-memory'
+import { Page, EmptyState } from '@/components/kit/page'
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, EyeOff, Headphones, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
+import { Archive, EyeOff, Users } from 'lucide-react'
+import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
@@ -10,11 +12,11 @@ import { refreshSpaceFeed } from '@/hooks/use-spaces'
 import { prefetchThread, updateStreamMessage, type ChatMessage, type SpacePresence } from '@/hooks/use-space-chat'
 import { threadBadge, useReadStateVersion, useUnfollowedThreads } from '@/lib/spaces-read-state'
 import { useFallbackReplyAuthors } from '@/lib/spaces-thread-participants'
-import { threadLabelOf } from '@/lib/spaces-conventions'
+import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
-import { toast } from '@/lib/toast'
-import { Button } from '@/components/ui/button'
-import { FilterTabs, SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
+import { toast } from '@/components/kit/toast'
+import { Button, TextButton } from '@/components/kit/button'
+import { Segmented } from '@/components/kit/segmented'
 import { ParticipantFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
 import { isHuddleSession } from '@/lib/huddle-session'
 
@@ -107,9 +109,10 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     useReadStateVersion()
     const memoryKey = `${orgId}:${spaceId}`
     const [filter, setFilter] = useThreadsPreference<ThreadsFilter>(`spaces:threads-filter:${memoryKey}`, (raw) => raw === 'named' || raw === 'sessions' || raw === 'huddles' || raw === 'mine' ? raw : 'all')
-    // Several participants at once (2026-11-03, "threads ui" in Main): a thread
-    // shows when any chosen person is in it. Stored comma-joined under the old
-    // key, so a single saved choice from before still reads back.
+    // Several participants at once (2026-11-03, "threads ui" in Main). A thread
+    // shows when every chosen person is in it (2026-12-08, Arjun in rowboat:
+    // adding a person narrows the list, it no longer widens it). Stored
+    // comma-joined under the old key, so a single saved choice still reads back.
     const [savedParticipants, setSavedParticipants] = useThreadsPreference(`spaces:threads-participant:${memoryKey}`, (raw) => raw || null)
     const participants = useMemo(() => savedParticipants?.split(',') ?? [], [savedParticipants])
     const setParticipants = (ids: string[]) => setSavedParticipants(ids.length ? ids.join(',') : null)
@@ -139,14 +142,14 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     )
     const shownRoots = useMemo(() => allRows.flatMap((row) => row.root ? [row.root] : []), [allRows])
     const replyAuthors = useFallbackReplyAuthors(orgId, spaceId, shownRoots)
-    const rows = participants.length ? allRows.filter((row) => participantsOf(row.root, replyAuthors).some((id) => participants.includes(id))) : allRows
+    const rows = participants.length ? allRows.filter((row) => participants.every((id) => participantsOf(row.root, replyAuthors).includes(id))) : allRows
     // The Archived list loads whole: no stream paging there.
     const pagesStream = filter !== 'named' && !archived
     const scroll = useThreadsScroll(`spaces:threads-scroll:${memoryKey}:${filter}:${archived}:${savedParticipants ?? ''}`, {
         loaded, hasMore: pagesStream && hasMore, loadingOlder, onLoadOlder, rowCount: rows.length,
     })
     const nameOf = (memberId: string) => memberNames.get(memberId) ?? 'Unknown member'
-    const chosenNames = new Intl.ListFormat('en', { type: 'disjunction' }).format(participants.map(nameOf))
+    const chosenNames = new Intl.ListFormat('en', { type: 'conjunction' }).format(participants.map(nameOf))
     const participantOptions = [...new Set(allRows.flatMap((row) => participantsOf(row.root, replyAuthors)))]
     const archivedCount = useMemo(() => threadRows(topics, [], archivedPlain, filter, true, selfMemberId).length, [topics, archivedPlain, filter, selfMemberId])
     const manage = async (id: string, action: spaces.SpacesManageTopicAction) => {
@@ -155,7 +158,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             await invokeSpace('spaces:manageTopic', { orgId, spaceId, topicId: id, action })
             await refreshSpaceFeed(orgId, spaceId)
         } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not update the discussion', 'error')
+            toast.error(error instanceof Error ? error.message : 'Could not update the discussion')
         } finally { setPending(null) }
     }
     const archivePlain = async (root: spaces.Message, archive: boolean) => {
@@ -165,7 +168,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             updateStreamMessage(orgId, spaceId, res.root)
             setFetchedArchived((prev) => [...prev.filter((m) => m.id !== res.root.id), res.root])
         } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not archive the thread', 'error')
+            toast.error(error instanceof Error ? error.message : 'Could not archive the thread')
         } finally { setPending(null) }
     }
     // A session's title (harbor setSession, 2026-11-06), from the same Rename as a discussion's.
@@ -175,23 +178,23 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             const res = await invokeSpace('spaces:setSession', { orgId, spaceId, rootMessageId, session: { title } })
             updateStreamMessage(orgId, spaceId, res.root)
         } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not rename the session', 'error')
+            toast.error(error instanceof Error ? error.message : 'Could not rename the session')
         } finally { setPending(null) }
     }
     const items: ThreadItem[] = rows.map(({ rootMessageId, topic, root, activityAt }) => ({
         spaceId, rootMessageId, root, topic, activityAt,
-        title: resolveMentions(topic?.title ?? root?.session?.title ?? threadLabelOf(root?.body ?? ''), memberNames, spaceNames),
+        title: resolveMentions(threadTitleOf(topic, root), memberNames, spaceNames),
         people: participantsOf(root, replyAuthors),
         badge: threadBadge(orgId, spaceId, rootMessageId, direct),
         direct,
         working: (presence.working.get(rootMessageId)?.length ?? 0) > 0,
     }))
-    return <SpacesPage scrollRef={scroll.ref} onScroll={scroll.onScroll} label="Threads" title="Threads" count={rows.length}
-        subtitle="Every conversation in this space. Named threads have a title so the team can find them again."
+    return <Page scrollRef={scroll.ref} onScroll={scroll.onScroll} label="Threads" title="Threads" count={rows.length}
+        description="Every conversation in this space. Named threads have a title so the team can find them again."
         toolbar={<>
-            <FilterTabs label="Show threads" value={filter} onChange={setFilter}
-                options={[{ value: 'all', label: 'All' }, { value: 'named', label: 'Named' }, { value: 'sessions', label: 'Sessions' }, { value: 'huddles', label: 'Huddles' }, { value: 'mine', label: 'By me' }]} />
-            <FilterTabs label="Show" value={archiveFilter} onChange={setArchiveFilter}
+            <Segmented label="Show threads" value={filter} onChange={setFilter}
+                options={[{ value: 'all', label: 'All' }, { value: 'named', label: 'Named', icon: THREAD_KIND_ICON.named }, { value: 'sessions', label: 'Sessions', icon: THREAD_KIND_ICON.session }, { value: 'huddles', label: 'Huddles', icon: THREAD_KIND_ICON.huddle }, { value: 'mine', label: 'By me' }]} />
+            <Segmented label="Show" value={archiveFilter} onChange={setArchiveFilter}
                 options={[{ value: 'active', label: 'Active' }, { value: 'unfollowed', label: 'Unfollowed', count: unfollowedCount }, { value: 'archived', label: 'Archived', count: archivedCount }]} />
             <ParticipantFilter chosen={participants} options={participantOptions} nameOf={nameOf} onChange={setParticipants} />
         </>}>
@@ -209,24 +212,24 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
         {rows.length === 0 && (!loaded
             ? <p className="px-3 py-12 text-base text-muted-foreground">Loading threads…</p>
             : archived
-                ? <SpacesEmpty icon={<Archive />} title="No archived threads">Archived threads stay readable here. A new reply brings one back.</SpacesEmpty>
+                ? <EmptyState icon={<Archive />} title="No archived threads">Archived threads stay readable here. A new reply brings one back.</EmptyState>
                 : archiveFilter === 'unfollowed'
-                    ? <SpacesEmpty icon={<EyeOff />} title="No unfollowed threads">Unfollow a thread from its header to take it out of your messages and sidebar. It waits here, and Follow brings it back.</SpacesEmpty>
+                    ? <EmptyState icon={<EyeOff />} title="No unfollowed threads">Unfollow a thread from its header to take it out of your messages and sidebar. It waits here, and Follow brings it back.</EmptyState>
                 : filter === 'huddles'
-                    ? <SpacesEmpty icon={<Headphones />} title="No huddles">Start one with the headphones button at the top of the space. Its summary and tasks show up here.</SpacesEmpty>
+                    ? <EmptyState icon={<THREAD_KIND_ICON.huddle />} title="No huddles">Start one with the headphones button at the top of the space. Its summary and tasks show up here.</EmptyState>
                 : filter === 'sessions'
-                    ? <SpacesEmpty icon={<Timer />} title="No sessions">Type /session and a title in the message box to start one. End it from its ⋯ menu when the work is done.</SpacesEmpty>
+                    ? <EmptyState icon={<THREAD_KIND_ICON.session />} title="No sessions">Type /session and a title in the message box to start one. End it from its ⋯ menu when the work is done.</EmptyState>
                 : filter === 'named'
-                    ? <SpacesEmpty icon={<MessagesSquare />} title="No named threads yet">Give a thread a title from its ⋯ menu, or type /discussion in a reply, and it shows up here.</SpacesEmpty>
+                    ? <EmptyState icon={<THREAD_KIND_ICON.named />} title="No named threads yet">Give a thread a title from its ⋯ menu, or type /discussion in a reply, and it shows up here.</EmptyState>
                     : participants.length
-                        ? <SpacesEmpty icon={<Users />} title={`No threads with ${chosenNames}`}>
-                            Threads {chosenNames} started or replied to show up here. <button type="button" className="underline" onClick={() => setParticipants([])}>Show everyone</button>
-                        </SpacesEmpty>
+                        ? <EmptyState icon={<Users />} title={`No threads with ${chosenNames}`}>
+                            Threads with {chosenNames} in them show up here. <TextButton type="button" variant="link" onClick={() => setParticipants([])}>Show everyone</TextButton>
+                        </EmptyState>
                     : filter === 'mine'
-                        ? <SpacesEmpty icon={<MessageSquare />} title="No threads started by you">Threads whose first message you posted show up here.</SpacesEmpty>
-                        : <SpacesEmpty icon={<MessageSquare />} title="No threads yet">Reply to a message to start a thread.</SpacesEmpty>)}
+                        ? <EmptyState icon={<THREAD_KIND_ICON.thread />} title="No threads started by you">Threads whose first message you posted show up here.</EmptyState>
+                        : <EmptyState icon={<THREAD_KIND_ICON.thread />} title="No threads yet">Reply to a message to start a thread.</EmptyState>)}
         {pagesStream && hasMore && <Button type="button" size="sm" variant="ghost" className="mt-3" disabled={loadingOlder} onClick={onLoadOlder}>
             {loadingOlder ? 'Loading…' : 'Load older threads'}
         </Button>}
-    </SpacesPage>
+    </Page>
 }

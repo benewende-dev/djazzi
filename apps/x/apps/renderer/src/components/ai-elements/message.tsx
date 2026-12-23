@@ -1,16 +1,16 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/kit/button";
 import {
   ButtonGroup,
   ButtonGroupText,
-} from "@/components/ui/button-group";
+} from "@/components/kit/button-group";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from "@/components/ui/tooltip";
+} from "@/components/kit/tooltip";
 import { cn } from "@/lib/utils";
 import type { FileUIPart, UIMessage } from "ai";
 import {
@@ -24,6 +24,7 @@ import {
 import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
 import { createContext, memo, useContext, useEffect, useState } from "react";
 import { Streamdown } from "@/components/streamdown";
+import { Reveal } from "@/components/kit/reveal";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -31,6 +32,7 @@ export type MessageProps = HTMLAttributes<HTMLDivElement> & {
 
 export const Message = ({ className, from, ...props }: MessageProps) => (
   <div
+    data-reveal-host=""
     className={cn(
       "group flex w-full max-w-[95%] flex-col gap-2",
       from === "user" ? "is-user ml-auto justify-end" : "is-assistant",
@@ -41,8 +43,8 @@ export const Message = ({ className, from, ...props }: MessageProps) => (
 );
 
 /**
- * Minimal copy-to-clipboard affordance for a message bubble. Invisible until
- * the surrounding Message (`.group`) is hovered.
+ * Minimal copy-to-clipboard affordance for a message bubble, shown the kit's
+ * Reveal way: on hovering the surrounding Message, or focus in it.
  */
 export const MessageCopyButton = ({
   text,
@@ -53,21 +55,20 @@ export const MessageCopyButton = ({
 }) => {
   const [copied, setCopied] = useState(false);
   return (
-    <button
-      type="button"
-      aria-label="Copy message"
-      onClick={() => {
-        void navigator.clipboard.writeText(text);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1200);
-      }}
-      className={cn(
-        "shrink-0 rounded-md p-1.5 text-muted-foreground/60 opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100",
-        className
-      )}
-    >
-      {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-    </button>
+    <Reveal asChild shown={copied}>
+      <IconButton
+        type="button"
+        label="Copy message"
+        onClick={() => {
+          void navigator.clipboard.writeText(text);
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1200);
+        }}
+        className={cn("shrink-0", className)}
+      >
+        {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+      </IconButton>
+    </Reveal>
   );
 };
 
@@ -106,7 +107,7 @@ export const MessageActions = ({
   </div>
 );
 
-export type MessageActionProps = ComponentProps<typeof Button> & {
+export type MessageActionProps = Omit<ComponentProps<typeof IconButton>, "label"> & {
   tooltip?: string;
   label?: string;
 };
@@ -116,14 +117,13 @@ export const MessageAction = ({
   children,
   label,
   variant = "ghost",
-  size = "icon-sm",
+  size = "lg",
   ...props
 }: MessageActionProps) => {
   const button = (
-    <Button size={size} type="button" variant={variant} {...props}>
+    <IconButton label={label || tooltip || ""} size={size} type="button" variant={variant} {...props}>
       {children}
-      <span className="sr-only">{label || tooltip}</span>
-    </Button>
+    </IconButton>
   );
 
   if (tooltip) {
@@ -276,7 +276,7 @@ export const MessageBranchSelector = ({
   );
 };
 
-export type MessageBranchPreviousProps = ComponentProps<typeof Button>;
+export type MessageBranchPreviousProps = Omit<ComponentProps<typeof IconButton>, "label">;
 
 export const MessageBranchPrevious = ({
   children,
@@ -285,21 +285,21 @@ export const MessageBranchPrevious = ({
   const { goToPrevious, totalBranches } = useMessageBranch();
 
   return (
-    <Button
-      aria-label="Previous branch"
+    <IconButton
+      label="Previous branch"
       disabled={totalBranches <= 1}
       onClick={goToPrevious}
-      size="icon-sm"
+      size="lg"
       type="button"
       variant="ghost"
       {...props}
     >
       {children ?? <ChevronLeftIcon size={14} />}
-    </Button>
+    </IconButton>
   );
 };
 
-export type MessageBranchNextProps = ComponentProps<typeof Button>;
+export type MessageBranchNextProps = Omit<ComponentProps<typeof IconButton>, "label">;
 
 export const MessageBranchNext = ({
   children,
@@ -309,18 +309,18 @@ export const MessageBranchNext = ({
   const { goToNext, totalBranches } = useMessageBranch();
 
   return (
-    <Button
-      aria-label="Next branch"
+    <IconButton
+      label="Next branch"
       className={cn(className)}
       disabled={totalBranches <= 1}
       onClick={goToNext}
-      size="icon-sm"
+      size="lg"
       type="button"
       variant="ghost"
       {...props}
     >
       {children ?? <ChevronRightIcon size={14} />}
-    </Button>
+    </IconButton>
   );
 };
 
@@ -381,7 +381,7 @@ export function MessageAttachment({
   const attachmentLabel = filename || (isImage ? "Image" : "Attachment");
 
   return (
-    <div
+    <div data-reveal-host=""
       className={cn(
         "group relative size-24 overflow-hidden rounded-lg",
         className
@@ -398,19 +398,22 @@ export function MessageAttachment({
             width={100}
           />
           {onRemove && (
-            <Button
-              aria-label="Remove attachment"
-              className="absolute top-2 right-2 size-6 rounded-full bg-background/80 p-0 opacity-0 backdrop-blur-sm transition-opacity hover:bg-background group-hover:opacity-100 [&>svg]:size-3"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemove();
-              }}
-              type="button"
-              variant="ghost"
-            >
-              <XIcon />
-              <span className="sr-only">Remove</span>
-            </Button>
+            <Reveal asChild>
+              <IconButton
+                label="Remove attachment"
+                className="absolute top-2 right-2"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemove();
+                }}
+                type="button"
+                variant="overlay"
+                size="sm"
+                round
+              >
+                <XIcon />
+              </IconButton>
+            </Reveal>
           )}
         </>
       ) : (
@@ -426,19 +429,22 @@ export function MessageAttachment({
             </TooltipContent>
           </Tooltip>
           {onRemove && (
-            <Button
-              aria-label="Remove attachment"
-              className="size-6 shrink-0 rounded-full p-0 opacity-0 transition-opacity hover:bg-accent group-hover:opacity-100 [&>svg]:size-3"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemove();
-              }}
-              type="button"
-              variant="ghost"
-            >
-              <XIcon />
-              <span className="sr-only">Remove</span>
-            </Button>
+            <Reveal asChild>
+              <IconButton
+                label="Remove attachment"
+                className="shrink-0"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemove();
+                }}
+                type="button"
+                variant="ghost"
+                size="sm"
+                round
+              >
+                <XIcon />
+              </IconButton>
+            </Reveal>
           )}
         </>
       )}

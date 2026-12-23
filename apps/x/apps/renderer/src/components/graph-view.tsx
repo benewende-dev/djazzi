@@ -1,7 +1,10 @@
 import type * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Search, X } from 'lucide-react'
-import { Input } from '@/components/ui/input'
+import { X } from 'lucide-react'
+import { SearchField } from '@/components/kit/search-field'
+import { RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { EmptyState } from '@/components/kit/page'
 
 export type GraphNode = {
   id: string
@@ -507,14 +510,16 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
       ) : null}
 
       {!error && nodes.length === 0 ? (
-        <div className="absolute inset-0 flex items-center justify-center text-base text-muted-foreground">
-          No notes found.
+        <div className="absolute inset-0 flex items-center justify-center">
+          <EmptyState align="center" title="No notes found" />
         </div>
       ) : null}
 
       {legendItems.length > 0 ? (
-        <div
-          className="absolute right-3 top-3 z-20 rounded-md border-none bg-raised px-3 py-2 text-sm text-foreground shadow-md"
+        <Card
+          variant="floating"
+          size="sm"
+          className="absolute right-3 top-3 z-20 text-sm text-foreground"
           onPointerDown={(event) => event.stopPropagation()}
         >
           <div className="mb-2 text-sm text-muted-foreground">
@@ -524,12 +529,12 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
             {legendItems.map((item) => {
               const isSelected = selectedGroup === item.group
               return (
-                <button
+                <RowButton
                   key={item.group}
                   onClick={() => setSelectedGroup(isSelected ? null : item.group)}
-                  className={`flex items-center gap-2 rounded-xs px-1.5 py-1 text-left transition-colors hover:bg-accent ${
-                    isSelected ? 'bg-selected' : ''
-                  }`}
+                  selected={isSelected}
+                  aria-pressed={isSelected}
+                  className="flex items-center gap-2 px-1.5 py-1"
                 >
                   <span
                     className="inline-flex h-2.5 w-2.5 rounded-full"
@@ -537,11 +542,11 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
                   />
                   <span className="truncate">{item.label}</span>
                   <X className={`ml-auto size-3 ${isSelected ? 'text-muted-foreground' : 'invisible'}`} />
-                </button>
+                </RowButton>
               )
             })}
           </div>
-        </div>
+        </Card>
       ) : null}
 
       <svg
@@ -686,31 +691,18 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
         className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2"
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <div className="relative flex items-center">
-          <Search className="absolute left-3 size-4 text-muted-foreground" />
-          <Input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search nodes..."
-            className="w-64 border-none bg-raised pl-9 pr-20 shadow-md"
-          />
-          <div className="absolute right-3 flex items-center gap-2">
-            {searchMatchingNodes && (
-              <span className="text-sm text-muted-foreground">
-                {searchMatchingNodes.directMatches.size}
-              </span>
-            )}
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-            )}
-          </div>
-        </div>
+        <SearchField
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onClear={() => setSearchQuery('')}
+          placeholder="Search nodes..."
+          className="w-64 bg-raised shadow-md"
+          trailing={searchMatchingNodes && (
+            <span className="text-sm text-muted-foreground">
+              {searchMatchingNodes.directMatches.size}
+            </span>
+          )}
+        />
       </div>
     </div>
   )

@@ -619,14 +619,12 @@ export function desktopPlan() {
       edit(`${renderer}/components/markdown-editor.tsx`, "if (query === 'rowboat') {", "if (query === 'djazzi' || query === 'rowboat') {"),
       // 23/11/2026: the upstream's one mention list (lib/mention-targets.ts), the chat's and the Spaces composer's.
       edit(`${renderer}/lib/mention-targets.ts`, "  if ('rowboat'.startsWith(query)) {\n    entries.push({ target: { kind: 'rowboat' }, group: 'agent', key: 'rowboat', label: 'rowboat' })", "  if ('djazzi'.startsWith(query) || 'rowboat'.startsWith(query)) {\n    entries.push({ target: { kind: 'rowboat' }, group: 'agent', key: 'rowboat', label: 'djazzi' })"),
-      edit(
-        `${renderer}/components/spaces/mention-autocomplete.tsx`,
-        "'rowboat'.startsWith(q)) people.push({ id: 'rowboat', label: 'rowboat',",
-        "'djazzi'.startsWith(q)) people.push({ id: 'rowboat', label: 'djazzi',",
-      ),
+      // DJAZZI(15/12/2026): the upstream names the local agent with one constant, shared by the
+      // desktop and the phone (2026-12-11, PR #1614: « rowboat-local »); the wire token stays
+      // [@rowboat](#rowboat). Djazzi's is still « djazzi », typed and shown.
+      edit('apps/x/packages/shared/src/spaces.ts', "export const LOCAL_AGENT_HANDLE = 'rowboat-local';", "export const LOCAL_AGENT_HANDLE = 'djazzi';"),
       // A line about people (« Awa joined »), translated with its names kept (i18n PEOPLE).
       edit(`${renderer}/components/spaces/membership-line.tsx`, '<span className="min-w-0 truncate">{membershipLineText(', '<span className="min-w-0 truncate" data-djazzi-people>{membershipLineText('),
-      edit(`${renderer}/components/spaces/composer.tsx`, "attrs: { kind: 'rowboat', id: null, label: 'rowboat' }", "attrs: { kind: 'rowboat', id: null, label: 'djazzi' }"),
       // The assistant's mark is Djazzi's B, eyes cut out so they take the
       // colour behind (the blue tile of « Discuter avec Djazzi »).
       // Employés wears the mascot, the B on two feet (decided 09/10/2026).
@@ -644,17 +642,17 @@ export function desktopPlan() {
       edit(`${renderer}/components/todo-view.tsx`, 'if (/^@(?:rowboat|djazzi)$/i.test(part)) {', 'if (/^@(?:rowboat|djazzi|baarali)$/i.test(part)) {'),
       edit('apps/x/packages/core/src/todo/fileops.ts', 'const ROWBOAT_MENTION_RE = /(^|\\s)@rowboat\\b/i;', 'const ROWBOAT_MENTION_RE = /(^|\\s)@(?:djazzi|baarali)\\b/i;'),
       // DJAZZI(27/11/2026): the colour of your Djazzi, in Appearance (components/djazzi-color-setting.tsx).
-      edit(`${renderer}/components/settings-dialog.tsx`, '      <div>\n        <h4 className="text-base font-medium mb-3">Workspace chat placement</h4>', '      <DjazziColorSetting />\n      <div>\n        <h4 className="text-base font-medium mb-3">Workspace chat placement</h4>'),
+      edit(`${renderer}/components/settings-dialog.tsx`, '      <SettingsSection title="Workspace chat placement"', '      <DjazziColorSetting />\n      <SettingsSection title="Workspace chat placement"'),
       edit(`${renderer}/components/settings-dialog.tsx`, 'function AppearanceSettings() {', "import { DjazziColorSetting } from '@/components/djazzi-color-setting'\n\nfunction AppearanceSettings() {"),
       edit(`${renderer}/components/todo-view.tsx`, '<Bot className="size-3" />\n              rowboat\n', '<Bot className="size-3" />\n              djazzi\n'),
       edit(`${renderer}/components/spaces/composer-editor.ts`, "getAttrs: () => ({ kind: 'rowboat', id: null, label: 'rowboat' })", "getAttrs: () => ({ kind: 'rowboat', id: null, label: 'djazzi' })"),
       // DJAZZI(11/10/2026): Chargement keeps the B compact and readable
       // throughout page and chat waits, as requested by the founder. (The work
       // block draws its B itself since 07/11/2026: components/work-steps.tsx.)
-      edit(`${renderer}/components/reasoning-row.tsx`, "import { ChevronDownIcon, LoaderIcon } from 'lucide-react'", "import { ChevronDownIcon } from 'lucide-react'\nimport { DjazziMark } from '@/components/djazzi-mark'"),
+      edit(`${renderer}/components/reasoning-row.tsx`, "import { Spinner } from '@/components/kit/page'", "import { DjazziMark } from '@/components/djazzi-mark'"),
       // DJAZZI(08/11/2026): a small B in the row (the status line under the work has the large one),
       // and the thought folded while it streams, as Claude Code (it filled the screen, in English).
-      edit(`${renderer}/components/reasoning-row.tsx`, '<LoaderIcon className="size-3 animate-spin text-muted-foreground" />', '<DjazziMark motion="loading" size={14} className="text-foreground" />'),
+      edit(`${renderer}/components/reasoning-row.tsx`, '<Spinner size="xs" className="text-muted-foreground" />', '<DjazziMark motion="loading" size={14} className="text-foreground" />'),
       edit(`${renderer}/components/reasoning-row.tsx`, '  const [open, setOpen] = React.useState(isStreaming)\n', '  const [open, setOpen] = React.useState(false)\n'),
       edit(`${renderer}/components/reasoning-row.tsx`, '      startedAt.current = Date.now()\n      setOpen(true)\n', '      startedAt.current = Date.now()\n'),
     ],
@@ -772,6 +770,8 @@ export function mobilePlan() {
   const mobile = 'apps/x/apps/mobile';
   return {
     edits: [
+      // DJAZZI(15/12/2026): the local agent's handle, as on the desktop (one constant in shared, 2026-12-11).
+      edit('apps/x/packages/shared/src/spaces.ts', "export const LOCAL_AGENT_HANDLE = 'rowboat-local';", "export const LOCAL_AGENT_HANDLE = 'djazzi';"),
       edit(`${mobile}/src/app/_layout.tsx`, "    </GestureHandlerRootView>", "      </AppThemeProvider>\n    </GestureHandlerRootView>"),
       edit(`${mobile}/src/app/_layout.tsx`, "<Stack.Screen name=\"settings\" options={{ title: 'Settings' }} />", "<Stack.Screen name=\"settings\" options={{ headerShown: false, presentation: 'modal' }} />\n            <Stack.Screen name=\"plans\" options={{ title: 'Plans' }} />\n            {/* DJAZZI(07/11/2026): Grok Bot's sheets, from the home (connect.tsx, new-agent.tsx). */}\n            <Stack.Screen name=\"connect\" options={{ headerShown: false, presentation: 'modal' }} />\n            <Stack.Screen name=\"new-agent\" options={{ headerShown: false, presentation: 'formSheet', sheetCornerRadius: 32 }} />"),
       edit(`${mobile}/src/lib/voice.ts`, "import { useCallback, useEffect, useRef, useState } from 'react';", "import { useCallback, useEffect, useRef, useState } from 'react';\nimport { DeviceEventEmitter } from 'react-native';"),
@@ -827,7 +827,7 @@ export function mobilePlan() {
       // the previous welcome-page sailboat anchor is no longer on this route.
       // Never the upstream's Spaces server: ours (decided 02/10/2026, packages/spaces).
       // 23/11/2026: one server upstream (SERVER_URL); the shared client renews a refused token once by itself.
-      edit(`${mobile}/src/lib/spaces/account.tsx`, "process.env.EXPO_PUBLIC_SPACES_APEX ?? 'https://spaces.x.rowboatlabs.com';", `process.env.EXPO_PUBLIC_SPACES_APEX ?? '${SPACES_URL}';`),
+      edit(`${mobile}/src/lib/spaces/endpoints.ts`, "process.env.EXPO_PUBLIC_SPACES_APEX ?? 'https://spaces.x.rowboatlabs.com';", `process.env.EXPO_PUBLIC_SPACES_APEX ?? '${SPACES_URL}';`),
       // DJAZZI(11/10/2026): Chargement accompanies onboarding and chat
       // without unfolding across the page. Avatars keep their own images.
       edit(`${mobile}/src/components/djazzi-onboarding.tsx`, "import { DjazziMascot, DjazziMascotImage } from '@/components/djazzi-mascot';", "import { DjazziMark } from '@/components/djazzi-mark';"),
@@ -895,7 +895,8 @@ export function mobilePlan() {
       edit(`${mobile}/src/app/chat.tsx`, '      onAskHuman={onAskHuman}', '      onAskHuman={onAskHuman}\n      onRetry={onRetry ? () => onRetry(state.definition) : undefined}'),
       edit(`${mobile}/src/app/chat.tsx`, '  const stop = useCallback(() => {', '  const retrying = useRef(false);\n  const retry = useCallback(async (definition: turns.TurnState["definition"]) => {\n    if (!id || !sessions || sending || latestStreaming || retrying.current) return;\n    retrying.current = true;\n    setSending(true);\n    setError(null);\n    try {\n      const requested = definition.agent.requested;\n      const model = models.current ? { provider: models.current.provider, model: models.current.model } : undefined;\n      const agent = "inline" in requested ? { inline: { ...requested.inline, model } } : { ...requested, overrides: { ...requested.overrides, model } };\n      await sessions.sendMessage(id, definition.input, { agent });\n      await refresh();\n    } catch (err) {\n      setError(err instanceof Error ? err.message : String(err));\n    } finally {\n      setSending(false);\n      retrying.current = false;\n    }\n  }, [id, sessions, sending, latestStreaming, models.current, refresh]);\n\n  const stop = useCallback(() => {'),
       edit(`${mobile}/src/app/chat.tsx`, '                onFinished={onFinished}', '                onFinished={onFinished}\n                onRetry={ref.turnId === latestTurnId && !sending && !latestStreaming ? (definition) => void retry(definition) : undefined}'),
-      edit(`${mobile}/src/app/chat.tsx`, '  if (!state) return <ActivityIndicator style={{ marginVertical: 12 }} />;', '  if (!state) return <View style={{ marginVertical: 12, alignItems: "center" }} accessible accessibilityRole="progressbar" accessibilityLabel="Loading…"><DjazziMark size={32} motion="loading" /></View>;'),
+      edit(`${mobile}/src/app/chat.tsx`, "import { SkeletonLines, SkeletonScreen } from '@/components/skeleton';", "import { SkeletonScreen } from '@/components/skeleton';"),
+      edit(`${mobile}/src/app/chat.tsx`, '  if (!state) return <SkeletonLines lines={3} style={{ marginVertical: 12 }} />;', '  if (!state) return <View style={{ marginVertical: 12, alignItems: "center" }} accessible accessibilityRole="progressbar" accessibilityLabel="Loading…"><DjazziMark size={32} motion="loading" /></View>;'),
       edit(`${mobile}/src/app/chat.tsx`, '            {turnRefs.map((ref) => (', '            {!session && !error && !sending && <View style={{ marginVertical: 12, alignItems: "center" }} accessible accessibilityRole="progressbar" accessibilityLabel="Loading…"><DjazziMark size={32} motion="loading" /></View>}\n            {turnRefs.map((ref) => ('),
       edit(`${mobile}/src/app/chat.tsx`, '        {/* Composer — Claude-style card: input on top, model pill + send below */}', '        {sending && turnRefs.length === 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 8 }} accessible accessibilityRole="text"><DjazziMark size={32} motion="loading" /><Text style={{ color: colors.secondaryLabel }}>Sending…</Text></View>}\n\n        {/* Composer — Claude-style card: input on top, model pill + send below */}'),
       // DJAZZI(12/10/2026): a completed turn stops requesting deltas when a
@@ -911,7 +912,7 @@ export function mobilePlan() {
       edit(`${mobile}/src/lib/spaces/oauth.ts`, 'WebBrowser.openAuthSessionAsync(authorize.toString(), REDIRECT_URI);', 'WebBrowser.openAuthSessionAsync(authorize.toString(), REDIRECT_URI, { preferEphemeralSession: true });'),
       // DJAZZI(12/10/2026): shared composers, real file transfers and a compact model picker.
       edit(`${mobile}/src/app/(tabs)/spaces/thread.tsx`, "import { useColors } from '@/theme/colors';", "import { useColors } from '@/theme/colors';\nimport { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';"),
-      edit(`${mobile}/src/app/(tabs)/spaces/thread.tsx`, "  const stamp = `${today ? 'Today' : posted.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${posted.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;", "  const stamp = `${today ? translate('Today') : posted.toLocaleDateString([], { month: 'short', day: 'numeric' })} \u00b7 ${posted.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;"),
+      edit(`${mobile}/src/app/(tabs)/spaces/thread.tsx`, "  const stamp = `${today ? 'Today' : formatWhen(posted, 'day')} at ${formatWhen(posted, 'time')}`;", "  const stamp = `${today ? translate('Today') : formatWhen(posted, 'day')} \u00b7 ${formatWhen(posted, 'time')}`;"),
       // 23/11/2026: « New space » opens our new group, the one that takes baarasseurs (group-new.tsx).
       edit(`${mobile}/src/components/spaces-home.tsx`, "router.push({ pathname: '/spaces/new-space', params: { org: org.address, me: org.memberId } })", "router.push({ pathname: '/spaces/new', params: { org: org.address, me: org.memberId } })"),
       edit(`${mobile}/src/app/(tabs)/spaces/_layout.tsx`, "<Stack.Screen name=\"new\" options={{ presentation: 'modal', title: 'New group' }} />", "<Stack.Screen name=\"new\" options={{ presentation: 'modal', title: 'New group', headerShown: false }} />"),
@@ -1267,6 +1268,9 @@ export function apply({ root = ROOT, only, write = false }) {
     for (const e of plan.edits) {
       const text = current(e.file);
       const count = text.split(e.from).length - 1;
+      // DJAZZI(23/12/2026): a shared package edit is in both plans (LOCAL_AGENT_HANDLE); after the
+      // desktop plan (CI applies it first) the phone finds it done and moves on.
+      if (count === 0 && e.file.startsWith('apps/x/packages/') && text.includes(e.to)) continue;
       if (count !== 1) throw new Error(`brand: ${e.file}: expected the anchor once, found it ${count} times:\n${e.from}`);
       pending.set(e.file, text.replace(e.from, () => e.to));
     }

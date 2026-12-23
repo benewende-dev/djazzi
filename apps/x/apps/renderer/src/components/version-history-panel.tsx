@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { X, Clock } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { LoadingState, PaneHeader } from '@/components/kit/page'
 
 interface CommitInfo {
   oid: string
@@ -94,24 +94,22 @@ export function VersionHistoryPanel({
   return (
     <div className="flex flex-col w-[280px] shrink-0 border-l border-border bg-background">
       {/* Header */}
-      <div className="rowboat-header flex items-center justify-between px-3 border-b border-border shrink-0">
+      <PaneHeader className="justify-between px-3">
         <span className="text-base font-medium text-foreground">Version history</span>
-        <button
+        <IconButton
           type="button"
+          size="sm"
           onClick={onClose}
-          className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-          aria-label="Close version history"
+          label="Close version history"
         >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+          <X className="size-4" />
+        </IconButton>
+      </PaneHeader>
 
       {/* Commit list */}
       <div className="flex-1 min-h-0 overflow-y-auto">
         {loading ? (
-          <div className="flex items-center justify-center py-8 text-base text-muted-foreground">
-            Loading...
-          </div>
+          <LoadingState size="sm" align="center" />
         ) : error ? (
           <div className="flex items-center justify-center py-8 text-base text-muted-foreground">
             {error}
@@ -128,20 +126,16 @@ export function VersionHistoryPanel({
               const { date, time } = formatTimestamp(commit.timestamp)
 
               return (
-                <button
+                <RowButton
                   key={commit.oid}
                   type="button"
                   onClick={() => handleSelectCommit(commit.oid, isLatest)}
-                  className={cn(
-                    'w-full text-left px-3 py-2 transition-colors',
-                    isSelected
-                      ? 'bg-accent'
-                      : 'hover:bg-accent/50'
-                  )}
+                  selected={isSelected}
+                  className="px-3 py-2"
                 >
                   <div className="flex items-center gap-1.5">
                     {!isLatest && (
-                      <Clock className="h-3 w-3 text-muted-foreground shrink-0" />
+                      <Clock className="size-3 text-muted-foreground shrink-0" />
                     )}
                     <span className="text-base text-foreground">
                       {date} &middot; {time}
@@ -152,7 +146,7 @@ export function VersionHistoryPanel({
                       Current version
                     </div>
                   )}
-                </button>
+                </RowButton>
               )
             })}
           </div>

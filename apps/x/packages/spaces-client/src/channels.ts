@@ -17,6 +17,9 @@ type IPCChannels = ipc.IPCChannels;
 
 export type HarborChannel =
   | 'spaces:getProfile' | 'spaces:updateProfile' | 'spaces:setAvatar' | 'spaces:clearAvatar' | 'spaces:getProfileImage'
+  | 'spaces:getSlackProfile' | 'spaces:linkSlackProfile'
+  | 'spaces:listSlackSuggestions' | 'spaces:reviewSlackSuggestion' | 'spaces:startSlackImport' | 'spaces:listSlackImports' | 'spaces:getSlackImport' | 'spaces:retrySlackImport'
+  | 'spaces:previewSlackPeople' | 'spaces:previewSlackImport'
   | 'spaces:getOrgLogo' | 'spaces:setOrgLogo' | 'spaces:clearOrgLogo'
   | 'spaces:listSpaces' | 'spaces:browseSpaces' | 'spaces:joinSpace' | 'spaces:createSpace' | 'spaces:renameSpace'
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
@@ -25,12 +28,12 @@ export type HarborChannel =
   | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
   | 'spaces:managedAgentKinds' | 'spaces:createManagedAgent' | 'spaces:deleteManagedAgent' | 'spaces:setHostingLlm'
-  | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph' | 'spaces:setSpaceAgent'
+  | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph' | 'spaces:getSpaceTeam' | 'spaces:setSpaceAgent'
   | 'spaces:listCalendar' | 'spaces:createCalendarEntry' | 'spaces:updateCalendarEntry' | 'spaces:deleteCalendarEntry'
   | 'spaces:listTasks' | 'spaces:getTask' | 'spaces:createTask' | 'spaces:updateTask' | 'spaces:takeTask' | 'spaces:myTasks'
   | 'spaces:getChart' | 'spaces:applyChart' | 'spaces:proposeChart' | 'spaces:dismissChartProposal' | 'spaces:setAutonomy'
   | 'spaces:listConnectionApps' | 'spaces:listConnectionTriggers' | 'spaces:listSpaceConnections' | 'spaces:createSpaceConnection'
-  | 'spaces:authorizeSpaceConnection' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
+  | 'spaces:authorizeSpaceConnection' | 'spaces:openConnectionBrowser' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
   | 'spaces:listConnectionTools' | 'spaces:listConnectionCalls'
   | 'spaces:getHosting' | 'spaces:setHostingEnv' | 'spaces:deleteHostingEnv' | 'spaces:hostingPower' | 'spaces:getHostingSize' | 'spaces:setHostingSize'
   | 'spaces:runHostingCommand' | 'spaces:getHostingCommand' | 'spaces:cancelHostingCommand' | 'spaces:openHostingConsole' | 'spaces:startHostingSignIn' | 'spaces:checkHostingSignIn' | 'spaces:revokeHostingSignIn' | 'spaces:getHostingLogs'
@@ -40,7 +43,7 @@ export type HarborChannel =
   | 'spaces:createInvite' | 'spaces:resolveInvite' | 'spaces:acceptInvite'
   | 'spaces:listAssets' | 'spaces:createAsset' | 'spaces:moveAsset' | 'spaces:deleteAsset' | 'spaces:restoreAsset'
   | 'spaces:readAsset' | 'spaces:proposeChange' | 'spaces:assetHistory' | 'spaces:diff'
-  | 'spaces:listTopics' | 'spaces:createTopic' | 'spaces:manageTopic' | 'spaces:archiveThread' | 'spaces:listArchivedThreads' | 'spaces:setSession' | 'spaces:myThreads' | 'spaces:search'
+  | 'spaces:listTopics' | 'spaces:createTopic' | 'spaces:manageTopic' | 'spaces:archiveThread' | 'spaces:listArchivedThreads' | 'spaces:setSession' | 'spaces:myThreads' | 'spaces:search' | 'spaces:searchOrg'
   | 'spaces:listStream' | 'spaces:getMessage' | 'spaces:readMessageSecret' | 'spaces:listThread' | 'spaces:postMessage'
   | 'spaces:reactToMessage' | 'spaces:deleteMessage' | 'spaces:editMessage' | 'spaces:votePoll' | 'spaces:endPoll'
   | 'spaces:listInvocations' | 'spaces:cancelInvocation' | 'spaces:getAgentCapabilities' | 'spaces:setAgentOptionDefaults'
@@ -68,6 +71,16 @@ export interface HarborChannelDeps {
 
 export function harborChannelHandlers({ getClient, getLive, subscriptions, emit, isActive }: HarborChannelDeps): HarborChannelHandlers {
   return {
+    'spaces:getSlackProfile': args => getClient(args.orgId).getSlackProfile(args.spaceId, args.messageId),
+    'spaces:linkSlackProfile': args => getClient(args.orgId).linkSlackProfile(args.spaceId, args.messageId, args.memberId),
+    'spaces:previewSlackPeople': args => getClient(args.orgId).previewSlackPeople(args),
+    'spaces:listSlackSuggestions': args => getClient(args.orgId).listSlackSuggestions(),
+    'spaces:reviewSlackSuggestion': args => getClient(args.orgId).reviewSlackSuggestion(args),
+    'spaces:startSlackImport': args => getClient(args.orgId).startSlackImport(args),
+    'spaces:listSlackImports': args => getClient(args.orgId).listSlackImports(),
+    'spaces:getSlackImport': args => getClient(args.orgId).getSlackImport(args.jobId),
+    'spaces:retrySlackImport': args => getClient(args.orgId).retrySlackImport(args.jobId),
+    'spaces:previewSlackImport': args => getClient(args.orgId).previewSlackImport(Uint8Array.from(atob(args.bytes), c => c.charCodeAt(0))),
     'spaces:getProfile': (args) => getClient(args.orgId).me(),
     'spaces:updateProfile': async ({ orgId, ...input }) => ({ member: await getClient(orgId).updateProfile(input) }),
     'spaces:setAvatar': async (args) => ({ member: await getClient(args.orgId).setAvatar({ bytes: Uint8Array.from(atob(args.bytes), c => c.charCodeAt(0)), mime: args.mime }) }),
@@ -115,6 +128,8 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:getSpaceGraph': async (args) =>
       getClient(args.orgId).getSpaceGraph(args.spaceId, { ...(args.about !== undefined ? { about: args.about } : {}), ...(args.limit !== undefined ? { limit: args.limit } : {}) }),
 
+    'spaces:getSpaceTeam': async (args) => getClient(args.orgId).getSpaceTeam(args.spaceId, args.days),
+
     // Space connections (spec §8 Space connections, 2026-11-28): one Harbor call each, so the desktop and the web app serve them alike.
     'spaces:listConnectionApps': async (args) =>
       getClient(args.orgId).listConnectionApps({ ...(args.search !== undefined ? { search: args.search } : {}), ...(args.limit !== undefined ? { limit: args.limit } : {}) }),
@@ -123,13 +138,15 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:createSpaceConnection': async (args) =>
       getClient(args.orgId).createSpaceConnection(args.spaceId, { app: args.app, ...(args.name !== undefined ? { name: args.name } : {}) }),
     'spaces:authorizeSpaceConnection': async (args) => getClient(args.orgId).authorizeSpaceConnection(args.spaceId, args.connectionId),
-    'spaces:updateSpaceConnection': async ({ orgId, spaceId, connectionId, name, triggers, filter, paused, agentAccess }) => ({
+    'spaces:openConnectionBrowser': async (args) => getClient(args.orgId).openConnectionBrowser(args.spaceId, args.connectionId),
+    'spaces:updateSpaceConnection': async ({ orgId, spaceId, connectionId, name, triggers, filter, paused, agentAccess, askBeforeChanges }) => ({
       connection: await getClient(orgId).updateSpaceConnection(spaceId, connectionId, {
         ...(name !== undefined ? { name } : {}),
         ...(triggers !== undefined ? { triggers } : {}),
         ...(filter !== undefined ? { filter } : {}),
         ...(paused !== undefined ? { paused } : {}),
         ...(agentAccess !== undefined ? { agentAccess } : {}),
+        ...(askBeforeChanges !== undefined ? { askBeforeChanges } : {}),
       }),
     }),
     'spaces:deleteSpaceConnection': async (args) => {
@@ -373,6 +390,14 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:search': async (args) =>
       getClient(args.orgId).search(args.spaceId, {
         q: args.q,
+        ...(args.kinds !== undefined ? { kinds: args.kinds } : {}),
+        ...(args.limit !== undefined ? { limit: args.limit } : {}),
+      }),
+
+    'spaces:searchOrg': async (args) =>
+      getClient(args.orgId).searchOrg({
+        q: args.q,
+        ...(args.spaceId !== undefined ? { spaceId: args.spaceId } : {}),
         ...(args.kinds !== undefined ? { kinds: args.kinds } : {}),
         ...(args.limit !== undefined ? { limit: args.limit } : {}),
       }),

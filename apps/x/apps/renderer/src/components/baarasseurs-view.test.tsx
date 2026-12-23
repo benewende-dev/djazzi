@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const toastError = vi.hoisted(() => vi.fn())
-vi.mock('sonner', () => ({ toast: { error: toastError } }))
+vi.mock('@/components/kit/toast', () => ({ toast: { error: toastError } }))
 
 // DJAZZI(22/12/2026): the Djazzi Bots page made very simple — one sentence to
 // create a bot, the bots as contacts, approvals answered one at a time.

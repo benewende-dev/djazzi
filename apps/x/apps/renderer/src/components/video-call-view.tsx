@@ -4,10 +4,12 @@ import { Mic, MicOff, Minimize2, MonitorUp, PhoneOff, Presentation, Square, User
 import { pttKey } from '@x/shared'
 
 import { MascotFaceIcon, TalkingHead } from '@/components/talking-head'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
+import { Button, IconButton, Pressable } from '@/components/kit/button'
 import type { TTSState } from '@/hooks/useVoiceTTS'
-import { isMac } from '@/lib/shortcut'
+import { isMac } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
+import { Reveal } from '@/components/kit/reveal'
 
 // Hold-to-talk key: right ⌘ on macOS, right Ctrl elsewhere. Naming the wrong
 // key is worse than naming none — a ⌘ glyph on a PC keyboard points at a key
@@ -115,8 +117,8 @@ export function VideoCallView({
   return (
     <div className="dark fixed inset-0 z-[100] flex flex-col bg-ground text-foreground">
       {practiceMode && (
-        <span className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium text-foreground/90">
-          <Presentation className="h-3.5 w-3.5" />
+        <span className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium text-foreground">
+          <Presentation className="size-3.5" />
           Practice session
         </span>
       )}
@@ -139,7 +141,7 @@ export function VideoCallView({
             />
           ) : (
             <span className="flex h-40 w-40 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-label="Camera off">
-              <User className="h-20 w-20" />
+              <User className="size-20" />
             </span>
           )}
           <span className="absolute bottom-3 left-3 rounded-md bg-scrim px-2 py-0.5 text-base text-foreground">
@@ -147,14 +149,14 @@ export function VideoCallView({
           </span>
           {micMuted && (
             <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-md bg-destructive/90 px-2 py-0.5 text-base font-medium text-on-color">
-              <MicOff className="h-3.5 w-3.5" />
+              <MicOff className="size-3.5" />
               Muted — nothing is heard or captured
             </span>
           )}
         </div>
 
         {/* Assistant */}
-        <div
+        <div data-reveal-host=""
           className={cn(
             'group relative flex items-center justify-center overflow-hidden rounded-2xl bg-background transition-shadow',
             assistantSpeaking && 'ring-2 ring-voice/80'
@@ -174,31 +176,35 @@ export function VideoCallView({
             Rowboat
           </span>
           {(status === 'thinking' || status === 'speaking') && (
-            <button
-              type="button"
+            <Button
+              variant="destructive"
+              size="sm"
               onClick={onInterrupt}
-              className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-md bg-destructive/90 px-2.5 py-1 text-base font-medium text-on-color transition-colors hover:bg-destructive"
+              className="absolute bottom-3 right-3"
               aria-label="Stop the assistant"
-              title={status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
+              tooltip={status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
             >
-              <Square className="h-3 w-3 fill-current" />
+              <Square className="size-3 fill-current" />
               Stop
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            onClick={() => setMascotVisible((v) => !v)}
-            className="absolute right-3 top-3 rounded-md bg-scrim px-2 py-1 text-sm text-foreground/80 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
-          >
-            {mascotVisible ? 'Hide mascot' : 'Show mascot'}
-          </button>
+          <Reveal asChild>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setMascotVisible((v) => !v)}
+              className="absolute right-3 top-3"
+            >
+              {mascotVisible ? 'Hide mascot' : 'Show mascot'}
+            </Button>
+          </Reveal>
         </div>
       </div>
 
       {/* Captions */}
       <div className="flex h-14 items-center justify-center px-6">
         {caption && (
-          <div className="max-w-3xl truncate rounded-lg bg-scrim px-4 py-2 text-base text-foreground/90">
+          <div className="max-w-3xl truncate rounded-lg bg-scrim px-4 py-2 text-base text-foreground">
             <span className="mr-2 font-semibold text-foreground">{caption.who}:</span>
             {caption.text}
           </div>
@@ -210,7 +216,7 @@ export function VideoCallView({
           un-maximised) window, and an un-wrapped row pushed End call clean
           off the screen edge. */}
       <div className="flex flex-wrap items-center justify-center gap-3 px-4 pb-5">
-        <span className="flex h-10 min-w-0 max-w-full items-center gap-2 rounded-full bg-muted px-4 text-sm font-medium text-foreground/90">
+        <span className="flex h-10 min-w-0 max-w-full items-center gap-2 rounded-full bg-muted px-4 text-sm font-medium text-foreground">
           {/* Muted overrides the PTT hint — pressing to talk does nothing
               while muted. Thinking/speaking still show: output continues. */}
           {micMuted && (status === 'idle' || status === 'listening') ? (
@@ -235,8 +241,8 @@ export function VideoCallView({
             release edge even if the cursor slides off mid-hold. */}
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
+            {/* Exception (kit/button): push-to-talk, a call control that turns green while the mic is live. */}
+            <Pressable
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId)
                 onPttDown()
@@ -248,73 +254,68 @@ export function VideoCallView({
                 'flex h-10 items-center gap-2 rounded-full px-4 text-base font-medium transition-colors select-none',
                 pttStatus !== 'idle'
                   ? 'bg-success text-on-color hover:bg-success/85'
-                  : 'bg-secondary text-foreground/90 hover:bg-secondary/80',
+                  : 'bg-secondary text-foreground hover:bg-secondary/80',
                 micMuted && 'opacity-50'
               )}
               aria-label={pttStatus === 'idle' ? 'Hold to talk' : pttStatus === 'locked' ? 'Tap to send' : 'Release to send'}
             >
-              <Mic className="h-4 w-4" />
+              <Mic className="size-4" />
               {pttStatus === 'idle' ? 'Hold to talk' : pttStatus === 'locked' ? 'Tap to send' : 'Release to send'}
-            </button>
+            </Pressable>
           </TooltipTrigger>
           <TooltipContent className="z-[110]">Hold to talk (tap to go hands-free) — or hold the {PTT_LABEL} key</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
+            <IconButton
+              label={micMuted ? 'Unmute' : 'Mute (pauses mic and frame capture)'}
+              variant={micMuted ? 'destructive' : 'secondary'}
+              size="xl"
+              round
               onClick={onToggleMic}
-              className={cn(
-                'flex h-10 w-10 items-center justify-center rounded-full transition-colors',
-                micMuted
-                  ? 'bg-destructive text-on-color hover:bg-destructive/90'
-                  : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
-              )}
-              aria-label={micMuted ? 'Unmute' : 'Mute (pauses mic and frame capture)'}
             >
-              {micMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-            </button>
+              {micMuted ? <MicOff /> : <Mic />}
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent className="z-[110]">{micMuted ? 'Unmute' : 'Mute — pauses your mic and all frame capture'}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
+            <IconButton
+              label={cameraOn ? 'Turn off camera' : 'Turn on camera'}
+              variant={cameraOn ? 'secondary' : 'destructive'}
+              size="xl"
+              round
               onClick={onToggleCamera}
-              className={cn(
-                'flex h-10 w-10 items-center justify-center rounded-full transition-colors',
-                cameraOn
-                  ? 'bg-secondary text-foreground/90 hover:bg-secondary/80'
-                  : 'bg-destructive text-on-color hover:bg-destructive/90'
-              )}
-              aria-label={cameraOn ? 'Turn off camera' : 'Turn on camera'}
             >
-              {cameraOn ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
-            </button>
+              {cameraOn ? <Video /> : <VideoOff />}
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent className="z-[110]">{cameraOn ? 'Turn off camera' : 'Turn on camera'}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
+            <IconButton
+              label="Share your screen"
+              variant="secondary"
+              size="xl"
+              round
               onClick={onToggleScreenShare}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary text-foreground/90 transition-colors hover:bg-secondary/80"
-              aria-label="Share your screen"
             >
-              <MonitorUp className="h-5 w-5" />
-            </button>
+              <MonitorUp />
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent className="z-[110]">Share your screen</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
+            <IconButton
+              label={mascotVisible ? 'Hide mascot' : 'Show mascot'}
+              variant="secondary"
+              size="xl"
+              round
               onClick={() => setMascotVisible((v) => !v)}
-              className="relative flex h-10 w-10 items-center justify-center rounded-full bg-secondary text-foreground/90 transition-colors hover:bg-secondary/80"
-              aria-label={mascotVisible ? 'Hide mascot' : 'Show mascot'}
+              className="relative"
             >
               <MascotFaceIcon />
               {!mascotVisible && (
@@ -322,33 +323,35 @@ export function VideoCallView({
                   <span className="block h-[1.5px] w-6 -rotate-45 rounded-full bg-foreground/80" />
                 </span>
               )}
-            </button>
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent className="z-[110]">{mascotVisible ? 'Hide mascot' : 'Show mascot'}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
+            <IconButton
+              label="Minimize to the floating pill (shares your screen)"
+              variant="secondary"
+              size="xl"
+              round
               onClick={onMinimize}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary text-foreground/90 transition-colors hover:bg-secondary/80"
-              aria-label="Minimize to the floating pill (shares your screen)"
             >
-              <Minimize2 className="h-5 w-5" />
-            </button>
+              <Minimize2 />
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent className="z-[110]">Minimize — keep working with the floating pill</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
+            <IconButton
+              label="End call"
+              variant="destructive"
+              size="xl"
+              round
               onClick={onLeave}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-destructive text-on-color transition-colors hover:bg-destructive/90"
-              aria-label="End call"
             >
-              <PhoneOff className="h-5 w-5" />
-            </button>
+              <PhoneOff />
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent className="z-[110]">End call</TooltipContent>
         </Tooltip>

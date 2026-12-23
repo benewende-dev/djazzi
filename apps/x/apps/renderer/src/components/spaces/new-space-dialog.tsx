@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input, Radio } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import { MemberPicker } from '@/components/spaces/task-pickers'
 import { invalidateSpaceDirectory, useSpaceDirectory } from '@/hooks/use-space-directory'
 import * as analytics from '@/lib/analytics'
 import { driChoices } from '@/lib/spaces-chart'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
+import { Spinner } from '@/components/kit/page'
 
 // Making a space (moved out of the sidebar 2026-12-02 so the chart opens the
 // same form). A space is regular or autonomous (Arjun, 2026-12-02:
@@ -30,7 +32,7 @@ export type SpaceKindChoice = 'regular' | 'autonomous'
 /** The DRI choice that is the space's own agent, turned on with it. */
 const OWN_AGENT = '__space-agent__'
 
-export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin = false, initial, onCreated }: {
+export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin = false, initial, onCreated, onImport }: {
     orgId: string
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -41,6 +43,8 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
     /** What the form opens with: the chart opens it autonomous, with the agent dropped there as DRI. */
     initial?: { kind?: SpaceKindChoice; dri?: string }
     onCreated: (space: spaces.Space) => void
+    /** Offered to org admins only: Slack import is an admin tool (2026-12-04). */
+    onImport?: () => void
 }) {
     const directory = useSpaceDirectory(orgId, open)
     const [name, setName] = useState('')
@@ -80,14 +84,14 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                 orgId, name: name.trim(), visibility,
                 ...(autonomous && dri ? { autonomous: { ...(dri === OWN_AGENT ? {} : { dri }), ...(words ? { charter: words } : {}) } } : {}),
             })
-            if (space.visibility !== visibility) toast('The server created this space as private. Update the server to create open spaces.', 'info')
-            if (autonomous && !space.autonomous) toast('The server created a regular space. Update the server to make autonomous spaces.', 'info')
+            if (space.visibility !== visibility) toast('The server created this space as private. Update the server to create open spaces.')
+            if (autonomous && !space.autonomous) toast('The server created a regular space. Update the server to make autonomous spaces.')
             invalidateSpaceDirectory(orgId)
             analytics.spacesSpaceCreated()
             onOpenChange(false)
             onCreated(space)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create the space', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create the space')
         } finally {
             setSubmitting(false)
         }
@@ -95,20 +99,21 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!submitting) onOpenChange(next) }}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto">
+            <DialogContent size="lg" className="max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Create a space</DialogTitle>
                     <DialogDescription>Choose who can discover and read this space, and whether an agent runs it.</DialogDescription>
                 </DialogHeader>
+                {selfIsAdmin && onImport && <Button variant="outline" disabled={submitting} onClick={() => { onOpenChange(false); onImport() }}>Import from Slack</Button>}
                 <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void create() }}>
                     <label className="text-base">Name<Input autoFocus maxLength={128} value={name} onChange={(event) => setName(event.target.value)} placeholder="Space name" /></label>
                     <fieldset className="space-y-3" disabled={submitting}>
                         <legend className="mb-2 text-base font-medium">Kind</legend>
-                        <label className="flex items-start gap-2 text-base"><input type="radio" name="space-kind" checked={kind === 'regular'} onChange={() => setKind('regular')} /><span>Regular<span className="block text-sm text-muted-foreground">People and agents talk here, and agents work when they are asked.</span></span></label>
-                        <label className="flex items-start gap-2 text-base"><input type="radio" name="space-kind" checked={kind === 'autonomous'} onChange={() => setKind('autonomous')} /><span>Autonomous<span className="block text-sm text-muted-foreground">An agent, its DRI, runs it: it hears whatever is asked of no one, splits it into tasks for the members, and follows them through. You can step in, and never have to.</span></span></label>
+                        <label className="flex items-start gap-2 text-base"><Radio name="space-kind" checked={kind === 'regular'} onChange={() => setKind('regular')} /><span>Regular<span className="block text-sm text-muted-foreground">People and agents talk here, and agents work when they are asked.</span></span></label>
+                        <label className="flex items-start gap-2 text-base"><Radio name="space-kind" checked={kind === 'autonomous'} onChange={() => setKind('autonomous')} /><span>Autonomous<span className="block text-sm text-muted-foreground">An agent, its DRI, runs it: it hears whatever is asked of no one, splits it into tasks for the members, and follows them through. You can step in, and never have to.</span></span></label>
                     </fieldset>
                     {autonomous && (
-                        <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                        <Card variant="soft" size="sm" className="flex flex-col gap-3">
                             <div className="flex flex-col gap-1">
                                 <span className="text-sm font-medium text-muted-foreground">DRI</span>
                                 <MemberPicker orgId={orgId} members={agents} value={dri} onChange={setDri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" className="w-full" />
@@ -117,20 +122,20 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                             </div>
                             <label className="flex flex-col gap-1">
                                 <span className="text-sm font-medium text-muted-foreground">Charter</span>
-                                <Textarea aria-label="Charter" value={charter} maxLength={20_000} rows={4} className="text-base" placeholder="What this space owns, how it works, and what done looks like. Saved as CHARTER.md, which every agent here reads first."
+                                <Textarea aria-label="Charter" value={charter} maxLength={20_000} rows={4} placeholder="What this space owns, how it works, and what done looks like. Saved as CHARTER.md, which every agent here reads first."
                                     onChange={(event) => setCharter(event.target.value)} />
                             </label>
                             <p className="text-sm text-muted-foreground">Making the space starts no agent. The DRI starts when someone posts here without mentioning anyone, or opens a task for no one.</p>
-                        </div>
+                        </Card>
                     )}
                     <fieldset className="space-y-3" disabled={submitting}>
                         <legend className="mb-2 text-base font-medium">Visibility</legend>
-                        <label className="flex items-start gap-2 text-base"><input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-sm text-muted-foreground">Only space members can read and participate.</span></span></label>
-                        <label className="flex items-start gap-2 text-base"><input type="radio" name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open<span className="block text-sm text-muted-foreground">Anyone in the team can browse and join.</span></span></label>
+                        <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-sm text-muted-foreground">Only space members can read and participate.</span></span></label>
+                        <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open<span className="block text-sm text-muted-foreground">Anyone in the team can browse and join.</span></span></label>
                     </fieldset>
                     {directory.error && <p role="alert" className="text-base text-muted-foreground">Could not check open-space support. You can still create a private space.</p>}
                     {directory.loaded && !directory.supported && <p className="text-base text-muted-foreground">Update this server to create open spaces.</p>}
-                    <Button type="submit" disabled={!ready}>{submitting ? <><Loader2 className="size-3.5 animate-spin" />Creating…</> : autonomous ? 'Create autonomous space' : 'Create space'}</Button>
+                    <Button type="submit" disabled={!ready}>{submitting ? <><Spinner size="sm" />Creating…</> : autonomous ? 'Create autonomous space' : 'Create space'}</Button>
                 </form>
             </DialogContent>
         </Dialog>

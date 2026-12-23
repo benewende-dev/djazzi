@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Check, ChevronUp, CircleAlert, ListPlus, ListX, Mic, MicOff, PencilLine, Phone, Search } from 'lucide-react'
 import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
+import { Button, RowButton, TextButton } from '@/components/kit/button'
+import { SectionTitle } from '@/components/kit/page'
 import { HuddleOrb } from '@/components/spaces/huddle-orb'
 import { HuddleStatus, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleTaskList, type HuddleAnswered, type HuddleCheckView, type HuddleTaskActions } from '@/components/spaces/huddle-panel'
@@ -137,11 +139,11 @@ export function HuddleStage(props: HuddleStageProps) {
                     onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}
                     className={cn('huddle-move mx-5 flex shrink-0 basis-[52px] flex-col overflow-hidden bg-card transition-[flex-grow,border-radius]', open ? 'min-h-0 grow-[1000] shrink rounded-3xl' : 'grow-0 rounded-2xl')}
                 >
-                    <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-[52px] shrink-0 items-center gap-2.5 px-4 text-left">
+                    <RowButton type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-[52px] shrink-0 items-center gap-2.5 px-4">
                         <span className="shrink-0 text-base font-semibold tracking-[-0.01em]">{taskCount(tasks.length)}</span>
                         <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{open ? '' : tasks[tasks.length - 1]?.title}</span>
                         <ChevronUp className={cn('huddle-move size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} strokeWidth={2.2} />
-                    </button>
+                    </RowButton>
                     {open && (
                         <motion.div className="flex min-h-0 flex-1 flex-col px-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.24, delay: 0.08 }}>
                             {list}
@@ -159,9 +161,9 @@ export function HuddleStage(props: HuddleStageProps) {
                 className="h-[68px] pr-4"
                 right={<>
                     {time}
-                    <button type="button" onClick={() => setPanel(!panel)} aria-expanded={panel} className={cn('mx-1 h-10 rounded-full px-4 text-base font-medium transition-colors', panel ? 'bg-[var(--huddle-pill)]' : 'bg-muted hover:bg-[var(--huddle-pill)]')}>
+                    <Button type="button" variant="secondary" size="lg" pill onClick={() => setPanel(!panel)} aria-expanded={panel} className="mx-1">
                         {taskCount(tasks.length)}
-                    </button>
+                    </Button>
                 </>}
             />
             <div className={cn('huddle-move flex min-h-0 flex-1 flex-col transition-[padding]', panel ? 'pr-[400px]' : 'pr-0')}>
@@ -179,7 +181,7 @@ export function HuddleStage(props: HuddleStageProps) {
                         exit={{ opacity: 0, x: 32 }}
                         transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
                     >
-                        <h2 className="shrink-0 pb-3.5 pt-5 text-2xl font-semibold tracking-[-0.02em]">Tasks</h2>
+                        <SectionTitle className="mb-3.5 mt-5 shrink-0">Tasks</SectionTitle>
                         {list}
                     </motion.section>
                 )}
@@ -230,7 +232,7 @@ function Checks({ agentName, checks, onStop, onOpenThread, wide }: HuddleStagePr
             <AnimatePresence initial={false}>
                 {checks.slice(0, SHOWN_CHECKS).map((c) => {
                     const thread = c.thread
-                    const doing = c.doing ? shortDoing(c.doing) : c.question
+                    const doing = `${c.agentName ? `${c.agentName}: ` : ''}${c.doing ? shortDoing(c.doing) : c.question}`
                     return (
                         <motion.div
                             key={c.id}
@@ -244,14 +246,14 @@ function Checks({ agentName, checks, onStop, onOpenThread, wide }: HuddleStagePr
                         >
                             <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-[var(--huddle-pill)] border-t-[var(--huddle-accent)] motion-reduce:animate-none" aria-hidden="true" />
                             {thread ? (
-                                <button type="button" onClick={() => onOpenThread(thread)} title={`${c.question}\nOpen the thread`} className="min-w-0 truncate text-left transition-colors hover:text-foreground">{doing}</button>
+                                <TextButton type="button" variant="muted" onClick={() => onOpenThread(thread)} tooltip={`${c.question}\nOpen the thread`} className="min-w-0 truncate">{doing}</TextButton>
                             ) : (
-                                <span className="min-w-0 truncate" title={`Asked ${agentName}: ${c.question}`}>{doing}</span>
+                                <span className="min-w-0 truncate" title={`Asked ${c.agentName ?? agentName}: ${c.question}`}>{doing}</span>
                             )}
                             <span className="-ml-2 shrink-0 tabular-nums">· <Since at={c.askedAt} /></span>
-                            <button type="button" onClick={() => onStop(c.id)} aria-label={`Stop checking: ${c.question}`} className={cn('h-9 shrink-0 px-2 font-medium text-foreground transition-opacity hover:opacity-70', !wide && 'ml-auto')}>
+                            <Button type="button" variant="ghost" size={wide ? 'default' : 'sm'} onClick={() => onStop(c.id)} aria-label={`Stop checking: ${c.question}`} className={cn('shrink-0', !wide && 'ml-auto')}>
                                 Stop
-                            </button>
+                            </Button>
                         </motion.div>
                     )
                 })}
@@ -348,7 +350,8 @@ function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
                     {items.map((item, i) => {
                         if (item.who === 'notes') return <Notes key={item.key} notes={item.notes} wide={wide} />
                         if (item.who === 'answer') {
-                            const answer = answered.filter((a) => a.question === item.question).at(-1)
+                            // With the manager, the line names who answered (use-huddle-work's answerLine).
+                            const answer = answered.filter((a) => (a.agentName ? `${a.agentName}, on ${a.question}` : a.question) === item.question).at(-1)
                             return <Answer key={item.key} question={item.question} answer={answer} onOpenThread={onOpenThread} />
                         }
                         const now = i === current
@@ -359,7 +362,7 @@ function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
                                     'whitespace-pre-line break-words transition-colors duration-300',
                                     now
                                         ? cn('font-semibold', compact ? 'line-clamp-3 text-lg leading-[23px] tracking-[-0.015em]' : sizeOf(item.text, wide), wide && 'text-balance')
-                                        : cn(wide ? 'text-xl leading-[27px]' : 'text-lg leading-[23px]', item.who === 'you' ? 'text-muted-foreground/80' : 'text-muted-foreground'),
+                                        : cn(wide ? 'text-xl leading-[27px]' : 'text-lg leading-[23px]', item.who === 'you' ? 'text-muted-foreground' : 'text-muted-foreground'),
                                 )}
                             >
                                 <span className="sr-only">{item.who === 'you' ? 'You: ' : `${agentName}: `}</span>
@@ -412,10 +415,10 @@ function Answer({ question, answer, onOpenThread }: { question: string; answer?:
         <motion.div data-testid="huddle-answer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex max-w-full flex-col gap-1 text-sm text-muted-foreground">
             <div className="flex max-w-full items-center gap-2">
                 <Icon className="size-3.5 shrink-0" />
-                <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!answer} title={question} className="min-w-0 truncate text-left transition-colors enabled:hover:text-foreground">
+                <TextButton type="button" variant="muted" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!answer} tooltip={question} className="min-w-0 truncate">
                     {failed ? 'Couldn’t check' : 'Checked'}: {question}
-                </button>
-                {thread && <button type="button" onClick={() => onOpenThread(thread)} title="Opens in the main window; the call goes on" className="shrink-0 font-medium text-foreground transition-opacity hover:opacity-70">Open thread</button>}
+                </TextButton>
+                {thread && <Button type="button" variant="ghost" size="xs" onClick={() => onOpenThread(thread)} tooltip="Opens in the main window; the call goes on" className="shrink-0">Open thread</Button>}
             </div>
             {open && answer && <p className="whitespace-pre-line break-words pl-[22px] text-left leading-relaxed">{answer.text}</p>}
         </motion.div>

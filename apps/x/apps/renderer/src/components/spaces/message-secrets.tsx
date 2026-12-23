@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Copy, Eye, EyeOff, KeyRound, Loader2, X as XIcon } from 'lucide-react'
+import { Copy, Eye, EyeOff, KeyRound, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { toast } from '@/lib/toast'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
+import { toast } from '@/components/kit/toast'
+import { Spinner } from '@/components/kit/page'
 
 // Secrets in a thread (Harbor spec §8, 2026-11-04, "secrets card" in Main): a
 // person shares an API key with the people and agents a message mentions, and
@@ -36,7 +38,7 @@ export function AddSecretDialog({ open, onOpenChange, readers, names, onAdd }: {
     onAdd: (secret: DraftSecret) => void
 }) {
     return <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md">
+        <DialogContent>
             {/* Mounted per opening, so each one starts empty. */}
             <SecretForm readers={readers} names={names} onAdd={onAdd} onClose={() => onOpenChange(false)} />
         </DialogContent>
@@ -78,7 +80,7 @@ function SecretForm({ readers, names, onAdd, onClose }: {
             </div>
         )}
         <div className="flex justify-end gap-2 pt-1">
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
             <Button onClick={add} disabled={!ready}>Add secret</Button>
         </div>
     </>
@@ -94,15 +96,16 @@ export function DraftSecretChips({ secrets, readers, names, onRemove }: {
     if (secrets.length === 0) return null
     return <>
         {secrets.map((s) => (
-            <span key={s.name} data-draft-secret={s.name}
-                className="inline-flex max-w-56 items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-sm text-foreground/90">
-                <KeyRound className="size-3 shrink-0 text-muted-foreground" />
-                <span className="truncate font-mono">{s.name}</span>
-                <button type="button" onClick={() => onRemove(s)} aria-label={`Remove ${s.name}`}
-                    className="shrink-0 rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
-                    <XIcon className="size-3" />
-                </button>
-            </span>
+            <Card asChild key={s.name} size="none" className="inline-flex max-w-56 items-center gap-1.5 px-2 py-1 text-sm text-foreground">
+                <span data-draft-secret={s.name}>
+                    <KeyRound className="size-3 shrink-0 text-muted-foreground" />
+                    <span className="truncate font-mono">{s.name}</span>
+                    <IconButton type="button" onClick={() => onRemove(s)} label={`Remove ${s.name}`} size="xs"
+                        className="shrink-0">
+                        <XIcon />
+                    </IconButton>
+                </span>
+            </Card>
         ))}
         <span data-draft-secret-readers className={readers.length === 0 ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
             {readers.length === 0 ? 'Mention who should read it' : `Readable by ${readersLabel(readers, names)}`}
@@ -143,7 +146,7 @@ function SecretRow({ name, reveal }: { name: string; reveal?: { orgId: string; s
         try {
             setValue((await window.ipc.invoke('spaces:readMessageSecret', { ...reveal, name })).value)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not read the secret', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not read the secret')
         } finally {
             setLoading(false)
         }
@@ -151,31 +154,31 @@ function SecretRow({ name, reveal }: { name: string; reveal?: { orgId: string; s
     const copy = async () => {
         if (value === null) return
         await navigator.clipboard.writeText(value)
-        toast(`${name} copied`, 'success')
+        toast.success(`${name} copied`)
     }
     return (
-        <span className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2 py-1 text-sm">
-            <KeyRound className="size-3 shrink-0 text-muted-foreground" />
-            <span className="font-mono">{name}</span>
-            {value !== null && <span data-secret-value className="truncate font-mono text-foreground/90">{value}</span>}
-            {reveal && (value === null ? (
-                <button type="button" onClick={() => void show()} aria-label={`Reveal ${name}`}
-                    className="inline-flex items-center gap-1 rounded-xs px-1 text-muted-foreground hover:bg-accent hover:text-foreground">
-                    {loading ? <Loader2 className="size-3 animate-spin" /> : <Eye className="size-3" />}
-                    <span>Reveal</span>
-                </button>
-            ) : (
-                <>
-                    <button type="button" onClick={() => void copy()} aria-label={`Copy ${name}`}
-                        className="rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
-                        <Copy className="size-3" />
-                    </button>
-                    <button type="button" onClick={() => setValue(null)} aria-label={`Hide ${name}`}
-                        className="rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
-                        <EyeOff className="size-3" />
-                    </button>
-                </>
-            ))}
-        </span>
+        <Card asChild variant="soft" size="none" className="inline-flex w-fit max-w-full items-center gap-1.5 px-2 py-1 text-sm">
+            <span>
+                <KeyRound className="size-3 shrink-0 text-muted-foreground" />
+                <span className="font-mono">{name}</span>
+                {value !== null && <span data-secret-value className="truncate font-mono text-foreground">{value}</span>}
+                {reveal && (value === null ? (
+                    <TextButton type="button" variant="muted" onClick={() => void show()} aria-label={`Reveal ${name}`}
+                        className="inline-flex items-center gap-1">
+                        {loading ? <Spinner size="xs" /> : <Eye className="size-3" />}
+                        <span>Reveal</span>
+                    </TextButton>
+                ) : (
+                    <>
+                        <IconButton type="button" onClick={() => void copy()} label={`Copy ${name}`} size="xs">
+                            <Copy />
+                        </IconButton>
+                        <IconButton type="button" onClick={() => setValue(null)} label={`Hide ${name}`} size="xs">
+                            <EyeOff />
+                        </IconButton>
+                    </>
+                ))}
+            </span>
+        </Card>
     )
 }

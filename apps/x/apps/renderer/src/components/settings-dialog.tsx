@@ -2,30 +2,33 @@
 
 import * as React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
-import { Server, Key, Shield, ShieldCheck, Palette, Monitor, Sun, Moon, Loader2, CheckCircle2, Plus, Minus, X, Wrench, Search, ChevronRight, Link2, Tags, Mail, BookOpen, User, Plug, HelpCircle, MessageCircle, Terminal, AlertTriangle, RefreshCw, PanelRight, Bell, Smartphone, Keyboard, QrCode, Gauge } from "lucide-react"
+import { Server, Key, Shield, ShieldCheck, Palette, Monitor, Sun, Moon, CheckCircle2, Plus, Minus, X, Wrench, ChevronRight, Link2, Tags, Mail, BookOpen, User, Plug, HelpCircle, MessageCircle, Terminal, AlertTriangle, RefreshCw, PanelRight, Bell, Smartphone, Keyboard, QrCode, Gauge } from "lucide-react"
 
 import {
   Dialog,
   DialogContent,
   DialogTrigger,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Separator } from "@/components/ui/separator"
+} from "@/components/kit/dialog"
+import { Badge } from "@/components/kit/badge"
+import { Button, IconButton, Pressable, RowButton } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
+import { Input } from "@/components/kit/input"
+import { Textarea } from "@/components/kit/textarea"
+import { Separator } from "@/components/kit/separator"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
+} from "@/components/kit/select"
+import { Switch } from "@/components/kit/switch"
 import { cn, compactPath, parentPath } from "@/lib/utils"
 import { SPACES_ENABLED } from "@/lib/feature-flags"
 import * as analytics from "@/lib/analytics"
 import posthog from "posthog-js"
 import { useTheme } from "@/contexts/theme-context"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import { showConnectLinkHelp } from '@/lib/connect-link-help' // DJAZZI(28/11/2026)
 import { AnthropicIcon, DiscordIcon, GitHubIcon, OpenAIIcon } from "@/components/onboarding/provider-icons"
 import { AccountSettings } from "@/components/settings/account-settings"
@@ -44,6 +47,11 @@ import { PermissionsSettings } from "@/components/settings/permissions-settings"
 import { ShortcutSettings } from "@/components/settings/shortcut-settings"
 import { ProvidersSection } from "@/components/settings/providers-section"
 import { useModels } from "@/hooks/use-models"
+import { SearchField } from '@/components/kit/search-field'
+import { LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
+import { SettingsRow, SettingsSection } from '@/components/kit/settings'
+import { useConfirm } from '@/components/kit/use-confirm'
+import { sayFailed } from '@/lib/say-failed'
 
 export type ConfigTab = "account" | "usage" | "connections" | "mobile" | "phone" | "models" | "mcp" | "security" | "code-mode" | "appearance" | "shortcuts" | "notifications" | "permissions" | "note-tagging" | "advanced" | "help"
 
@@ -229,7 +237,7 @@ function UpdateSettings() {
     case 'downloading':
       body = (
         <Button size="sm" variant="outline" disabled>
-          <Loader2 className="size-3.5 animate-spin" />
+          <Spinner size="sm" />
           {status.state === 'checking' ? 'Checking for updates…' : 'Downloading update…'}
         </Button>
       )
@@ -276,7 +284,7 @@ function UpdateSettings() {
               <CheckCircle2 className="size-3.5 text-success shrink-0" />
               <span>
                 {`You're up to date! Rowboat v${status.version} is the latest version.`}
-                <span className="text-muted-foreground/60">
+                <span className="text-muted-foreground">
                   {` Checked at ${new Date(status.lastCheckedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`}
                 </span>
               </span>
@@ -292,13 +300,9 @@ function UpdateSettings() {
   }
 
   return (
-    <div className="space-y-3">
-      <div>
-        <h4 className="text-base font-medium">Updates</h4>
-        <p className="text-sm text-muted-foreground mt-0.5">Rowboat v{status.version}</p>
-      </div>
+    <SettingsSection title="Updates" description={`Rowboat v${status.version}`}>
       {body}
-    </div>
+    </SettingsSection>
   )
 }
 
@@ -309,13 +313,9 @@ function HelpSettings() {
     <div className="space-y-4">
       <UpdateSettings />
       <Separator />
-      <div>
-        <h4 className="text-base font-medium">Help &amp; Support</h4>
-        <p className="text-sm text-muted-foreground mt-0.5">Get help from our community</p>
-      </div>
-      <Button
-        variant="outline"
-        className="w-full justify-start gap-3 h-auto py-3"
+      <SettingsSection title="Help & Support" description="Get help from our community">
+      <RowButton
+        className="flex items-center gap-3 px-3 py-3"
         onClick={() => window.open("https://github.com/rowboatlabs/rowboat/issues/new", "_blank")}
       >
         <GitHubIcon className="size-5 shrink-0" />
@@ -323,10 +323,9 @@ function HelpSettings() {
           <span className="text-base font-medium">Report a bug</span>
           <span className="text-sm text-muted-foreground">Send feedback to the Rowboat team</span>
         </div>
-      </Button>
-      <Button
-        variant="outline"
-        className="w-full justify-start gap-3 h-auto py-3"
+      </RowButton>
+      <RowButton
+        className="flex items-center gap-3 px-3 py-3"
         onClick={() => window.open("https://discord.com/invite/wajrgmJQ6b", "_blank")}
       >
         <DiscordIcon className="size-5 shrink-0" />
@@ -334,10 +333,9 @@ function HelpSettings() {
           <span className="text-base font-medium">Join our Discord</span>
           <span className="text-sm text-muted-foreground">Chat with the community</span>
         </div>
-      </Button>
-      <Button
-        variant="outline"
-        className="w-full justify-start gap-3 h-auto py-3"
+      </RowButton>
+      <RowButton
+        className="flex items-center gap-3 px-3 py-3"
         onClick={() => window.open("mailto:contact@rowboatlabs.com", "_blank")}
       >
         <Mail className="size-5 shrink-0" />
@@ -345,7 +343,7 @@ function HelpSettings() {
           <span className="text-base font-medium">Contact us</span>
           <span className="text-sm text-muted-foreground">contact@rowboatlabs.com</span>
         </div>
-      </Button>
+      </RowButton>
       <div className="flex gap-3 text-sm text-muted-foreground">
         <a
           href="https://www.rowboatlabs.com/terms-of-service"
@@ -365,6 +363,7 @@ function HelpSettings() {
           Privacy Policy
         </a>
       </div>
+      </SettingsSection>
     </div>
   )
 }
@@ -383,20 +382,22 @@ function ThemeOption({
   onClick: () => void
 }) {
   return (
-    <button
+    // Exception (kit/button): a bordered option tile in a card grid; the border is its selected state.
+    <Pressable
       onClick={onClick}
+      aria-pressed={isSelected}
       className={cn(
         "flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all",
         isSelected
           ? "border-primary bg-selected"
-          : "border-border hover:border-primary/50 hover:bg-muted/50"
+          : "border-border hover:border-primary/50 hover:bg-accent"
       )}
     >
       <Icon className={cn("size-6", isSelected ? "text-primary" : "text-muted-foreground")} />
       <span className={cn("text-base font-medium", isSelected ? "text-primary" : "text-foreground")}>
         {label}
       </span>
-    </button>
+    </Pressable>
   )
 }
 
@@ -415,21 +416,16 @@ function LaunchAtLoginSetting() {
     setOpenAtLogin(next)
     try {
       await window.ipc.invoke("app:setLoginItemSettings", { openAtLogin: next })
-    } catch {
+    } catch (err) {
       setOpenAtLogin(!next)
+      sayFailed('Could not change whether Rowboat starts when you log in', err)
     }
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
-      <div className="min-w-0">
-        <div className="text-base font-medium">Start Rowboat when you log in</div>
-        <div className="text-sm text-muted-foreground mt-0.5">
-          Keeps Rowboat in your menu bar so meeting notes and notifications work without opening the app
-        </div>
-      </div>
-      <Switch checked={openAtLogin} onCheckedChange={handleToggle} disabled={!loaded} />
-    </div>
+    <SettingsRow label="Start Rowboat when you log in"
+      description="Keeps Rowboat in your menu bar so meeting notes and notifications work without opening the app"
+      control={<Switch aria-label="Start Rowboat when you log in" checked={openAtLogin} onCheckedChange={handleToggle} disabled={!loaded} />} />
   )
 }
 
@@ -454,21 +450,16 @@ function TelemetryOptOutSetting() {
       } else {
         posthog.opt_in_capturing()
       }
-    } catch {
+    } catch (err) {
       setOptOut(!nextOptOut)
+      sayFailed('Could not change the analytics setting', err)
     }
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5 mt-2">
-      <div className="min-w-0">
-        <div className="text-base font-medium">Anonymous usage analytics</div>
-        <div className="text-sm text-muted-foreground mt-0.5">
-          Send anonymous product telemetry to help improve Rowboat. Disable to opt out.
-        </div>
-      </div>
-      <Switch checked={!optOut} onCheckedChange={handleToggle} disabled={!loaded} />
-    </div>
+    <SettingsRow label="Anonymous usage analytics"
+      description="Send anonymous product telemetry to help improve Rowboat. Disable to opt out."
+      control={<Switch aria-label="Anonymous usage analytics" checked={!optOut} onCheckedChange={handleToggle} disabled={!loaded} />} />
   )
 }
 
@@ -477,16 +468,11 @@ function AppearanceSettings() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h4 className="text-base font-medium mb-3">System</h4>
+      <SettingsSection title="System">
         <LaunchAtLoginSetting />
         <TelemetryOptOutSetting />
-      </div>
-      <div>
-        <h4 className="text-base font-medium mb-3">Theme</h4>
-        <p className="text-sm text-muted-foreground mb-4">
-          Select your preferred color scheme
-        </p>
+      </SettingsSection>
+      <SettingsSection title="Theme" description="Select your preferred color scheme">
         <div className="grid grid-cols-3 gap-3">
           <ThemeOption
             label="Light"
@@ -507,12 +493,8 @@ function AppearanceSettings() {
             onClick={() => setTheme("system")}
           />
         </div>
-      </div>
-      <div>
-        <h4 className="text-base font-medium mb-3">Workspace chat placement</h4>
-        <p className="text-sm text-muted-foreground mb-4">
-          Choose where chat sits in the Code workspace. Assistant chats can be moved using their header controls.
-        </p>
+      </SettingsSection>
+      <SettingsSection title="Workspace chat placement" description="Choose where chat sits in the Code workspace. Assistant chats can be moved using their header controls.">
         <div className="grid grid-cols-2 gap-3">
           <ThemeOption
             label="Chat right"
@@ -527,10 +509,8 @@ function AppearanceSettings() {
             onClick={() => setChatPanePlacement("middle")}
           />
         </div>
-        <h4 className="mt-6 text-base font-medium mb-3">Chat size</h4>
-        <p className="text-sm text-muted-foreground mb-4">
-          Choose how much width chat gets when another pane is open
-        </p>
+      </SettingsSection>
+      <SettingsSection title="Chat size" description="Choose how much width chat gets when another pane is open">
         <div className="grid grid-cols-3 gap-3">
           <ThemeOption
             label="Chat smaller"
@@ -551,7 +531,7 @@ function AppearanceSettings() {
             onClick={() => setChatPaneSize("chat-bigger")}
           />
         </div>
-      </div>
+      </SettingsSection>
     </div>
   )
 }
@@ -723,12 +703,13 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                 <CheckCircle2 className="size-4" />
                 API key configured
               </div>
-              <button
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={() => setShowApiKeyInput(true)}
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
                 Change
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="space-y-2">
@@ -758,7 +739,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                   disabled={!apiKeyInput.trim() || apiKeySaving}
                   size="sm"
                 >
-                  {apiKeySaving ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+                  {apiKeySaving ? <Spinner size="md" /> : "Save"}
                 </Button>
                 {apiKeyConfigured && (
                   <Button
@@ -780,22 +761,16 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
         <>
           <div className="space-y-2">
             <span className="text-sm text-muted-foreground">Available Toolkits</span>
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search toolkits..."
-                className="pl-8"
-              />
-            </div>
+            <SearchField
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => setSearchQuery('')}
+              placeholder="Search toolkits..."
+            />
           </div>
 
           {toolkitsLoading ? (
-            <div className="flex items-center justify-center py-8 text-muted-foreground text-base">
-              <Loader2 className="size-4 animate-spin mr-2" />
-              Loading toolkits...
-            </div>
+            <LoadingState align="center" label="Loading toolkits…" />
           ) : (
             <div className="space-y-1.5 max-h-[400px] overflow-y-auto pr-1">
               {filteredToolkits.map((toolkit) => {
@@ -824,9 +799,9 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                         <div className="flex items-center gap-1.5">
                           <span className="text-base font-medium truncate">{toolkit.name}</span>
                           {isConnected && (
-                            <span className="rounded-full bg-success/10 px-1.5 py-0.5 text-2xs font-medium leading-none text-success">
+                            <Badge variant="success" pill>
                               Connected
-                            </span>
+                            </Badge>
                           )}
                         </div>
                         <p className="text-sm text-muted-foreground truncate">
@@ -840,7 +815,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                           variant="outline"
                           size="sm"
                           onClick={() => handleDisconnect(toolkit.slug)}
-                          className="text-sm h-7 shrink-0"
+                          className="shrink-0"
                         >
                           Disconnect
                         </Button>
@@ -849,10 +824,10 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                           size="sm"
                           onClick={() => handleConnect(toolkit.slug)}
                           disabled={isConnecting}
-                          className="text-sm h-7 shrink-0"
+                          className="shrink-0"
                         >
                           {isConnecting ? (
-                            <><Loader2 className="size-3 animate-spin mr-1" />Connecting...</>
+                            <><Spinner size="xs" className="mr-1" />Connecting...</>
                           ) : (
                             <><Link2 className="size-3 mr-1" />Connect</>
                           )}
@@ -931,18 +906,19 @@ function TagGroupTable({
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <button
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={onToggle}
-          className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          className="-ml-1.5"
         >
           <ChevronRight className={cn("size-3.5 transition-transform", !collapsed && "rotate-90")} />
           {group.label}
           <span className="text-2xs ml-0.5">({group.tags.length})</span>
-        </button>
+        </Button>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-6 px-2 text-sm"
+          size="xs"
           onClick={onAdd}
         >
           <Plus className="size-3 mr-1" />
@@ -971,39 +947,41 @@ function TagGroupTable({
                 <Input
                   value={tag.tag}
                   onChange={e => onUpdate(globalIdx, "tag", e.target.value)}
-                  className="h-7 text-sm"
+                  size="sm"
                   placeholder="tag-name"
                   title={tag.tag}
                 />
                 <Input
                   value={tag.description}
                   onChange={e => onUpdate(globalIdx, "description", e.target.value)}
-                  className="h-7 text-sm"
+                  size="sm"
                   placeholder="Description"
                   title={tag.description}
                 />
                 <Input
                   value={tag.example || ""}
                   onChange={e => onUpdate(globalIdx, "example", e.target.value)}
-                  className="h-7 text-sm"
+                  size="sm"
                   placeholder="Example"
                   title={tag.example || ""}
                 />
                 {isEmail && (
                   <div className="flex justify-center">
-                    <Switch
+                    <Switch aria-label={`Skip notes for ${tag.tag || "this label"}`}
                       checked={tag.noteEffect === "skip"}
                       onCheckedChange={checked => onUpdate(globalIdx, "noteEffect", checked ? "skip" : "create")}
                       className="scale-75"
                     />
                   </div>
                 )}
-                <button
+                <IconButton
+                  variant="destructive-ghost"
+                  size="sm"
+                  label={`Remove ${tag.tag || "tag"}`}
                   onClick={() => onRemove(globalIdx)}
-                  className="flex items-center justify-center text-muted-foreground hover:text-destructive transition-colors"
                 >
-                  <X className="size-3.5" />
-                </button>
+                  <X />
+                </IconButton>
               </div>
             )
           })}
@@ -1147,10 +1125,7 @@ function NoteTaggingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (loading) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Loader2 className="size-4 animate-spin mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1159,30 +1134,26 @@ function NoteTaggingSettings({ dialogOpen }: { dialogOpen: boolean }) {
   return (
     <div className="h-full flex flex-col">
       <div className="flex items-center gap-1 mb-3 border-b">
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => setActiveSection("notes")}
-          className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border-b-2 -mb-px transition-colors",
-            activeSection === "notes"
-              ? "border-foreground text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          )}
+          aria-pressed={activeSection === "notes"}
+          className="mb-1"
         >
-          <BookOpen className="size-3.5" />
+          <BookOpen />
           Note Tags
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => setActiveSection("email")}
-          className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border-b-2 -mb-px transition-colors",
-            activeSection === "email"
-              ? "border-foreground text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          )}
+          aria-pressed={activeSection === "email"}
+          className="mb-1"
         >
-          <Mail className="size-3.5" />
+          <Mail />
           Email Labels
-        </button>
+        </Button>
       </div>
       <div className="flex-1 overflow-y-auto space-y-4 min-h-0">
         {currentGroups.map(group => (
@@ -1251,7 +1222,7 @@ function AgentStatusRow({
   const plan = formatPlan(agent, status?.account?.plan)
   const active = installed && signedIn
   return (
-    <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+    <Card size="sm" className="flex items-center gap-3">
       {agent === 'claude' ? (
         <AnthropicIcon className="size-5 shrink-0" />
       ) : (
@@ -1261,9 +1232,9 @@ function AgentStatusRow({
         <div className="flex items-center gap-2">
           <span className="text-base font-medium">{name}</span>
           {signedIn && plan && (
-            <span className="rounded-full border px-1.5 py-px text-2xs font-medium leading-4 text-muted-foreground shrink-0">
+            <Badge variant="outline" pill>
               {plan}
-            </span>
+            </Badge>
           )}
         </div>
         <div className="flex items-center gap-1.5 text-sm text-muted-foreground mt-0.5">
@@ -1281,6 +1252,7 @@ function AgentStatusRow({
             ) : installed ? (
               <>
                 Run{' '}
+                {/* Exception (kit/badge): inline code, a command to type, not a badge. */}
                 <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{signInCommand}</code>{' '}
                 in your terminal, then Re-check
               </>
@@ -1295,7 +1267,7 @@ function AgentStatusRow({
       </div>
       {provisioning ? (
         <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground shrink-0 tabular-nums">
-          <Loader2 className="size-3 animate-spin" />
+          <Spinner size="xs" />
           {prov?.pct != null ? `${prov.pct}%` : null}
         </span>
       ) : !installed ? (
@@ -1303,7 +1275,7 @@ function AgentStatusRow({
           Enable
         </Button>
       ) : null}
-    </div>
+    </Card>
   )
 }
 
@@ -1410,10 +1382,7 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (loading) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Loader2 className="size-4 animate-spin mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1429,6 +1398,7 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
         <p>
           To set up an agent, click <strong className="text-foreground">Enable</strong> below to download
           it, then sign in by running{' '}
+          {/* Exception (kit/badge): inline code, commands to type, not badges. */}
           <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">claude login</code>{' '}
           or <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">codex login</code>{' '}
           in your terminal. You need a <strong className="text-foreground">Claude</strong> or{' '}
@@ -1439,14 +1409,16 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-sm text-muted-foreground">Agent status</span>
-          <button
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => { void loadStatus() }}
             disabled={statusLoading}
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="-mr-1.5"
           >
-            {statusLoading ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+            {statusLoading ? <Spinner /> : <RefreshCw />}
             Re-check
-          </button>
+          </Button>
         </div>
         <div className="space-y-2">
           <AgentStatusRow
@@ -1466,22 +1438,16 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
         </div>
       </div>
 
-      <div className="rounded-md border px-3 py-3 flex items-start gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="text-base font-medium">Enable code mode</div>
-          <div className="text-sm text-muted-foreground mt-0.5">
-            Shows the code mode chip in the composer and lets the assistant delegate to your installed agents.
-          </div>
-        </div>
-        <Switch
+      <SettingsRow label="Enable code mode"
+        description="Shows the code mode chip in the composer and lets the assistant delegate to your installed agents."
+        control={<Switch aria-label="Enable code mode"
           checked={enabled}
           onCheckedChange={handleToggle}
           disabled={saving}
-        />
-      </div>
+        />} />
 
       {enabled && (
-        <div className="rounded-md border px-3 py-3 space-y-2">
+        <Card size="sm" className="space-y-2">
           <div className="text-base font-medium">Approvals</div>
           <div className="text-sm text-muted-foreground">
             How the coding agent checks in before changing files or running commands. You always see
@@ -1506,11 +1472,11 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
             {approvalPolicy === 'auto-approve-reads' && 'Reading and searching run automatically; you still approve writes, edits, and commands.'}
             {approvalPolicy === 'yolo' && 'The agent runs everything — writes, edits, and commands — without asking. Use only in folders you trust.'}
           </div>
-        </div>
+        </Card>
       )}
 
       {enabled && (
-        <div className="rounded-md border px-3 py-3 space-y-2">
+        <Card size="sm" className="space-y-2">
           <div className="text-base font-medium">Default repo</div>
           <div className="text-sm text-muted-foreground">
             Where coding work lands when you don&apos;t name a folder — say &quot;fix the login bug&quot; anywhere
@@ -1549,17 +1515,17 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
               Several repos are registered — pick one, or unnamed coding requests will ask.
             </div>
           )}
-        </div>
+        </Card>
       )}
 
       {enabled && status && !anyReady && (
-        <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2.5 flex items-start gap-2 text-sm">
+        <Card tone="warning" size="sm" className="flex items-start gap-2 text-sm">
           <AlertTriangle className="size-4 text-warning shrink-0 mt-0.5" />
           <div className="text-foreground">
             Neither Claude Code nor Codex is ready. Click Enable above to download an engine, sign in with a
             subscription account, then click Re-check.
           </div>
-        </div>
+        </Card>
       )}
     </div>
   )
@@ -1660,10 +1626,7 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!categories) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Loader2 className="size-4 animate-spin mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1676,17 +1639,12 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
       <div className="space-y-2">
         {NOTIFICATION_CATEGORIES.map((cat) => (
-          <div key={cat.key} className="rounded-md border px-3 py-3 flex items-start gap-3">
-            <div className="flex-1 min-w-0">
-              <div className="text-base font-medium">{cat.label}</div>
-              <div className="text-sm text-muted-foreground mt-0.5">{cat.description}</div>
-            </div>
-            <Switch
+          <SettingsRow key={cat.key} label={cat.label} description={cat.description}
+            control={<Switch aria-label={cat.label}
               checked={categories[cat.key]}
               onCheckedChange={(next) => handleToggle(cat.key, next)}
               disabled={saving}
-            />
-          </div>
+            />} />
         ))}
       </div>
     </div>
@@ -1738,40 +1696,33 @@ function LimitStepper({
 
   return (
     <div className="flex h-8 items-center overflow-hidden rounded-md border border-input bg-background shadow-xs shrink-0">
-      <button
+      <IconButton
         type="button"
-        aria-label="Decrease limit"
+        label="Decrease limit"
         onClick={() => step(-1)}
         disabled={current !== null && current <= MODEL_CALL_LIMIT_MIN}
-        className="flex h-full w-7 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
       >
         <Minus className="size-3" />
-      </button>
-      <input
+      </IconButton>
+      {/* w-28 with a placeholder: the placeholder is the field's 15px now, not 11px (2026-12-08, kit fields), and "Same as above" needs the room. */}
+      <Input
+        variant="bare"
         type="text"
         inputMode="numeric"
         value={value}
         placeholder={placeholder}
         onChange={(e) => onInput(e.target.value.replace(/[^0-9]/g, ""))}
         onBlur={() => onCommit(value)}
-        className={cn(
-          "h-full border-x border-input bg-transparent text-center text-base tabular-nums outline-none",
-          // The 11px placeholder sits on the 14px text baseline, so it reads
-          // slightly low; nudge it up for optical centering. Only applies
-          // while the placeholder is visible, so typed text is unaffected.
-          "placeholder:text-xs placeholder:text-muted-foreground/70 placeholder-shown:pb-1",
-          placeholder ? "w-24" : "w-16",
-        )}
+        className={cn("text-center text-base tabular-nums", placeholder ? "w-28" : "w-16")}
       />
-      <button
+      <IconButton
         type="button"
-        aria-label="Increase limit"
+        label="Increase limit"
         onClick={() => step(1)}
         disabled={current !== null && current >= MODEL_CALL_LIMIT_MAX}
-        className="flex h-full w-7 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
       >
         <Plus className="size-3" />
-      </button>
+      </IconButton>
     </div>
   )
 }
@@ -1858,10 +1809,7 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!loaded) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Loader2 className="size-4 animate-spin mr-2" />
-        Loading...
-      </div>
+      <LoadingState align="center" className="h-full justify-center" />
     )
   }
 
@@ -1873,111 +1821,91 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
       </div>
 
       <div className="space-y-2">
-        <div className="rounded-md border px-3 py-3 flex items-center gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="text-base font-medium">Model-call limit</div>
-            <div className="text-sm text-muted-foreground mt-0.5">
-              Maximum model calls per turn. Applies to everything by default — background and
-              knowledge work, scheduled agents, and sub-agents (it also caps sub-agent budgets).
-            </div>
-          </div>
-          <LimitStepper
-            value={globalLimit}
-            fallback={DEFAULT_TURN_LIMITS_SETTINGS.maxModelCalls}
-            onInput={setGlobalLimit}
-            onCommit={(next) => {
-              setGlobalLimit(next)
-              void saveLimits(next, chatLimit)
-            }}
-          />
-        </div>
-
-        <div className="rounded-md border px-3 py-3 flex items-center gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="text-base font-medium">Chat model-call limit</div>
-            <div className="text-sm text-muted-foreground mt-0.5">
-              Optional separate limit for interactive chat turns. Leave empty to use the
-              model-call limit above.
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {chatLimit.trim() !== "" && (
-              <button
-                type="button"
-                aria-label="Use the global limit"
-                title="Use the global limit"
-                onClick={() => {
-                  setChatLimit("")
-                  void saveLimits(globalLimit, "")
-                }}
-                className="flex size-5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
+        <SettingsRow label="Model-call limit"
+          description="Maximum model calls per turn. Applies to everything by default — background and knowledge work, scheduled agents, and sub-agents (it also caps sub-agent budgets)."
+          control={<>
             <LimitStepper
-              value={chatLimit}
-              fallback={parseLimit(globalLimit) ?? DEFAULT_TURN_LIMITS_SETTINGS.maxModelCalls}
-              placeholder="Same as above"
-              onInput={setChatLimit}
+              value={globalLimit}
+              fallback={DEFAULT_TURN_LIMITS_SETTINGS.maxModelCalls}
+              onInput={setGlobalLimit}
               onCommit={(next) => {
-                setChatLimit(next)
-                // An emptied chat field on blur means "use the global
-                // limit" — persist the override removal.
-                void saveLimits(globalLimit, next)
+                setGlobalLimit(next)
+                void saveLimits(next, chatLimit)
               }}
             />
-          </div>
-        </div>
+          </>} />
+
+        <SettingsRow label="Chat model-call limit"
+          description="Optional separate limit for interactive chat turns. Leave empty to use the model-call limit above."
+          control={<>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {chatLimit.trim() !== "" && (
+                <IconButton
+                  type="button"
+                  size="xs"
+                  label="Use the global limit"
+                  tooltip="Use the global limit"
+                  onClick={() => {
+                    setChatLimit("")
+                    void saveLimits(globalLimit, "")
+                  }}
+                >
+                  <X className="size-3.5" />
+                </IconButton>
+              )}
+              <LimitStepper
+                value={chatLimit}
+                fallback={parseLimit(globalLimit) ?? DEFAULT_TURN_LIMITS_SETTINGS.maxModelCalls}
+                placeholder="Same as above"
+                onInput={setChatLimit}
+                onCommit={(next) => {
+                  setChatLimit(next)
+                  // An emptied chat field on blur means "use the global
+                  // limit" — persist the override removal.
+                  void saveLimits(globalLimit, next)
+                }}
+              />
+            </div>
+          </>} />
       </div>
 
       <div className="space-y-2">
-        <div className="rounded-md border px-3 py-3 flex items-center gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="text-base font-medium">Auto-delete old chats &amp; task history</div>
-            <div className="text-sm text-muted-foreground mt-0.5">
-              Deletes chats inactive for longer than the period below, and background run
-              transcripts (note creation, background tasks, knowledge sync) older than 14 days.
-              Notes and files created by agents are never touched.
-            </div>
-          </div>
-          <Switch
-            checked={retentionEnabled}
-            onCheckedChange={(checked) => {
-              setRetentionEnabled(checked)
-              void saveRetention({ enabled: checked })
-            }}
-            aria-label="Auto-delete old chats and task history"
-          />
-        </div>
+        <SettingsRow label="Auto-delete old chats & task history"
+          description="Deletes chats inactive for longer than the period below, and background run transcripts (note creation, background tasks, knowledge sync) older than 14 days. Notes and files created by agents are never touched."
+          control={<>
+            <Switch
+              checked={retentionEnabled}
+              onCheckedChange={(checked) => {
+                setRetentionEnabled(checked)
+                void saveRetention({ enabled: checked })
+              }}
+              aria-label="Auto-delete old chats and task history"
+            />
+          </>} />
 
         {retentionEnabled && (
-          <div className="rounded-md border px-3 py-3 flex items-center gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="text-base font-medium">Delete chats after</div>
-              <div className="text-sm text-muted-foreground mt-0.5">
-                Measured from the chat&apos;s last activity, not when it was created.
-              </div>
-            </div>
-            <Select
-              value={retentionChatDays === null ? "never" : String(retentionChatDays)}
-              onValueChange={(value) => {
-                const days = value === "never" ? null : Number(value)
-                setRetentionChatDays(days)
-                void saveRetention({ chatDays: days })
-              }}
-            >
-              <SelectTrigger className="w-32 shrink-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="30">30 days</SelectItem>
-                <SelectItem value="60">60 days</SelectItem>
-                <SelectItem value="90">90 days</SelectItem>
-                <SelectItem value="never">Never</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <SettingsRow label="Delete chats after"
+            description={<>Measured from the chat&apos;s last activity, not when it was created.</>}
+            control={<>
+              <Select
+                value={retentionChatDays === null ? "never" : String(retentionChatDays)}
+                onValueChange={(value) => {
+                  const days = value === "never" ? null : Number(value)
+                  setRetentionChatDays(days)
+                  void saveRetention({ chatDays: days })
+                }}
+              >
+                <SelectTrigger className="w-32 shrink-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="30">30 days</SelectItem>
+                  <SelectItem value="60">60 days</SelectItem>
+                  <SelectItem value="90">90 days</SelectItem>
+                  <SelectItem value="never">Never</SelectItem>
+                </SelectContent>
+              </Select>
+            </>} />
         )}
       </div>
     </div>
@@ -1988,6 +1916,7 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
 export function SettingsDialog({ children, defaultTab = "account", open: controlledOpen, onOpenChange }: SettingsDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false)
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const open = controlledOpen ?? internalOpen
   const setOpen = useCallback((next: boolean) => {
     if (onOpenChange) onOpenChange(next)
@@ -2085,11 +2014,15 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
     }
   }, [open, activeTab, isJsonTab, loadConfig])
 
-  const handleTabChange = (tab: ConfigTab) => {
+  const handleTabChange = async (tab: ConfigTab) => {
     if (isJsonTab && hasChanges) {
-      if (!confirm("You have unsaved changes. Discard them?")) {
-        return
-      }
+      const discard = await confirm({
+        title: "Discard your changes?",
+        description: "Your edits on this tab are not saved yet.",
+        confirmLabel: "Discard",
+        destructive: true,
+      })
+      if (!discard) return
     }
     analytics.settingsTabChanged(tab)
     setActiveTab(tab)
@@ -2098,18 +2031,20 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {children && <DialogTrigger asChild>{children}</DialogTrigger>}
-      {/* DJAZZI — never wider than the window (03/12/2026): at 900px fixed it
+      {/* DJAZZI — never wider than the window (03/12/2026): at a fixed width it
           spilled off both sides once the window was narrowed (down to 600px). */}
-      <DialogContent
-        className="max-w-[900px]! w-[min(900px,calc(100vw-2rem))] h-[660px] max-h-[85vh] p-0 gap-0 overflow-hidden"
+      <DialogContent size="wide"
+        className="w-[min(53rem,calc(100vw-2rem))] h-[660px] max-h-[85vh] p-0 gap-0 overflow-hidden"
       >
         <div className="flex h-full overflow-hidden">
           {/* Sidebar */}
           <div className="w-40 md:w-48 shrink-0 border-r bg-muted/30 p-2 flex flex-col min-h-0 overflow-y-auto">
             <div className="px-2 pt-3.5 pb-3 mb-2">
-              <h2 className="font-semibold text-lg tracking-tight">Settings</h2>
+              <SectionTitle>Settings</SectionTitle>
             </div>
-            <nav className="flex flex-col">
+            {/* It scrolls (2026-12-10): the dialog is a fixed height, and the last section (Help)
+                fell below its edge, out of reach. */}
+            <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
               {NAV_SECTIONS.map((section) => {
                 const sectionTabs = visibleTabs.filter((tab) => section.ids.includes(tab.id))
                 if (sectionTabs.length === 0) return null
@@ -2121,19 +2056,18 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                       </div>
                     ) : null}
                     {sectionTabs.map((tab) => (
-                      <button
+                      <RowButton
                         key={tab.id}
-                        onClick={() => handleTabChange(tab.id)}
+                        onClick={() => void handleTabChange(tab.id)}
+                        selected={activeTab === tab.id}
                         className={cn(
-                          "flex items-center gap-2 px-2 py-1.5 rounded-md text-base transition-colors text-left",
-                          activeTab === tab.id
-                            ? "bg-background text-foreground"
-                            : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                          "flex items-center gap-2 px-2 py-1.5 text-base",
+                          activeTab === tab.id ? "text-foreground" : "text-muted-foreground"
                         )}
                       >
                         <tab.icon className="size-4" />
                         {tab.label}
-                      </button>
+                      </RowButton>
                     ))}
                   </div>
                 )
@@ -2145,7 +2079,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
           <div className="flex-1 flex flex-col min-w-0 min-h-0">
             {/* Header */}
             <div className="px-6 pb-4 pt-5">
-              <h3 className="text-xl font-semibold tracking-tight">{activeTabConfig.label}</h3>
+              <SectionTitle as="h3">{activeTabConfig.label}</SectionTitle>
               <p className="text-base text-muted-foreground mt-1">
                 {activeTab === "models"
                   ? "Choose the models Rowboat uses for chat and background work."
@@ -2164,15 +2098,13 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                 <UsageSettings dialogOpen={open} />
               ) : activeTab === "connections" ? (
                 <div className="space-y-6">
-                  <div className="space-y-2">
-                    <h4 className="text-base font-semibold">Primary accounts</h4>
+                  <SettingsSection title="Primary accounts">
                     <ConnectedAccountsSettings dialogOpen={open} />
-                  </div>
+                  </SettingsSection>
                   <Separator />
-                  <div className="space-y-2">
-                    <h4 className="text-base font-semibold">Library</h4>
+                  <SettingsSection title="Library">
                     <ToolsLibrarySettings dialogOpen={open} rowboatConnected={rowboatConnected} />
-                  </div>
+                  </SettingsSection>
                 </div>
               ) : activeTab === "mobile" ? (
                 <MobileChannelsSettings dialogOpen={open} />
@@ -2180,10 +2112,9 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                 <div className="space-y-6">
                   <PhonePairingSettings dialogOpen={open} />
                   <Separator />
-                  <div className="space-y-2">
-                    <h4 className="text-base font-semibold">Connect to a server</h4>
+                  <SettingsSection title="Connect to a server">
                     <RemoteServerSettings dialogOpen={open} />
-                  </div>
+                  </SettingsSection>
                 </div>
               ) : activeTab === "models" ? (
                 // ONE model-selection surface for signed-in and BYOK alike:
@@ -2192,29 +2123,21 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                 <div className="space-y-8">
                   <ModelSelectionSection dialogOpen={open} />
                   <Separator />
-                  <div className="space-y-2">
-                    <h4 className="text-base font-semibold">{rowboatConnected ? "Your own providers" : "Providers"}</h4>
-                    <p className="text-sm text-muted-foreground">
-                      {rowboatConnected
+                  <SettingsSection title={rowboatConnected ? "Your own providers" : "Providers"} description={rowboatConnected
                         ? "Connect your own API keys or local runtimes (Ollama, LM Studio). Their models appear in every picker alongside your Rowboat models, and are billed to you directly."
-                        : "Connect API keys or local runtimes (Ollama, LM Studio). Every connected provider's models appear in the pickers above."}
-                    </p>
+                        : "Connect API keys or local runtimes (Ollama, LM Studio). Every connected provider's models appear in the pickers above."}>
                     <ProvidersSection dialogOpen={open} />
-                  </div>
+                  </SettingsSection>
                   <Separator />
                   {/* Decision models (2026-09-23): models that return typed
                       judgments, not chat. They never enter the pickers above,
                       so they get their own section rather than a provider row. */}
-                  <div className="space-y-2">
-                    <h4 className="text-base font-semibold">Decision Models</h4>
-                    <p className="text-sm text-muted-foreground">
-                      Models that answer typed questions for features like the Spaces composer's Auto toggle. They are not chat models and do not appear in the pickers above.
-                    </p>
+                  <SettingsSection title="Decision models" description={<>Models that answer typed questions for features like the Spaces composer's Auto toggle. They are not chat models and do not appear in the pickers above.</>}>
                     <div className="space-y-2">
                       <span className="text-sm text-muted-foreground">Jev (TypeSafe)</span>
                       <JevSettings dialogOpen={open} />
                     </div>
-                  </div>
+                  </SettingsSection>
                 </div>
               ) : activeTab === "note-tagging" ? (
                 <NoteTaggingSettings dialogOpen={open} />
@@ -2233,14 +2156,12 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
               ) : activeTab === "code-mode" ? (
                 <CodeModeSettings dialogOpen={open} />
               ) : loading ? (
-                <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-                  Loading...
-                </div>
+                <LoadingState align="center" className="h-full justify-center" />
               ) : (
-                <textarea
+                <Textarea
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  className="w-full h-full resize-none bg-muted/50 rounded-md p-3 font-mono text-base border-0 focus:outline-none focus:ring-1 focus:ring-ring"
+                  className="h-full resize-none font-mono"
                   spellCheck={false}
                   placeholder="Loading configuration..."
                 />
@@ -2282,6 +2203,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
           </div>
         </div>
       </DialogContent>
+      {confirmDialog}
     </Dialog>
   )
 }

@@ -18,15 +18,17 @@ import {
   Undo2Icon,
 } from 'lucide-react'
 import { PaletteIcon } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Badge } from '@/components/kit/badge'
+import { Button, IconButton, Pressable, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { isFontAvailable } from '@/components/pptx/text-dom'
 import { DECK_PALETTES } from '@x/shared/dist/pptx/new-deck.js'
 import type { RunFormatOverrides } from '@x/shared/dist/pptx/serialize.js'
 import type { TextAlign } from '@x/shared/dist/pptx/types.js'
 import { cn } from '@/lib/utils'
+import { PaneHeader } from '@/components/kit/page'
 
 export type SaveStatus = 'clean' | 'saving' | 'saved' | 'error'
 
@@ -46,22 +48,17 @@ function ToolButton({ label, onClick, disabled, active, children }: ToolButtonPr
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
+        <IconButton
           type="button"
-          aria-label={label}
+          label={label}
           aria-pressed={active}
           disabled={disabled}
           // Keep focus in the text overlay so the selection survives the click.
           onMouseDown={(e) => e.preventDefault()}
           onClick={onClick}
-          className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors disabled:pointer-events-none disabled:opacity-40 ${
-            active
-              ? 'bg-selected text-foreground'
-              : 'hover:bg-accent hover:text-accent-foreground'
-          }`}
         >
           {children}
-        </button>
+        </IconButton>
       </TooltipTrigger>
       <TooltipContent side="bottom">{label}</TooltipContent>
     </Tooltip>
@@ -194,30 +191,33 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
     <div className="relative shrink-0">
       <Tooltip>
         <TooltipTrigger asChild>
-          <button
+          <Button
             ref={triggerRef}
             type="button"
+            variant="ghost"
+            size="sm"
             aria-label="Font"
             aria-haspopup="listbox"
             aria-expanded={open}
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => (open ? close() : openMenu())}
-            className="inline-flex h-7 w-32 items-center justify-between gap-1 rounded-md px-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-40"
+            className="w-32 justify-between"
           >
             <span className="truncate" style={value ? { fontFamily: `'${value}'` } : undefined}>
               {label}
             </span>
             {missing && <span className="shrink-0 text-2xs text-warning">•</span>}
             <ChevronDownIcon className="size-3 shrink-0" />
-          </button>
+          </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom">{tip}</TooltipContent>
       </Tooltip>
 
       {pos !== null &&
         createPortal(
-          <div
+          // Exception (kit/menu): it must not take focus, or the text box loses the selection it formats.
+          <Card
             ref={menuRef}
             role="listbox"
             aria-label="Font"
@@ -229,7 +229,9 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
               width: FONT_MENU_W,
               maxHeight: pos.maxHeight,
             }}
-            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-lg"
+            variant="floating"
+            size="none"
+            className="z-[100] overflow-y-auto p-2"
           >
             {deckFonts.length > 0 && (
               <>
@@ -251,7 +253,7 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
                 ))}
               </>
             )}
-          </div>,
+          </Card>,
           document.body,
         )}
     </div>
@@ -268,14 +270,15 @@ function FontOption({
   onPick: (family: string) => void
 }) {
   return (
-    <button
+    <RowButton
       type="button"
       role="option"
       aria-selected={selected}
+      selected={selected}
       // Portal or not, focus must stay in the contentEditable.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => onPick(family)}
-      className={`flex w-full items-center justify-between gap-2 rounded-xs px-2 py-1 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground ${
+      className={`flex items-center justify-between gap-2 px-2 py-1 text-sm ${
         selected ? 'text-foreground' : 'text-muted-foreground'
       }`}
     >
@@ -290,7 +293,7 @@ function FontOption({
         )}
         {selected && <CheckIcon className="size-3" />}
       </span>
-    </button>
+    </RowButton>
   )
 }
 
@@ -304,8 +307,8 @@ interface ColorSwatchProps {
   onChange: (hex: string) => void
 }
 
-/** The toolbar's colour control: a glyph over a colour bar, backed by an
- * `<input type="color">` filling the whole hit area. */
+/** The toolbar's colour control: a glyph over a colour bar, backed by a
+ * native colour input filling the whole hit area. */
 function ColorSwatch({ label, glyph, value, disabled, onChange }: ColorSwatchProps) {
   return (
     <Tooltip>
@@ -320,6 +323,7 @@ function ColorSwatch({ label, glyph, value, disabled, onChange }: ColorSwatchPro
             className="absolute bottom-1 h-1 w-4 rounded-sm ring-1 ring-input"
             style={{ backgroundColor: value }}
           />
+          {/* Exception (kit/field): a colour well, invisible over the glyph and colour bar that draw it. */}
           <input
             type="color"
             aria-label={label}
@@ -396,36 +400,40 @@ function InsertMenu({ onInsert }: { onInsert: (choice: InsertChoice) => void }) 
     <div className="relative shrink-0">
       <Tooltip>
         <TooltipTrigger asChild>
-          <button
+          <Button
             ref={triggerRef}
             type="button"
+            variant="ghost"
+            size="sm"
             aria-label="Insert"
             aria-haspopup="menu"
             aria-expanded={open}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => (open ? close() : openMenu())}
-            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
           >
-            <PlusIcon className="size-3.5" />
+            <PlusIcon />
             Insert
             <ChevronDownIcon className="size-3" />
-          </button>
+          </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom">Insert a shape, text box or image</TooltipContent>
       </Tooltip>
 
       {pos !== null &&
         createPortal(
-          <div
+          // Exception (kit/menu): it must not take focus, or the text box loses the selection it formats.
+          <Card
             ref={menuRef}
             role="menu"
             aria-label="Insert"
             onMouseDown={(e) => e.preventDefault()}
             style={{ position: 'fixed', left: pos.left, top: pos.top, width: 200, maxHeight: pos.maxHeight }}
-            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-lg"
+            variant="floating"
+            size="none"
+            className="z-[100] overflow-y-auto p-2"
           >
             {INSERT_ITEMS.map((item) => (
-              <button
+              <RowButton
                 key={item.choice}
                 type="button"
                 role="menuitem"
@@ -434,12 +442,12 @@ function InsertMenu({ onInsert }: { onInsert: (choice: InsertChoice) => void }) 
                   onInsert(item.choice)
                   close()
                 }}
-                className="flex w-full items-center rounded-xs px-2 py-1 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                className="flex items-center px-2 py-1 text-sm text-muted-foreground"
               >
                 {item.label}
-              </button>
+              </RowButton>
             ))}
-          </div>,
+          </Card>,
           document.body,
         )}
     </div>
@@ -502,14 +510,13 @@ function ThemePalettePicker({
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <button
+            <IconButton
               type="button"
-              aria-label="Change theme"
+              label="Change theme"
               disabled={busy}
-              className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
             >
-              <PaletteIcon className="size-4" />
-            </button>
+              <PaletteIcon />
+            </IconButton>
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom">Change theme</TooltipContent>
@@ -521,7 +528,8 @@ function ThemePalettePicker({
           {DECK_PALETTES.map((p) => {
             const selected = p.id === paletteId
             return (
-              <button
+              // Exception (kit/button): a palette swatch, its colours are the content.
+              <Pressable
                 key={p.id}
                 type="button"
                 aria-label={p.name}
@@ -548,7 +556,7 @@ function ThemePalettePicker({
                   </div>
                 </div>
                 <div className="mt-1 text-xs font-medium">{p.name}</div>
-              </button>
+              </Pressable>
             )
           })}
         </div>
@@ -573,30 +581,24 @@ export function EditorHeader({
   themeBusy,
 }: EditorHeaderProps) {
   return (
-    <header className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-3">
+    <PaneHeader as="header" className="gap-2 px-3">
       <PresentationIcon className="size-4 shrink-0 text-muted-foreground" />
       <span className="truncate text-base font-medium text-foreground" title={filePath}>
         {fileName}
       </span>
-      <Badge
-        variant="outline"
-        className="rounded-xs px-1 py-0 text-2xs font-medium text-muted-foreground"
-      >
-        PPTX
-      </Badge>
+      <Badge variant="outline">PPTX</Badge>
       <SaveState status={saveStatus} />
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <ThemePalettePicker paletteId={paletteId} onChangeTheme={onChangeTheme} busy={themeBusy} />
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
+            <IconButton
               type="button"
-              aria-label="Export a copy"
+              label="Export a copy"
               onClick={onExport}
-              className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
             >
-              <DownloadIcon className="size-4" />
-            </button>
+              <DownloadIcon />
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent side="bottom">Export a copy</TooltipContent>
         </Tooltip>
@@ -605,7 +607,7 @@ export function EditorHeader({
           Present
         </Button>
       </div>
-    </header>
+    </PaneHeader>
   )
 }
 
@@ -702,16 +704,16 @@ export function EditorToolbar({
         </ToolButton>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onMouseDown={(e) => e.preventDefault()}
               onClick={onZoomFit}
-              className={`min-w-14 rounded-md px-1.5 py-1 text-sm tabular-nums transition-colors hover:bg-accent hover:text-accent-foreground ${
-                isFitZoom ? 'text-foreground' : 'text-muted-foreground'
-              }`}
+              className="min-w-14 tabular-nums"
             >
               {isFitZoom ? 'Fit' : `${Math.round(zoomPercent)}%`}
-            </button>
+            </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom">Fit slide to window</TooltipContent>
         </Tooltip>

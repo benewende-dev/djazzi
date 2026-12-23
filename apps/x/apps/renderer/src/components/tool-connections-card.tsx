@@ -3,6 +3,8 @@ import { ArrowRight } from 'lucide-react'
 
 import { SettingsDialog } from '@/components/settings-dialog'
 import { cn } from '@/lib/utils'
+import { TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 
 type ToolkitPreview = { slug: string; logo: string; name: string; description: string }
 
@@ -99,7 +101,7 @@ export function ToolConnectionsCard({ className, compact = false }: { className?
 
   return (
     <>
-      <div className={cn('rounded-xl border border-border bg-card p-4', className)}>
+      <Card className={className}>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className={cn('leading-snug', compact ? 'text-sm' : 'text-sm')}>
@@ -113,21 +115,18 @@ export function ToolConnectionsCard({ className, compact = false }: { className?
                   onInvalid={removeToolkitPreview}
                 />
               ))}
-              <button
-                type="button"
+              <TextButton
+                variant="link"
                 onClick={() => setConnectionsSettingsOpen(true)}
-                className={cn(
-                  'ml-1 flex h-5 shrink-0 items-center gap-1 rounded-md px-1 font-medium text-primary hover:underline',
-                  compact ? 'text-sm' : 'text-sm',
-                )}
+                className="ml-1 inline-flex shrink-0 items-center gap-1 text-sm font-medium"
               >
                 Connections
                 <ArrowRight className="size-3" />
-              </button>
+              </TextButton>
             </div>
           </div>
         </div>
-      </div>
+      </Card>
       <SettingsDialog
         defaultTab="connections"
         open={connectionsSettingsOpen}

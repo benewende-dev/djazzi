@@ -146,6 +146,16 @@ export function canUseConnectionTool(access: 'off' | 'read' | 'write', tool: { r
 }
 
 /**
+ * The live view of a space's browser (2026-12-07): any person in the space,
+ * never an agent, since whoever holds it drives the logged-in browser with no
+ * card. A person's own assistant acting for them counts as an agent here.
+ */
+export function canOpenConnectionBrowser(member: { kind: string } | undefined, ctx: { agent?: boolean }): Decision {
+  if (!member || member.kind !== 'human' || ctx.agent) return { code: 'forbidden', message: 'only a person in the space can open its browser' };
+  return null;
+}
+
+/**
  * A connection's member leaves its space when the app is disconnected, never
  * by removal: removed, the connection would keep receiving events it could
  * no longer post (spec §8 Space connections, 2026-11-28).
@@ -664,4 +674,14 @@ export function canStopInvocation(actor: Member, invocation: Invocation, stopDec
   }
   if (!stopDeclared) return { code: 'invalid_request', message: 'this agent can’t be stopped from Spaces; open it in its own app' };
   return null;
+}
+
+/** 2026-11-16: an upload and its job belong only to the importing member. */
+export function canManageSlackImport(memberId: string, ownerId: string | undefined): Decision {
+  return memberId === ownerId ? null : { code: 'not_found', message: 'No such Slack import' };
+}
+
+export function canUseSlackImports(actor: Member | undefined): Decision {
+  return actor?.kind === 'human' && actor.role === 'admin' && !actor.deactivatedAt && !actor.removedAt
+    ? null : { code: 'forbidden', message: 'Only organization admins can manage Slack imports' };
 }

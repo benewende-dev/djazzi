@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Copy, FileText, Loader2, MessageSquare, MoreHorizontal, Pause, Play, Settings2, SquarePen, Trash2, Users, X, Zap } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import { SHAPE_COLORS, SHAPE_IDS, baarasseurAgentId, DOCUMENTS_DIR, DOCUMENTS_LIMIT, nextRunAt } from '@x/shared/dist/baarasseur.js'
 import { AgentAvatarImage } from '@/components/agent-avatar'
 import { AgentShape, shapeFor } from '@/components/djazzi-agent-shape'
 import { SHAPE_FILL } from '@/lib/djazzi-d-mark'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/kit/dialog'
+import { Reveal } from '@/components/kit/reveal'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -257,13 +258,17 @@ interface BotActions {
 }
 
 /** Everything one does to a bot besides talking to it, in one menu. */
-function BotMenu({ b, working, actions, className }: { b: Baarasseur; working: boolean; actions: BotActions; className?: string }) {
+/** `reveal`: in a row, shown on hover, keyboard focus or touch (kit Reveal; its row is data-reveal-host). */
+function BotMenu({ b, working, actions, className, reveal = false }: { b: Baarasseur; working: boolean; actions: BotActions; className?: string; reveal?: boolean }) {
+  const trigger = (
+    <Button variant="ghost" size="icon" className={className} disabled={actions.busy} aria-label="More">
+      {actions.busy ? <Loader2 className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
+    </Button>
+  )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className={cn(className, actions.busy && 'opacity-100')} disabled={actions.busy} aria-label="More">
-          {actions.busy ? <Loader2 className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
-        </Button>
+        {reveal ? <Reveal asChild shown={actions.busy}>{trigger}</Reveal> : trigger}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem disabled={working} onSelect={actions.onRunNow}><Zap className="size-4" /><span>Run now</span></DropdownMenuItem>
@@ -302,7 +307,7 @@ function BotList({ team, latest, unread, workingAgents, openAgent, waiting, onOp
         const asks = waiting.filter((a) => a.bot === b.id).length
         const doable = actions(b)
         return (
-          <li key={b.id} className={cn('group/bot relative rounded-xl', active ? 'bg-selected' : 'hover:bg-accent')}>
+          <li key={b.id} data-reveal-host="" className={cn('group/bot relative rounded-xl', active ? 'bg-selected' : 'hover:bg-accent')}>
             <button type="button" aria-current={active ? 'page' : undefined} onClick={() => onOpen(b)}
               className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left">
               <span className={cn(b.paused && 'opacity-55')}><Avatar b={b} working={working} /></span>
@@ -318,8 +323,8 @@ function BotList({ team, latest, unread, workingAgents, openAgent, waiting, onOp
                 {!active && <UnreadBadge count={unread.get(agentId) ?? 0} />}
               </span>
             </button>
-            <BotMenu b={b} working={working} actions={doable}
-              className="absolute right-2 top-1/2 size-8 -translate-y-1/2 opacity-0 focus-visible:opacity-100 group-focus-within/bot:opacity-100 group-hover/bot:opacity-100 data-[state=open]:opacity-100" />
+            <BotMenu b={b} working={working} actions={doable} reveal
+              className="absolute right-2 top-1/2 size-8 -translate-y-1/2" />
           </li>
         )
       })}
@@ -414,7 +419,7 @@ function NewBot({ maker, team, onCreate, onSettings, children }: {
             {busy === 'create' && <Loader2 className="size-4 animate-spin" />}<span>Create</span>
           </Button>
           <Button size="lg" variant="ghost" disabled={busy === 'create'} onClick={() => show(null)}>Cancel</Button>
-          <Button size="lg" variant="ghost" className="ml-auto text-muted-foreground" disabled={busy === 'create'} onClick={() => onSettings(draft)}>More settings</Button>
+          <Button size="lg" variant="ghost" className="ml-auto" disabled={busy === 'create'} onClick={() => onSettings(draft)}>More settings</Button>
         </div>
       </section>
     )
@@ -491,7 +496,7 @@ function ApprovalReview({ team, approvals, onDecide, onClose, onOpenConversation
   const answer = (approved: boolean) => { next(); onDecide(a, approved) }
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent size="xl">
         <DialogDescription className="text-sm">{left.length > 1 ? `${left.length} things to approve` : 'One thing to approve'}</DialogDescription>
         <div className="flex items-start gap-3">
           <Avatar b={b} />
@@ -740,7 +745,7 @@ function BotSettings({ initial, isNew, onCancel, onSave, onRemove }: {
           <span className="flex items-center gap-2 rounded-lg bg-destructive/10 px-2.5 py-1 text-sm">
             <span>Remove this bot?</span>
             <Button size="sm" variant="destructive" onClick={() => void onRemove()}>Remove</Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+            <Button size="sm" variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
           </span>
         ) : (
           <Button variant="ghost" size="icon" aria-label="Remove" onClick={() => setConfirming(true)}><Trash2 className="size-4" /></Button>

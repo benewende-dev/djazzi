@@ -1,17 +1,19 @@
 import { useState, type ReactNode } from 'react'
-import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Headphones, Link as LinkIcon, MessageSquare, MessageSquareOff, MessagesSquare, MoreHorizontal, Pencil, Timer, Users } from 'lucide-react'
+import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Link as LinkIcon, MessageSquare, MessageSquareOff, MoreHorizontal, Pencil, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
+import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { ThreadStatusDot } from '@/components/spaces/session-status'
 import { isHuddleSession } from '@/lib/huddle-session'
+import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { sessionArchiveLabel } from '@/lib/spaces-conventions'
 import { threadStatusLabel } from '@/lib/spaces-my-threads'
-import { formatFeedTime } from '@/lib/spaces-presentation'
+import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import type { SpaceBadge } from '@/lib/spaces-read-state'
 import { cn } from '@/lib/utils'
 
@@ -67,7 +69,9 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
     inline?: boolean
 }) {
     const [renaming, setRenaming] = useState<{ key: string; title: string } | null>(null)
-    return <ul className="flex flex-col gap-0.5">
+    // The kit's plain list (2026-12-10, "pages look the same"): one hover and the
+    // selected look, where the row drew its own wash under the button's.
+    return <List variant="plain">
         {items.map((item) => {
             const { root, topic, title } = item
             const key = keyOf(item)
@@ -75,7 +79,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
             const archived = topic ? topic.archived : !!root?.archived
             const author = root ? nameOf(root.author.memberId) : null
             const replies = root?.replyCount ?? 0
-            const Icon = topic ? MessagesSquare : session ? (isHuddleSession(session) ? Headphones : Timer) : MessageSquare
+            const Icon = THREAD_KIND_ICON[topic ? 'named' : session ? (isHuddleSession(session) ? 'huddle' : 'session') : 'thread']
             const selected = selectedRootMessageId === item.rootMessageId
             const editing = renaming?.key === key
             const commit = async () => {
@@ -84,39 +88,43 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                 await actions.onRename(item, next)
                 setRenaming(null)
             }
-            return <li key={key}><ContextMenu>
+            return <ContextMenu key={key}>
                 <ContextMenuTrigger asChild>
-                    <div className={cn('group relative flex items-center rounded-xl transition-colors hover:bg-accent/60 has-[[data-state=open]]:bg-accent/60', selected && 'bg-accent/60')}>
-                        {editing ? <form className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5" onSubmit={(event) => {
+                    <ListRow size="lg" selected={selected} className={cn(editing && 'py-2.5')}>
+                        {editing ? <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(event) => {
                             event.preventDefault()
                             void commit()
                         }}>
-                            <Input autoFocus aria-label={session ? 'Session title' : 'Discussion title'} className="h-9 min-w-0 flex-1 text-base"
+                            <Input size="lg" autoFocus aria-label={session ? 'Session title' : 'Discussion title'} className="min-w-0 flex-1"
                                 value={renaming.title} onChange={(event) => setRenaming({ key, title: event.target.value })}
                                 onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(null) }} />
                             <Button type="submit" size="sm" disabled={pendingKey === key || !renaming.title.trim()}>Save</Button>
-                            <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button>
-                        </form> : <button type="button" className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-3 pr-12 text-left"
+                            <Button type="button" size="sm" variant="outline" onClick={() => setRenaming(null)}>Cancel</Button>
+                        </form> : <ListRowTarget className="flex min-w-0 flex-1 items-center gap-3"
                             aria-current={selected ? 'true' : undefined}
                             onMouseEnter={() => actions.onPrefetch?.(item)} onClick={() => actions.onOpen(item)}>
-                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                                <Icon className="size-4" />
+                            {/* Bare glyph, no tile (2026-12-10, Gagan in rowboat: the tile was noise), at the
+                                design language's row icon (18px, ink-secondary); the slot keeps titles aligned. */}
+                            <span className="flex size-9 shrink-0 items-center justify-center text-ink-secondary">
+                                <Icon className="size-4.5" />
                             </span>
                             <span className="min-w-0 flex-1">
                                 <span className={cn('block truncate text-base', item.badge.unread > 0 ? 'font-semibold text-foreground' : 'font-medium')}>{title}</span>{' '}
                                 <span className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-                                    <span className="truncate">{item.spaceName ? `${item.spaceName} · ` : ''}{author ? `${author} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'} · {formatFeedTime(item.activityAt)}</span>
-                                    {item.status && item.status !== 'idle' && !archived
+                                    <span className="truncate">{item.spaceName ? `${item.spaceName} · ` : ''}{author ? `${author} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'}</span>
+                                    {/* The space keeps the accessible name readable now that the time no longer sits between. */}
+                                    {' '}{item.status && item.status !== 'idle' && !archived
                                         ? <span className="inline-flex shrink-0 items-center gap-1">· <ThreadStatusDot status={item.status} /> {threadStatusLabel(item.status)}</span>
-                                        : item.working && <span className="inline-flex shrink-0 items-center gap-1 text-[var(--stream-link)]"><Bot className="size-3.5" aria-hidden /> Rowboat is working</span>}
+                                        : item.working && <span className="inline-flex shrink-0 items-center gap-1 text-progress"><Bot className="size-3.5" aria-hidden /> Rowboat is working</span>}
                                 </span>
                             </span>
                             {item.people.length > 0 && <ParticipantStack ids={item.people} nameOf={nameOf} />}
+                            {/* The time on the right edge, as an inbox has it (2026-12-10): the column scans. */}
+                            {' '}<time dateTime={item.activityAt} title={formatFullTimestamp(item.activityAt)} className="w-28 shrink-0 whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground">{formatFeedTime(item.activityAt)}</time>
                             <UnreadBadge badge={item.badge} direct={item.direct} />
-                        </button>}
-                        {!editing && <DropdownMenu>
-                            <DropdownMenuTrigger asChild><button type="button" aria-label={`Options for ${title}`} disabled={pendingKey === key}
-                                className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal className="size-4" /></button></DropdownMenuTrigger>
+                        </ListRowTarget>}
+                        {!editing && <ListRowActions reveal><DropdownMenu>
+                            <DropdownMenuTrigger asChild><IconButton type="button" label={`Options for ${title}`} size="lg" disabled={pendingKey === key}><MoreHorizontal /></IconButton></DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</DropdownMenuItem>
                                 {!topic && root && <>
@@ -136,16 +144,16 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                                     <DropdownMenuItem disabled={!writable} onSelect={() => actions.onRemoveTopic(item)}><MessageSquareOff className="mr-2 size-3.5" />Convert back to thread</DropdownMenuItem>
                                 </>}
                             </DropdownMenuContent>
-                        </DropdownMenu>}
-                    </div>
+                        </DropdownMenu></ListRowActions>}
+                    </ListRow>
                 </ContextMenuTrigger>
                 <ContextMenuContent>
                     <ContextMenuItem onSelect={() => actions.onOpen(item)}><Icon className="mr-2 size-3.5" />{inline ? 'Open conversation' : 'Open thread'}</ContextMenuItem>
                     <ContextMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</ContextMenuItem>
                 </ContextMenuContent>
-            </ContextMenu></li>
+            </ContextMenu>
         })}
-    </ul>
+    </List>
 }
 
 /**
@@ -157,6 +165,7 @@ export function ParticipantStack({ ids, nameOf, max = 4 }: { ids: string[]; name
     const shown = ids.slice(0, max)
     return <span aria-hidden title={ids.map(nameOf).join(', ')} className="flex shrink-0 items-center -space-x-1.5">
         {shown.map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="md" className="rounded-full ring-2 ring-background" />)}
+        {/* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */}
         {ids.length > max && <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground ring-2 ring-background">
             +{ids.length - max}
         </span>}
@@ -173,7 +182,7 @@ export function ParticipantFilter({ chosen, options, nameOf, onChange }: {
     nameOf: (memberId: string) => string
     onChange: (ids: string[]) => void
 }) {
-    const names = new Intl.ListFormat('en', { type: 'disjunction' }).format(chosen.map(nameOf))
+    const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(chosen.map(nameOf))
     return <PickFilter chosen={chosen} options={options} onChange={onChange}
         label={chosen.length ? `Participants: ${names}` : 'Filter by participant'}
         summary={chosen.length === 0 ? 'Everyone' : chosen.length === 1 ? nameOf(chosen[0]!) : `${chosen.length} people`}
@@ -220,7 +229,7 @@ function PickFilter({ chosen, options, onChange, label, summary, everyone, every
     return <DropdownMenu>
         <DropdownMenuTrigger asChild>
             <Button type="button" size="sm" variant="ghost" aria-label={label}
-                className={cn('h-8 gap-1.5 px-2.5 text-sm', chosen.length ? 'bg-accent text-foreground' : 'text-muted-foreground')}>
+                aria-pressed={chosen.length > 0}>
                 {chosen.length ? chosenFaces : everyoneIcon}
                 {summary}
                 <ChevronDown className="size-3.5 opacity-60" />

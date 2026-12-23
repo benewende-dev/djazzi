@@ -1,10 +1,11 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { toast } from "sonner"
+
+import { Button } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
+import { toast } from "@/components/kit/toast"
+import { LoadingState } from '@/components/kit/page'
 
 type ConnectionInfo = {
   mode: "in-process" | "child" | "remote"
@@ -37,10 +38,7 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!info) {
     return (
-      <div className="flex items-center gap-2 text-base text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
-        Loading...
-      </div>
+      <LoadingState />
     )
   }
 
@@ -119,13 +117,15 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
           placeholder="http://100.x.y.z:3220"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          className="font-mono text-sm"
+          size="md"
+          className="font-mono"
         />
         <Input
           placeholder="Access code"
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          className="font-mono text-sm"
+          size="md"
+          className="font-mono"
         />
       </div>
       <Button size="sm" disabled={busy || !url.trim() || !token.trim()} onClick={handleConnect}>

@@ -2,8 +2,15 @@ import { useEffect, useState } from 'react'
 import { X, RotateCcw, Play, UploadCloud, ArrowUpCircle, Trash2 } from 'lucide-react'
 import type { rowboatApp } from '@x/shared'
 import { PublishDialog } from '@/components/apps/publish-dialog'
+import { Button, IconButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
+import { Card } from '@/components/kit/card'
+import { Switch } from '@/components/kit/switch'
 import { unpinApp } from '@/lib/pinned-apps'
 import * as analytics from '@/lib/analytics'
+import { LoadingState, PaneHeader } from '@/components/kit/page'
+import { useConfirm } from '@/components/kit/use-confirm'
+import { sayFailed } from '@/lib/say-failed'
 
 // App detail panel (spec §14): manifest info, provenance/publish state,
 // bundled agents with enable toggles, rollback when available. Update/publish
@@ -18,6 +25,7 @@ type AgentRow = {
 }
 
 export function AppDetail({ folder, onClose }: { folder: string; onClose: () => void }) {
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const [app, setApp] = useState<rowboatApp.AppSummary | null>(null)
   const [readme, setReadme] = useState<string | undefined>(undefined)
   const [rollback, setRollback] = useState(false)
@@ -58,12 +66,12 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
       const msg = e instanceof Error ? e.message : String(e)
       // D18 / modified-files confirmation flows (§12.3)
       if (msg.includes('new_capabilities')) {
-        if (!window.confirm(`This update widens the app's access:\n${msg}\n\nProceed?`)) return
+        if (!(await confirm({ title: 'Give the app wider access?', description: `This update widens what it can reach: ${msg}`, confirmLabel: 'Update' }))) return
         await window.ipc.invoke('apps:update', { folder, confirmNewCapabilities: true, confirmOverwriteModified: true })
         return 'Updated (new capabilities confirmed).'
       }
       if (msg.includes('modified_files')) {
-        if (!window.confirm(`You modified files this update will overwrite:\n${msg}\n\nProceed?`)) return
+        if (!(await confirm({ title: 'Overwrite your changes?', description: `You modified files this update replaces: ${msg}`, confirmLabel: 'Update', destructive: true }))) return
         await window.ipc.invoke('apps:update', { folder, confirmOverwriteModified: true })
         return 'Updated (local modifications overwritten).'
       }
@@ -77,8 +85,8 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
   })
 
   const doUninstall = () => runAction('uninstall', async () => {
-    const agentNote = agents.length ? `\n\nThis also deletes its background agents: ${agents.map((a) => a.name).join(', ')}.` : ''
-    if (!window.confirm(`Uninstall this app? Its data/ folder will be deleted.${agentNote}`)) return
+    const agentNote = agents.length ? ` This also deletes its background agents: ${agents.map((a) => a.name).join(', ')}.` : ''
+    if (!(await confirm({ title: 'Uninstall this app?', description: `Its data/ folder is deleted.${agentNote}`, confirmLabel: 'Uninstall', destructive: true }))) return
     await window.ipc.invoke('apps:uninstall', { folder })
     unpinApp(folder)
     onClose()
@@ -86,9 +94,9 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
 
   // Local apps aren't "installed", so they get delete instead of uninstall.
   const doDelete = () => runAction('delete', async () => {
-    const agentNote = agents.length ? `\n\nThis also deletes its background agents: ${agents.map((a) => a.name).join(', ')}.` : ''
-    const publishNote = app?.publish ? '\n\nThe published copy (GitHub repo + catalog listing) is not touched.' : ''
-    if (!window.confirm(`Delete this app? The whole folder, including data/, is removed from this machine.${publishNote}${agentNote}`)) return
+    const agentNote = agents.length ? ` This also deletes its background agents: ${agents.map((a) => a.name).join(', ')}.` : ''
+    const publishNote = app?.publish ? ' The published copy (its GitHub repo and catalog listing) is not touched.' : ''
+    if (!(await confirm({ title: 'Delete this app?', description: `Its whole folder, data/ included, is removed from this machine.${publishNote}${agentNote}`, confirmLabel: 'Delete', destructive: true }))) return
     await window.ipc.invoke('apps:delete', { folder })
     unpinApp(folder)
     onClose()
@@ -131,8 +139,9 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
     try {
       await window.ipc.invoke('bg-task:patch', { slug, partial: { active } })
       analytics.bgAgentToggled(active)
-    } catch {
+    } catch (err) {
       setReloadNonce((n) => n + 1) // revert to truth on failure
+      sayFailed(active ? 'Could not turn the agent on' : 'Could not turn the agent off', err)
     }
   }
 
@@ -140,33 +149,34 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
     analytics.bgAgentRunClicked()
     try {
       await window.ipc.invoke('bg-task:run', { slug })
-    } catch { /* surfaced via bg-task UI */ }
+    } catch { /* Best effort: surfaced via bg-task UI */ }
   }
 
   const manifest = app?.manifest
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-4">
+      {confirmDialog}
+      <PaneHeader className="gap-2">
         <span className="flex-1 truncate text-base font-semibold">{manifest?.name ?? folder}</span>
-        <button type="button" onClick={onClose} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground">
-          <X className="size-4" />
-        </button>
-      </div>
+        <IconButton label="Close" type="button" onClick={onClose}>
+          <X />
+        </IconButton>
+      </PaneHeader>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-base">
-        {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive">{error}</div>}
-        {notice && <div className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground">{notice}</div>}
+        {error && <Card tone="danger" size="sm" className="mb-3 text-destructive">{error}</Card>}
+        {notice && <Card variant="soft" size="sm" className="mb-3 text-muted-foreground">{notice}</Card>}
         {!app ? (
-          <div className="text-muted-foreground">Loading…</div>
+          <LoadingState />
         ) : (
           <div className="space-y-5">
             <section className="space-y-1.5">
               <div className="text-sm text-muted-foreground">App</div>
               {app.status === 'invalid' && (
-                <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <Card tone="danger" size="sm" className="text-sm text-destructive">
                   Invalid manifest: {app.manifestError}
-                </div>
+                </Card>
               )}
               <InfoRow k="Version" v={manifest ? `v${manifest.version}` : '—'} />
               <InfoRow k="Folder" v={app.folder} />
@@ -179,7 +189,7 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
               {manifest && manifest.capabilities.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {manifest.capabilities.map((c) => (
-                    <span key={c} className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium text-muted-foreground">{c}</span>
+                    <Badge key={c} size="lg" pill>{c}</Badge>
                   ))}
                 </div>
               ) : (
@@ -212,36 +222,31 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
               )}
               <div className="flex flex-wrap gap-2 pt-1">
                 {app.kind === 'installed' && app.install?.repo && (
-                  <button type="button" disabled={busyAction !== null}
-                    onClick={() => void (updateInfo?.updateAvailable ? doUpdate() : checkForUpdate())}
-                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50">
-                    <ArrowUpCircle className="size-3.5" />
+                  <Button variant="outline" size="sm" type="button" disabled={busyAction !== null}
+                    onClick={() => void (updateInfo?.updateAvailable ? doUpdate() : checkForUpdate())}>
+                    <ArrowUpCircle />
                     {busyAction === 'check' || busyAction === 'update' ? 'Working…'
                       : updateInfo?.updateAvailable ? `Update to v${updateInfo.latest}` : 'Check for update'}
-                  </button>
+                  </Button>
                 )}
                 {rollback && (
-                  <button type="button" disabled={busyAction !== null} onClick={() => void doRollback()}
-                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50">
-                    <RotateCcw className="size-3.5" /> Roll back
-                  </button>
+                  <Button variant="outline" size="sm" type="button" disabled={busyAction !== null} onClick={() => void doRollback()}>
+                    <RotateCcw /> Roll back
+                  </Button>
                 )}
                 {app.kind === 'local' && (
-                  <button type="button" disabled={busyAction !== null} onClick={() => setShowPublish(true)}
-                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50">
-                    <UploadCloud className="size-3.5" /> {app.publish ? 'Publish update' : 'Publish'}
-                  </button>
+                  <Button variant="outline" size="sm" type="button" disabled={busyAction !== null} onClick={() => setShowPublish(true)}>
+                    <UploadCloud /> {app.publish ? 'Publish update' : 'Publish'}
+                  </Button>
                 )}
                 {app.kind === 'installed' ? (
-                  <button type="button" disabled={busyAction !== null} onClick={() => void doUninstall()}
-                    className="flex items-center gap-1.5 rounded-md border border-destructive/40 px-2.5 py-1 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
-                    <Trash2 className="size-3.5" /> Uninstall
-                  </button>
+                  <Button variant="destructive-ghost" size="sm" type="button" disabled={busyAction !== null} onClick={() => void doUninstall()}>
+                    <Trash2 /> Uninstall
+                  </Button>
                 ) : (
-                  <button type="button" disabled={busyAction !== null} onClick={() => void doDelete()}
-                    className="flex items-center gap-1.5 rounded-md border border-destructive/40 px-2.5 py-1 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
-                    <Trash2 className="size-3.5" /> Delete
-                  </button>
+                  <Button variant="destructive-ghost" size="sm" type="button" disabled={busyAction !== null} onClick={() => void doDelete()}>
+                    <Trash2 /> Delete
+                  </Button>
                 )}
               </div>
             </section>
@@ -251,38 +256,36 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
               {agents.length === 0 ? (
                 <p className="text-muted-foreground">No bundled agents.</p>
               ) : agents.map((a) => (
-                <div key={a.slug} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
+                <Card key={a.slug} size="sm" className="flex items-center gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-base font-medium">{a.name}</div>
                     <div className="truncate text-sm text-muted-foreground">
                       {a.lastRunError ? `Failed: ${a.lastRunError}` : a.lastRunAt ? `Last run ${new Date(a.lastRunAt).toLocaleString()}` : 'Never run'}
                     </div>
                   </div>
-                  <button
+                  <IconButton
+                    label="Run now"
                     type="button"
-                    title="Run now"
+                    tooltip="Run now"
                     onClick={() => void runAgent(a.slug)}
-                    className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
                     <Play className="size-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={a.active}
-                    onClick={() => void toggleAgent(a.slug, !a.active)}
-                    className={`relative h-5 w-9 rounded-full transition ${a.active ? 'bg-primary' : 'bg-muted'}`}
-                  >
-                    <span className={`absolute top-0.5 size-4 rounded-full bg-background shadow-sm transition-all ${a.active ? 'left-[18px]' : 'left-0.5'}`} />
-                  </button>
-                </div>
+                  </IconButton>
+                  <Switch
+                    aria-label={`${a.name} active`}
+                    checked={a.active}
+                    onCheckedChange={(on) => void toggleAgent(a.slug, on)}
+                  />
+                </Card>
               ))}
             </section>
 
             {readme && (
               <section className="space-y-1.5">
                 <div className="text-sm text-muted-foreground">README</div>
-                <pre className="whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-3 text-sm leading-relaxed">{readme}</pre>
+                <Card asChild variant="soft" size="sm">
+                  <pre className="whitespace-pre-wrap text-sm leading-relaxed">{readme}</pre>
+                </Card>
               </section>
             )}
           </div>

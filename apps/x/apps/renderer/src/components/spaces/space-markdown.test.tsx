@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
 import type { spaces } from '@x/shared'
 import { AttachmentColumn, BlobImage, SpaceAssetsProvider, SpaceMarkdown, SpaceNavProvider, SpaceRefsProvider } from './space-markdown'
 import { SpaceMembersProvider, SpaceProfilesProvider } from './member-text'
@@ -136,7 +138,7 @@ describe('External link gate', () => {
         const dialog = screen.getByRole('dialog')
         expect(within(dialog).getByText(`https://${tunnel}/session/abcdef`)).toBeVisible()
         const trust = within(dialog).getByRole('button', { name: `Trust ${tunnel}` })
-        expect(trust).toHaveAttribute('title', tunnel)
+        expect(trust).toHaveAttribute('aria-description', tunnel)
         expect(trust.textContent).not.toContain(tunnel)
         expect(trust.textContent).toMatch(/^Trust ….*\.ngrok-free\.app$/)
         // Enter on a warning must not mean "trust this domain forever".
@@ -446,7 +448,7 @@ describe('Space file links', () => {
     it('opens a canonical /a/<assetId> link to this space by id, titled with the file\u2019s current path', async () => {
         const { onOpenFile } = mount(`see [the decision](${assetWireUrl(refs, ASSET)})`)
         const link = await screen.findByRole('button', { name: 'the decision' })
-        expect(link).toHaveAttribute('title', 'decisions/sso.md')
+        expect(link).toHaveAttribute('aria-description', 'decisions/sso.md')
         fireEvent.click(link)
         expect(onOpenFile).toHaveBeenCalledWith(ASSET)
     })
@@ -491,7 +493,7 @@ describe('Space file links', () => {
 vi.mock('@/components/mermaid-renderer', () => ({ MermaidRenderer: ({ source }: { source: string }) => <svg data-testid="diagram"><title>{source}</title></svg> }))
 
 describe('Spaces mermaid block', () => {
-    beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }) })
+    beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} }) })
     afterEach(() => { vi.unstubAllGlobals() })
     it('draws a mermaid fence in its own frame and expands it in an app-wide dialog', async () => {
         render(<SpaceRefsProvider refs={refs}><SpaceMarkdown body={'Flow:\n\n```mermaid\ngraph TD\n  A --> B\n```\n\n```ts\nconst x = 1\n```'} /></SpaceRefsProvider>)
@@ -504,5 +506,18 @@ describe('Spaces mermaid block', () => {
         const dialog = await screen.findByRole('dialog')
         expect(within(dialog).getByTestId('diagram')).toBeInTheDocument()
         expect(within(dialog).getByRole('button', { name: 'Zoom in' })).toBeInTheDocument()
+    })
+})
+
+describe('Message body first paint', () => {
+    // 2026-12-12: streaming mode committed empty and filled in a later transition,
+    // so a thread opened on blank rows. Testing Library's render flushes
+    // transitions, so this looks at the first commit itself.
+    it('has its text in the first commit', () => {
+        const el = document.createElement('div')
+        const root = createRoot(el)
+        flushSync(() => root.render(<SpaceMarkdown body="Hello **Arjun**, this is a message" />))
+        expect(el.textContent).toContain('Hello Arjun, this is a message')
+        root.unmount()
     })
 })

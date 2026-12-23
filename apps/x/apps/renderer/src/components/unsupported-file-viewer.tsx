@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ExternalLinkIcon, FileIcon, FileTextIcon, Loader2Icon } from 'lucide-react'
+import { ExternalLinkIcon, FileIcon, FileTextIcon } from 'lucide-react'
+import { Button, TextButton } from '@/components/kit/button'
+import { LoadingState, PaneHeader } from '@/components/kit/page'
 
 const TEXT_FALLBACK_MAX_BYTES = 1 * 1024 * 1024 // 1 MB
 
@@ -76,9 +78,7 @@ export function UnsupportedFileViewer({ path }: UnsupportedFileViewerProps) {
 
   if (state.kind === 'loading') {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Loader2Icon className="size-6 animate-spin" />
-      </div>
+      <LoadingState align="center" label="Loading file…" className="h-full w-full justify-center" />
     )
   }
 
@@ -95,16 +95,15 @@ export function UnsupportedFileViewer({ path }: UnsupportedFileViewerProps) {
   if (textContent !== null) {
     return (
       <div className="flex h-full w-full flex-col">
-        <div className="rowboat-header flex shrink-0 items-center justify-between border-b border-border bg-muted/30 px-4 text-sm text-muted-foreground">
+        <PaneHeader className="justify-between bg-muted/30 text-sm text-muted-foreground">
           <span className="truncate">{basename(path)} · plain text view</span>
-          <button
-            type="button"
+          <TextButton
+            variant="link"
             onClick={() => setTextContent(null)}
-            className="text-foreground hover:underline"
           >
             Hide
-          </button>
-        </div>
+          </TextButton>
+        </PaneHeader>
         <div className="flex-1 overflow-auto p-4">
           <pre className="text-base font-mono text-foreground whitespace-pre-wrap">{textContent}</pre>
         </div>
@@ -123,25 +122,25 @@ export function UnsupportedFileViewer({ path }: UnsupportedFileViewerProps) {
       </p>
       <p className="max-w-md text-sm">No in-app preview for this file type.</p>
       <div className="flex items-center gap-2">
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => {
             void window.ipc.invoke('shell:openPath', { path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system
-        </button>
+        </Button>
         {state.canShowAsText && (
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => void loadAsText()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
           >
-            <FileTextIcon className="size-3.5" />
+            <FileTextIcon />
             Show as plain text
-          </button>
+          </Button>
         )}
       </div>
     </div>

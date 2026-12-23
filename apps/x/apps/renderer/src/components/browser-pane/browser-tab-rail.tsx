@@ -1,11 +1,15 @@
 import { useState } from 'react'
-import { Copy, Globe, Loader2, PanelLeftClose, Plus, X } from 'lucide-react'
+import { Copy, Globe, PanelLeftClose, Plus, X } from 'lucide-react'
 
 import type { BrowserTabState } from '@x/shared/dist/browser-control.js'
 
 import { cn } from '@/lib/utils'
-import { toast } from '@/lib/toast'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { Count } from '@/components/kit/badge'
+import { IconButton, RowButton } from '@/components/kit/button'
+import { PaneHeader, Spinner } from '@/components/kit/page'
+import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
+import { toast } from '@/components/kit/toast'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 
 // The browser's edge rail: vertical tabs, following the Spaces rail pattern
 // (spaces/space-rail.tsx) — a plain sticky sidebar that collapses to a 28px
@@ -39,7 +43,7 @@ export const getBrowserTabTitle = (tab: BrowserTabState) => {
 function TabFavicon({ tab, className }: { tab: BrowserTabState; className?: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   if (tab.loading) {
-    return <Loader2 className={cn('size-4 shrink-0 animate-spin text-muted-foreground', className)} />
+    return <Spinner size="md" className={cn('text-muted-foreground', className)} />
   }
   const src = tab.favicon
   if (src && src !== failedSrc) {
@@ -81,9 +85,9 @@ export function BrowserTabRail({
   const copyUrl = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url)
-      toast('URL copied', 'success')
+      toast.success('URL copied')
     } catch {
-      toast('Could not copy URL', 'error')
+      toast.error('Could not copy URL')
     }
   }
   return (
@@ -99,11 +103,11 @@ export function BrowserTabRail({
       {!open ? (
         // The collapsed edge strip: click to reopen. Deliberately not
         // hover-triggered — the rail appears only on an explicit act.
-        <button
+        <RowButton
           type="button"
           onClick={onTogglePin}
           title="Show tabs"
-          className="flex flex-1 flex-col items-center gap-2.5 py-3.5 hover:bg-accent/50"
+          className="flex flex-1 flex-col items-center gap-2.5 py-3.5"
         >
           {tabs.slice(0, STRIP_FAVICON_PREVIEW).map((tab) => (
             <span
@@ -118,69 +122,61 @@ export function BrowserTabRail({
           ))}
           <div className="w-px flex-1 bg-border/70" />
           {tabs.length > 0 && (
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-2xs font-semibold text-background tabular-nums">
-              {tabs.length}
-            </span>
+            <Count value={tabs.length} max={999} />
           )}
-        </button>
+        </RowButton>
       ) : (
         // Inner content is fixed at the open width so rows don't reflow mid-slide.
         <div className="flex h-full w-[240px] flex-col">
-          <div className="rowboat-header flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1.5">
+          <PaneHeader className="gap-1 pl-3 pr-1.5">
             <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Tabs</span>
-            <button
+            <IconButton
               type="button"
+              size="sm"
               onClick={onNewTab}
-              title="New tab"
-              aria-label="New browser tab"
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              tooltip="New tab"
+              label="New browser tab"
             >
-              <Plus className="size-3.5" />
-            </button>
-            <button
+              <Plus />
+            </IconButton>
+            <IconButton
               type="button"
+              size="sm"
               onClick={onTogglePin}
-              title="Collapse — reopen from the edge strip"
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              tooltip="Collapse — reopen from the edge strip"
+              label="Collapse — reopen from the edge strip"
             >
-              <PanelLeftClose className="size-3.5" />
-            </button>
-          </div>
+              <PanelLeftClose />
+            </IconButton>
+          </PaneHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
+            {/* A kit list (2026-12-10, "pages look the same"): the close button is a
+                button of its own, reached from the keyboard, where it was a span with
+                role="button" inside the tab's button. */}
+            <List variant="plain" aria-label="Tabs">
             {tabs.map((tab) => {
               const title = getBrowserTabTitle(tab)
               return (
                 <ContextMenu key={tab.id}>
                   <ContextMenuTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={() => onSwitchTab(tab.id)}
-                      title={title}
-                      className={cn(
-                        'group/tab flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm',
-                        tab.id === activeTabId
-                          ? 'bg-selected font-medium text-foreground'
-                          : 'text-foreground/90 hover:bg-accent',
-                      )}
-                    >
-                      <TabFavicon tab={tab} />
-                      <span className="min-w-0 flex-1 truncate">{title}</span>
+                    <ListRow size="sm" selected={tab.id === activeTabId} title={title} className="h-8 shrink-0 gap-2 py-0 text-sm">
+                      <ListRowTarget
+                        onClick={() => onSwitchTab(tab.id)}
+                        className={cn('flex min-w-0 flex-1 items-center gap-2', tab.id === activeTabId ? 'font-medium text-foreground' : 'text-foreground')}
+                      >
+                        <TabFavicon tab={tab} />
+                        <span className="min-w-0 flex-1 truncate">{title}</span>
+                      </ListRowTarget>
                       {/* Main refuses to close the last tab, so don't offer it (same as the old strip). */}
                       {tabs.length > 1 && (
-                        <span
-                          role="button"
-                          aria-label="Close tab"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onCloseTab(tab.id)
-                          }}
-                          className="flex shrink-0 items-center justify-center rounded-sm p-0.5 opacity-0 transition-all group-hover/tab:opacity-60 hover:opacity-100! hover:bg-selected"
-                        >
-                          <X className="size-3" />
-                        </span>
+                        <ListRowActions reveal>
+                          <IconButton type="button" size="xs" label="Close tab" onClick={() => onCloseTab(tab.id)}>
+                            <X className="size-3" />
+                          </IconButton>
+                        </ListRowActions>
                       )}
-                    </button>
+                    </ListRow>
                   </ContextMenuTrigger>
                   <ContextMenuContent>
                     <ContextMenuItem onSelect={() => onReloadTab(tab.id)}>Reload</ContextMenuItem>
@@ -202,14 +198,15 @@ export function BrowserTabRail({
                 </ContextMenu>
               )
             })}
-            <button
+            </List>
+            <RowButton
               type="button"
               onClick={onNewTab}
-              className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+              className="flex h-8 shrink-0 items-center gap-2 px-2 text-sm text-muted-foreground"
             >
               <Plus className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">New tab</span>
-            </button>
+            </RowButton>
           </div>
         </div>
       )}

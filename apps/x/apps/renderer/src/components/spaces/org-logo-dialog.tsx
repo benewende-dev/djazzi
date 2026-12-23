@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Button } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { OrgMonogram } from '@/components/spaces/atoms'
 import { setOrgLogoUrl, useOrgLogo, useOrgLogoUrl } from '@/hooks/use-org-logo'
 import { ImageCropDialog } from './image-crop-dialog'
@@ -46,7 +46,7 @@ export function OrgLogoDialog({ org, onClose }: { org: { id: string; name: strin
     const preview = next === null ? undefined : next?.preview ?? current
     const busy = saving || cropping !== undefined
     return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent>
             <DialogHeader><DialogTitle>Organization logo</DialogTitle><DialogDescription>Everyone in {org.name} sees this.</DialogDescription></DialogHeader>
             {error && <p role="alert" className="text-base text-destructive">{error}</p>}
             <fieldset disabled={busy} className="flex items-center gap-4 disabled:opacity-60">

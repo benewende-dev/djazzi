@@ -1,15 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, Clock, Folder, KeyRound, LayoutDashboard, ListChecks, Loader2, ScrollText, SlidersHorizontal, Sparkles, SquareTerminal, Terminal } from 'lucide-react'
+import { Bell, Clock, Folder, KeyRound, LayoutDashboard, ListChecks, ScrollText, SlidersHorizontal, Sparkles, SquareTerminal, Terminal } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Checkbox, Input, NativeSelect } from '@/components/kit/input'
 import { CommandsScreen, EnvScreen, FilesScreen, LogsScreen, MachineBlock, SizeBlock, SkillsScreen, TriggersScreen } from '@/components/spaces/agent-hosting'
 import { HOME, useHostingState, type HostingState } from '@/components/spaces/agent-hosting-state'
 import { TerminalScreen } from '@/components/spaces/agent-terminal'
 import { ChatGptSignIn } from '@/components/spaces/agent-sign-in'
 import { AccessChoice } from '@/components/spaces/agent-access'
 import { ConnectAgent, CopyField } from '@/components/spaces/agent-setup'
-import { AgentTabs, ConfirmButton, Empty, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
+import { AgentTabs, ConfirmButton, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
 import { refreshAgentCapabilities } from '@/hooks/use-space-invocations'
 import { refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
 import { LocalAgentSection } from '@/components/spaces/local-agent'
@@ -17,7 +18,8 @@ import { PersonalitySection } from '@/components/spaces/agent-personality'
 import { SuperAgentSection } from '@/components/spaces/agent-super'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, LLM_PROVIDER_INFO, LLM_PROVIDERS_FOR_KIND, LOCAL_CONNECTION, PLATFORMS, setupFor } from '@/lib/agent-kinds'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
+import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // One agent's page in the Agents dialog (2026-10-01; tabs 2026-10-27): a rail
 // of tabs down the left, one per job. Overview has its keys and the defaults
@@ -97,7 +99,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
             // The key is shown once, in the setup steps.
             if (!hosting) setTab('setup')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create a key', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create a key')
         } finally {
             setBusy(false)
         }
@@ -108,10 +110,10 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
         setBusy(true)
         try {
             await window.ipc.invoke('spaces:revokeAgentKey', { orgId: org.id, agentId: agent.id, keyId })
-            toast('Key revoked', 'success')
+            toast.success('Key revoked')
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not revoke the key', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not revoke the key')
         } finally {
             setBusy(false)
         }
@@ -164,13 +166,13 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                             action={
                                 mine && !isLocal && (
                                     <Button size="sm" variant="outline" disabled={busy} onClick={() => void newKey()}>
-                                        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <KeyRound className="size-3.5" />} New key
+                                        {busy ? <Spinner size="sm" /> : <KeyRound className="size-3.5" />} New key
                                     </Button>
                                 )
                             }
                         />
                         {live.length === 0 ? (
-                            <Empty>No active keys.</Empty>
+                            <EmptyState size="sm" title="No active keys" />
                         ) : (
                             <Rows label="Keys">
                                 {live.map((k) => (
@@ -178,7 +180,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                                         <span className="min-w-0 flex-1 truncate text-muted-foreground">
                                             Key made {when(k.createdAt)} · last used {when(k.lastUsedAt)}
                                         </span>
-                                        {canManage && <ConfirmButton look="text" label="Revoke" confirmLabel="Confirm revoke" busy={busy} onConfirm={() => void revoke(k.id)} />}
+                                        {canManage && <ConfirmButton look="text" label="Revoke" question="Revoke this key?" description="Anything using it stops working at once." busy={busy} onConfirm={() => void revoke(k.id)} />}
                                     </Row>
                                 ))}
                             </Rows>
@@ -214,7 +216,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                             mine &&
                             !secret && (
                                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void newKey()}>
-                                    {busy ? <Loader2 className="size-3.5 animate-spin" /> : <KeyRound className="size-3.5" />} New key
+                                    {busy ? <Spinner size="sm" /> : <KeyRound className="size-3.5" />} New key
                                 </Button>
                             )
                         }
@@ -233,7 +235,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                   const found = await window.ipc.invoke('spaces:checkHostingSignIn', { orgId: org.id, agentId: agent.id })
                   if (found.signedIn) {
                       hostingState.setSpend(undefined)
-                      toast(onPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`, 'success')
+                      toast.success(onPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`)
                       await onChanged()
                   }
                   return found.signedIn
@@ -265,9 +267,9 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
             // Pickers read the roster: someone else's personal agent leaves them, a channel one comes back.
             refreshOrgRoster(orgId)
             await onChanged()
-            toast(next ? `${agent.displayName} is now personal` : `${agent.displayName} is now a channel agent`, 'success')
+            toast.success(next ? `${agent.displayName} is now personal` : `${agent.displayName} is now a channel agent`)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not change who can use it', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not change who can use it')
         } finally {
             setBusy(false)
         }
@@ -284,7 +286,7 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
     }
     return (
         <div className="flex flex-col gap-0.5">
-            <h3 className="text-base font-semibold text-foreground">Who can use it</h3>
+            <SectionTitle as="h3" size="sm">Who can use it</SectionTitle>
             <p className="text-sm leading-snug text-muted-foreground">
                 {personal ? 'Personal: only its owner can mention it or DM it. You see it and its replies.' : 'Channel: anyone who shares a space with it can mention it or DM it.'}
             </p>
@@ -362,7 +364,7 @@ function HostingOverview({ orgId, agent, hosting, canManage, state, onChanged }:
                 {hosting.status === 'ready' && canManage && <MachineBlock orgId={orgId} agentId={agent.id} state={state} />}
                 {hosting.status === 'ready' && canManage && hosting.billed && <SizeBlock orgId={orgId} agentId={agent.id} />}
                 <p role="status" className={`text-xs ${hosting.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
-                    {moving && <Loader2 className="mr-1 inline size-3 animate-spin align-[-2px]" />}
+                    {moving && <Spinner size="xs" className="mr-1 inline align-[-2px]" />}
                     {hostingLine(hosting)}
                 </p>
             </div>
@@ -414,10 +416,10 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             setApiKey('')
             setEditing(false)
             state.setSpend(undefined)
-            toast(`${agent.displayName} now runs on your ${info.label} key`, 'success')
+            toast.success(`${agent.displayName} now runs on your ${info.label} key`)
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not save the key', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not save the key')
         } finally {
             setBusy(false)
         }
@@ -433,7 +435,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             onSignedIn={async (wasOnPlan) => {
                 state.setSpend(undefined)
                 // Already on the plan: Harbor set the VM up again all the same, so a newer setup reaches it.
-                toast(wasOnPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`, 'success')
+                toast.success(wasOnPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`)
                 await onChanged()
             }}
         />
@@ -444,21 +446,21 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
         <FormCard title={llm && !plan ? 'Replace the key' : 'Your API key'} onSubmit={() => void save()}>
             <div className="flex flex-wrap items-center gap-1.5">
                 {providers.length > 1 ? (
-                    <select aria-label="Provider" value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as spaces.LlmProvider)} className="h-8 rounded-md border border-border bg-background px-2 text-sm">
+                    <NativeSelect aria-label="Provider" value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as spaces.LlmProvider)} size="md">
                         {providers.map((p) => (
                             <option key={p} value={p}>{LLM_PROVIDER_INFO[p].label}</option>
                         ))}
-                    </select>
+                    </NativeSelect>
                 ) : (
                     <span className="text-sm text-foreground">{info.label}</span>
                 )}
-                <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label="API key" className="h-8 min-w-0 flex-1 basis-48 font-mono text-sm" autoComplete="off" autoFocus />
-                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Model, e.g. ${info.modelPlaceholder}`} aria-label="Model" className="h-8 w-52 font-mono text-sm" />
+                <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label="API key" size="md" className="min-w-0 flex-1 basis-48 font-mono" autoComplete="off" autoFocus />
+                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Model, e.g. ${info.modelPlaceholder}`} aria-label="Model" size="md" className="w-52 font-mono" />
                 <Button type="submit" size="sm" disabled={apiKey.trim().length < 8 || busy}>
-                    {busy && <Loader2 className="size-3.5 animate-spin" />}
+                    {busy && <Spinner size="sm" />}
                     Use this key
                 </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(false), setApiKey(''))}>
+                <Button type="button" size="sm" variant="outline" onClick={() => (setEditing(false), setApiKey(''))}>
                     Cancel
                 </Button>
             </div>
@@ -472,7 +474,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     if (hosting.funding === 'own') {
         return (
             <div role="group" aria-label="Model access" className="flex flex-col gap-2">
-                <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3 ${llm ? 'border-border' : 'border-destructive/40 bg-destructive/5'}`}>
+                <Card size="sm" tone={llm ? 'none' : 'danger'} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div className="min-w-0 flex-1 basis-56">
                         <p className="text-base font-semibold text-foreground">
                             {plan ? 'Runs on your ChatGPT plan' : llm ? `Runs on your ${LLM_PROVIDER_INFO[llm.provider].label} key${llm.keyHint ? ` ${llm.keyHint}` : ''}` : 'No model access'}
@@ -495,7 +497,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     )}
                     {canManage && !editing && plan && ready && <SignOutButton orgId={orgId} agent={agent} onChanged={onChanged} />}
                     {!canManage && !llm && <Tag tone="warn">owner needed</Tag>}
-                </div>
+                </Card>
                 {form}
             </div>
         )
@@ -504,7 +506,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     if (hosting.funding === 'credits') {
         return (
             <div role="group" aria-label="Model access" className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border p-3">
+                <Card size="sm" className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div className="min-w-0 flex-1 basis-56">
                         <p className="text-base font-semibold text-foreground">Runs on your Rowboat credits</p>
                         <p className="text-xs text-muted-foreground">
@@ -516,7 +518,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                             <KeyRound className="size-3.5" /> Use your own key
                         </Button>
                     )}
-                </div>
+                </Card>
                 {form}
             </div>
         )
@@ -526,7 +528,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     const pct = spend && limit ? Math.min(100, Math.round((spend.spentCents / limit) * 100)) : undefined
     return (
         <div role="group" aria-label="Model access" className="flex flex-col gap-2">
-            <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3 ${closed ? 'border-destructive/40 bg-destructive/5' : 'border-border'}`}>
+            <Card size="sm" tone={closed ? 'danger' : 'none'} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <div className="min-w-0 flex-1 basis-56">
                     <p className="text-base font-semibold text-foreground">{closed === 'exhausted' ? 'Trial credit used up' : closed === 'expired' ? 'Trial ended' : "On Rowboat's trial credit"}</p>
                     <p className="text-xs text-muted-foreground">
@@ -547,7 +549,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     </Button>
                 )}
                 {!canManage && closed && <Tag tone="warn">owner needed</Tag>}
-            </div>
+            </Card>
             {form}
         </div>
     )
@@ -561,15 +563,15 @@ function SignOutButton({ orgId, agent, onChanged }: { orgId: string; agent: spac
         setBusy(true)
         try {
             await window.ipc.invoke('spaces:revokeHostingSignIn', { orgId, agentId: agent.id })
-            toast(`${agent.displayName} is signed out of ChatGPT`, 'success')
+            toast.success(`${agent.displayName} is signed out of ChatGPT`)
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not sign out', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not sign out')
         } finally {
             setBusy(false)
         }
     }
-    return <ConfirmButton label="Sign out" confirmLabel="Confirm sign out" busy={busy} onConfirm={() => void signOut()} />
+    return <ConfirmButton label="Sign out" question={`Sign ${agent.displayName} out of ChatGPT?`} description="It answers nothing until it has an API key or is signed in again." busy={busy} onConfirm={() => void signOut()} />
 }
 
 /**
@@ -603,9 +605,9 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
             const { defaults } = await window.ipc.invoke('spaces:setAgentOptionDefaults', { orgId, agentId: agent.id, defaults: next })
             setState({ ...state, defaults })
             void refreshAgentCapabilities(orgId, agent.id)
-            toast('Default saved', 'success')
+            toast.success('Default saved')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not save the default', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not save the default')
         } finally {
             setSaving(false)
         }
@@ -622,29 +624,28 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
                     option.type === 'select' ? (
                         <label key={option.key} className="flex items-center justify-between gap-3 text-sm">
                             <span className="text-foreground">{option.label}</span>
-                            <select
+                            <NativeSelect
                                 aria-label={`Default ${option.label}`}
                                 value={String(state.defaults[option.key] ?? '')}
                                 disabled={!canEdit || saving}
                                 onChange={(e) => void save(option.key, e.target.value)}
-                                className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-sm disabled:opacity-60"
+                                size="md"
+                                className="max-w-[16rem]"
                             >
                                 <option value="">No default (ask)</option>
                                 {option.choices.map((choice) => (
                                     <option key={choice.id} value={choice.id}>{choice.label}</option>
                                 ))}
-                            </select>
+                            </NativeSelect>
                         </label>
                     ) : (
                         <label key={option.key} className="flex items-center justify-between gap-3 text-sm">
                             <span className="text-foreground">{option.label}</span>
-                            <input
-                                type="checkbox"
+                            <Checkbox
                                 aria-label={`${option.label} by default`}
                                 checked={state.defaults[option.key] === true}
                                 disabled={!canEdit || saving}
                                 onChange={(e) => void save(option.key, e.target.checked ? true : undefined)}
-                                className="size-4 accent-foreground disabled:opacity-60"
                             />
                         </label>
                     ),
@@ -678,10 +679,10 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
         try {
             await window.ipc.invoke('spaces:clearAgentHook', { orgId: org.id, agentId: agent.id })
             onUrl(null)
-            toast('Alerts turned off', 'success')
+            toast.success('Alerts turned off')
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not turn alerts off', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not turn alerts off')
         } finally {
             setClearing(false)
         }
@@ -697,7 +698,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
             onUrl(result.url)
             await onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not set up alerts', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not set up alerts')
         } finally {
             setBusy(false)
         }
@@ -714,23 +715,24 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
             {url && <CopyField value={{ label: 'URL', text: url, secret: true }} />}
             {canSet && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <select
+                    <NativeSelect
                         aria-label="Space for alerts"
                         value={spaceId}
                         disabled={busy}
                         onChange={(e) => setSpaceId(e.target.value)}
-                        className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-sm disabled:opacity-60"
+                        size="md"
+                        className="max-w-[16rem]"
                     >
                         <option value="">Pick a space {agent.displayName} is in</option>
                         {org.spaces.map((s) => (
                             <option key={s.id} value={s.id}>#{s.name}</option>
                         ))}
-                    </select>
+                    </NativeSelect>
                     <Button size="sm" disabled={!spaceId || busy} onClick={() => void set()}>
-                        {busy && <Loader2 className="size-3 animate-spin" />}
+                        {busy && <Spinner size="xs" />}
                         {hook ? 'New address' : 'Get address'}
                     </Button>
-                    {hook && <ConfirmButton label="Turn alerts off" confirmLabel="Confirm turn off" busy={clearing} onConfirm={() => void clear()} />}
+                    {hook && <ConfirmButton label="Turn alerts off" question="Turn alerts off?" description="The address stops working. A new one can be made later." busy={clearing} onConfirm={() => void clear()} />}
                 </div>
             )}
         </>
@@ -757,7 +759,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
             await window.ipc.invoke('spaces:setAgentCredential', { orgId, agentId: agent.id, secret: secret.trim() })
             setEditing(false)
             setSecret('')
-            toast(`${platform} key replaced`, 'success')
+            toast.success(`${platform} key replaced`)
             await onReplaced()
         } catch (err) {
             setError(err instanceof Error ? err.message : `Could not replace the ${platform} key`)
@@ -773,9 +775,9 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                     {credential.rejectedAt && <span className="text-destructive"> · Key rejected: replace it to bring the agent back</span>}
                 </span>
                 {canReplace && !editing && (
-                    <button type="button" onClick={() => setEditing(true)} className="shrink-0 rounded-xs px-1.5 py-0.5 hover:bg-accent hover:text-foreground">
+                    <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
                         Replace
-                    </button>
+                    </Button>
                 )}
             </div>
             {editing && (
@@ -792,14 +794,14 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         onChange={(e) => setSecret(e.target.value)}
                         placeholder={`New ${platform} key`}
                         aria-label={`New ${platform} key`}
-                        className="h-7 text-sm"
+                        size="sm"
                         autoFocus
                     />
-                    <Button type="submit" size="sm" className="h-7" disabled={!secret.trim() || saving}>
-                        {saving && <Loader2 className="size-3 animate-spin" />}
+                    <Button type="submit" size="sm" disabled={!secret.trim() || saving}>
+                        {saving && <Spinner size="xs" />}
                         Save
                     </Button>
-                    <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => (setEditing(false), setSecret(''), setError(null))}>
+                    <Button type="button" size="sm" variant="outline" onClick={() => (setEditing(false), setSecret(''), setError(null))}>
                         Cancel
                     </Button>
                 </form>

@@ -1,16 +1,18 @@
-import { Skeleton } from '@/components/ui/skeleton'
+import { Skeleton } from '@/components/kit/skeleton'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Loader2, MoreHorizontal } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { MoreHorizontal } from 'lucide-react'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Input } from '@/components/kit/input'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { refreshSpacesAccountState, refreshSpacesOrgs, useSpacesAccountState } from '@/hooks/use-spaces'
 import { consumeServerDialog, subscribeServerDialog, type ServerDialogRequest } from '@/lib/server-dialog'
-import { toast } from '@/lib/toast'
+import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { listNames } from '@/lib/spaces-invites'
+import { Spinner } from '@/components/kit/page'
 
 // The server dialogs, one host for the whole app (lib/server-dialog.ts is
 // how anything opens one). Two intents, two dialogs: CREATE a server, or
@@ -96,7 +98,7 @@ function Shell({ title, description, children, footerLeft, footerRight, onClose 
     return (
         <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
             {/* Without a description, clear the aria link so Radix doesn't point at an element that isn't there. */}
-            <DialogContent className="max-w-md" {...(description ? {} : { 'aria-describedby': undefined })}>
+            <DialogContent {...(description ? {} : { 'aria-describedby': undefined })}>
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                     {description && <DialogDescription>{description}</DialogDescription>}
@@ -113,9 +115,9 @@ function Shell({ title, description, children, footerLeft, footerRight, onClose 
 
 function FooterLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
     return (
-        <button type="button" onClick={onClick} className="truncate text-sm text-muted-foreground hover:text-foreground hover:underline">
+        <TextButton variant="muted" onClick={onClick} className="truncate text-sm">
             {children}
-        </button>
+        </TextButton>
     )
 }
 
@@ -125,7 +127,7 @@ function FooterLink({ onClick, children }: { onClick: () => void; children: Reac
 function BrowserWait() {
     return (
         <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Loader2 className="size-3 animate-spin" /> {LOCAL_RUNTIME ? 'Waiting for the browser sign-in…' : 'Taking you to sign in…'}
+            <Spinner size="xs" /> {LOCAL_RUNTIME ? 'Waiting for the browser sign-in…' : 'Taking you to sign in…'}
         </div>
     )
 }
@@ -160,13 +162,13 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
             if (orgs.length > 0) {
                 // Signing in surfaced the servers they already belong to — that
                 // is the outcome; creating another can wait.
-                toast(`Signed in — ${orgs.length} ${orgs.length === 1 ? 'server' : 'servers'} ready`, 'success')
+                toast.success(`Signed in — ${orgs.length} ${orgs.length === 1 ? 'server' : 'servers'} ready`)
                 onDone(orgs[0].id)
             } else {
-                toast('Signed in to Rowboat', 'success')
+                toast.success('Signed in to Rowboat')
             }
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
+            toast.error(err instanceof Error ? err.message : 'Sign-in failed')
         } finally {
             setBusy(null)
         }
@@ -178,10 +180,10 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
         try {
             const { org } = await window.ipc.invoke('spaces:createOrg', { name: name.trim() })
             analytics.spacesServerCreated()
-            toast(`Created ${org.name} — you're the admin`, 'success')
+            toast.success(`Created ${org.name} — you're the admin`)
             onDone(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create the server', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not create the server')
         } finally {
             setBusy(null)
         }
@@ -196,14 +198,14 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
             footerLeft={<FooterLink onClick={onJoinInstead}>Have an invite? Join a server</FooterLink>}
             footerRight={
                 <>
-                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
                     {needsSignIn ? (
                         <Button onClick={() => void signIn()} disabled={busy !== null}>
-                            {busy === 'signin' && <Loader2 className="size-3.5 mr-1 animate-spin" />} Sign in with Rowboat
+                            {busy === 'signin' && <Spinner size="sm" className="mr-1" />} Sign in with Rowboat
                         </Button>
                     ) : (
                         <Button onClick={() => void create()} disabled={busy !== null || !name.trim() || !apexDomain}>
-                            {busy === 'create' && <Loader2 className="size-3.5 mr-1 animate-spin" />} Create
+                            {busy === 'create' && <Spinner size="sm" className="mr-1" />} Create
                         </Button>
                     )}
                 </>
@@ -271,10 +273,10 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                 setPreview({ org: resolved.org.name, spaces: (resolved.spaces ?? []).map((s) => s.name), ...(resolved.invitedBy ? { invitedBy: resolved.invitedBy } : {}) })
                 return true
             }
-            toast(`This invite is ${resolved.state}`, 'error')
+            toast.error(`This invite is ${resolved.state}`)
             setEditing(true)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not resolve the invite', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not resolve the invite')
             setEditing(true)
         } finally {
             setResolving(false)
@@ -301,10 +303,10 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
         try {
             const { org, space } = await window.ipc.invoke('spaces:joinInvite', { url: target.trim() })
             analytics.spacesSpaceJoined('invite_link')
-            toast(space ? `Joined ${space.name} on ${org.name}` : `Joined ${org.name}`, 'success')
+            toast.success(space ? `Joined ${space.name} on ${org.name}` : `Joined ${org.name}`)
             onDone(org.id, space?.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not join', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not join')
         } finally {
             setBusy(false)
         }
@@ -321,13 +323,9 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                     {LOCAL_RUNTIME && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <button
-                                    type="button"
-                                    aria-label="More ways to join"
-                                    className="flex size-6 shrink-0 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
-                                >
-                                    <MoreHorizontal className="size-3.5" />
-                                </button>
+                                <IconButton size="sm" label="More ways to join">
+                                    <MoreHorizontal />
+                                </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start">
                                 <DropdownMenuItem onClick={onByAddress}>Add a server by address</DropdownMenuItem>
@@ -340,9 +338,9 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
             }
             footerRight={
                 <>
-                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void join()} disabled={busy || resolving || !url.trim()}>
-                        {busy && <Loader2 className="size-3.5 mr-1 animate-spin" />}
+                        {busy && <Spinner size="sm" className="mr-1" />}
                         {preview ? `Join ${preview.org}` : 'Join'}
                     </Button>
                 </>
@@ -364,7 +362,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
             ) : null}
             {/* The card (2026-11-09, the web app's look): the space or the person as the headline, who sent it beneath. */}
             {preview ? (
-                <div className="rounded-md border px-3 py-2.5 text-base">
+                <Card size="sm" className="text-base">
                     <div>
                         You’re invited to <span className="font-medium">{preview.org}</span>
                     </div>
@@ -372,12 +370,12 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                         <div className="text-sm text-muted-foreground">You’ll join {listNames(preview.spaces)}</div>
                     )}
                     {preview.invitedBy && <div className="text-sm text-muted-foreground">Invited by {preview.invitedBy}</div>}
-                </div>
+                </Card>
             ) : resolving ? (
-                <div className="flex items-center gap-3.5 rounded-xl border border-border bg-accent/30 p-4" aria-busy="true" aria-label="Checking the invite">
+                <Card variant="soft" className="flex items-center gap-3.5" aria-busy="true" aria-label="Checking the invite">
                     <Skeleton className="size-11 shrink-0 rounded-lg" />
                     <div className="flex min-w-0 flex-1 flex-col gap-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-56" /></div>
-                </div>
+                </Card>
             ) : null}
             {!editing && (
                 <FooterLink onClick={() => setEditing(true)}>Use a different link</FooterLink>
@@ -405,10 +403,10 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
         try {
             const { org } = await window.ipc.invoke('spaces:addOrgByAddress', { address: address.trim() })
             analytics.spacesSpaceJoined('server_address')
-            toast(`Signed into ${org.name}`, 'success')
+            toast.success(`Signed into ${org.name}`)
             onDone(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not add the server', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not add the server')
         } finally {
             setBusy(false)
         }
@@ -421,9 +419,9 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
             footerLeft={<FooterLink onClick={onBack}>Back</FooterLink>}
             footerRight={
                 <>
-                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void add()} disabled={busy || !address.trim()}>
-                        {busy && <Loader2 className="size-3.5 mr-1 animate-spin" />} Add
+                        {busy && <Spinner size="sm" className="mr-1" />} Add
                     </Button>
                 </>
             }
@@ -455,10 +453,10 @@ function DevServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onD
         try {
             const { org } = await window.ipc.invoke('spaces:addOrg', { baseUrl: baseUrl.trim(), memberId: memberId.trim() })
             analytics.spacesSpaceJoined('dev_server')
-            toast(`Signed into ${org.name} as ${org.memberId}`, 'success')
+            toast.success(`Signed into ${org.name} as ${org.memberId}`)
             onDone(org.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not reach the server', 'error')
+            toast.error(err instanceof Error ? err.message : 'Could not reach the server')
         } finally {
             setBusy(false)
         }
@@ -471,9 +469,9 @@ function DevServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onD
             footerLeft={<FooterLink onClick={onBack}>Back</FooterLink>}
             footerRight={
                 <>
-                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void add()} disabled={busy || !baseUrl.trim() || !memberId.trim()}>
-                        {busy && <Loader2 className="size-3.5 mr-1 animate-spin" />} Sign in
+                        {busy && <Spinner size="sm" className="mr-1" />} Sign in
                     </Button>
                 </>
             }

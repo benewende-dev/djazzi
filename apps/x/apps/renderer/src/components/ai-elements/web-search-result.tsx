@@ -4,15 +4,12 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import {
-  ChevronDownIcon,
-  GlobeIcon,
-  LoaderIcon,
-} from "lucide-react";
+} from "@/components/kit/collapsible";
+import { ChevronDownIcon, GlobeIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { quietRowContainerClass, quietRowGlyphSlotClass, quietRowTriggerClass } from "@/components/ai-elements/tool";
+import { Spinner } from '@/components/kit/page'
 
 interface WebSearchResultProps {
   query: string;
@@ -156,7 +153,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
         <img src={faviconUrl(domain)} alt="" className="size-3.5 shrink-0 rounded-sm bg-muted/60" />
         <span className="truncate">
           <span className="text-muted-foreground">{domain}</span>
-          <span className="text-muted-foreground/50"> &middot; </span>
+          <span className="text-ink-faint"> &middot; </span>
           <span>{result.title}</span>
         </span>
       </span>
@@ -181,6 +178,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
               />
             ))}
             {overflow > 0 && (
+              /* Exception (kit/badge): a favicon pile's overflow, drawn as one of its favicons. */
               <span className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground">
                 +{overflow}
               </span>
@@ -205,9 +203,9 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
           {status === "error" ? (
             <span className="size-1.5 rounded-full bg-destructive" />
           ) : phase === "searching" ? (
-            <LoaderIcon className="size-3 animate-spin text-muted-foreground" />
+            <Spinner size="xs" className="text-muted-foreground" />
           ) : (
-            <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-transform group-data-[state=open]/row:rotate-180" />
+            <ChevronDownIcon className="size-3 text-ink-faint transition-transform group-data-[state=open]/row:rotate-180" />
           )}
         </span>
         {/* Rolling header: clipped, fixed height so sliding lines stay contained */}
@@ -227,7 +225,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {phase === "settled" && domains.length > 0 && (
-            <span className="whitespace-nowrap text-muted-foreground/60 tabular-nums">
+            <span className="whitespace-nowrap text-muted-foreground tabular-nums">
               {domains.length} source{domains.length !== 1 ? "s" : ""}
             </span>
           )}
@@ -256,7 +254,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
                       e.preventDefault();
                       window.open(result.url, "_blank");
                     }}
-                    className="-mx-1.5 flex items-center justify-between gap-3 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-muted/50"
+                    className="-mx-1.5 flex items-center justify-between gap-3 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-accent"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <img
@@ -278,7 +276,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
           {/* Status — only while the search is still running. */}
           {isRunning && (
             <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <LoaderIcon className="size-3 animate-spin" />
+              <Spinner size="xs" />
               <span>Searching...</span>
             </div>
           )}

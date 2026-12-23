@@ -1,7 +1,9 @@
 import { Fragment, useState, type ReactNode } from 'react'
-import { Ban, Check, Clock, Loader2, ShieldAlert, X } from 'lucide-react'
+import { Ban, Check, Clock, ShieldAlert, X } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Input } from '@/components/kit/input'
 import { AgentsDialog } from '@/components/spaces/agents-dialog'
 import { useApprovalDecision } from '@/hooks/use-approval-decision'
 import { useOrgRoster } from '@/hooks/use-space-members'
@@ -9,6 +11,7 @@ import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { cn } from '@/lib/utils'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { argumentText, toolRunStalled } from '@/lib/spaces-connections'
+import { Spinner } from '@/components/kit/page'
 
 // An agent's approval card (spec §8 part 4, 2026-10-01): what it asks to do,
 // why, and one button per choice it offers. Any person who can see the card
@@ -65,12 +68,12 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
         <>
             {allows.map((choice, i) => (
                 <Button key={choice} size="sm" variant={i === 0 ? 'default' : 'outline'} disabled={busy !== null || !orgId} onClick={() => void decide(choice)}>
-                    {busy === choice && <Loader2 className="size-3.5 animate-spin" />}
+                    {busy === choice && <Spinner size="sm" />}
                     {LABELS[choice]}
                 </Button>
             ))}
             {canDeny && (
-                <Button size="sm" variant="outline" className="text-destructive" disabled={busy !== null || !orgId} onClick={() => setDenying(true)}>
+                <Button size="sm" variant="destructive-ghost" disabled={busy !== null || !orgId} onClick={() => setDenying(true)}>
                     Deny
                 </Button>
             )}
@@ -79,7 +82,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
     const choiceButtons = <div className="mt-3 flex flex-wrap items-center gap-2">{choices}</div>
 
     return (
-        <div className="mt-0.5 max-w-xl rounded-lg border border-border bg-muted/30 p-3 text-base">
+        <Card variant="soft" size="sm" className="mt-0.5 max-w-xl text-base">
             <div className="flex items-center gap-2 font-medium text-foreground">
                 <ShieldAlert className="size-4 shrink-0 text-warning" />
                 <span className="min-w-0 flex-1">{shown.title}</span>
@@ -88,6 +91,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
             {shown.detail.trim() && (shown.action ? (
                 <p className="mt-2 text-sm leading-snug text-foreground">{shown.detail}</p>
             ) : (
+                // Exception (kit/card): the exact action as a code block (a command, a diff).
                 <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/60 bg-background px-2.5 py-2 font-mono text-sm leading-relaxed text-foreground">
                     {shown.detail}
                 </pre>
@@ -98,8 +102,9 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
             {shown.state === 'open' ? (
                 denying ? (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <input
+                        <Input
                             autoFocus
+                            size="md"
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
                             onKeyDown={(e) => {
@@ -108,13 +113,13 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                             }}
                             maxLength={1000}
                             placeholder={`Tell ${agentName} why (optional)`}
-                            className="h-8 min-w-48 flex-1 rounded-md border border-border bg-background px-2.5 text-sm outline-none focus:border-foreground/40"
+                            className="min-w-48 flex-1"
                         />
-                        <Button size="sm" variant="outline" className="text-destructive" disabled={busy !== null} onClick={() => void decide('deny', note.trim() || undefined)}>
-                            {busy === 'deny' && <Loader2 className="size-3.5 animate-spin" />}
+                        <Button size="sm" variant="destructive-ghost" disabled={busy !== null} onClick={() => void decide('deny', note.trim() || undefined)}>
+                            {busy === 'deny' && <Spinner size="sm" />}
                             Deny
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setDenying(false)}>Cancel</Button>
+                        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => setDenying(false)}>Cancel</Button>
                     </div>
                 ) : agentAction && orgId ? (
                     <OwnerOnly orgId={orgId} agentId={shown.agentId} selfMemberId={selfMemberId} memberNames={memberNames} setup={setup}>
@@ -143,7 +148,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                     {shown.state === 'allowed' && agentAction && <ActionOutcome approval={shown} action={agentAction} memberNames={memberNames} />}
                 </>
             )}
-        </div>
+        </Card>
     )
 }
 
@@ -175,7 +180,7 @@ function SetUpButton({ orgId, approval, disabled }: { orgId: string; approval: s
 function ActionOutcome({ approval, action, memberNames }: { approval: spaces.Approval; action: AgentAction; memberNames: Map<string, string> }) {
     const name = action.kind === 'create_agent' ? action.displayName : memberNames.get(action.agentId) ?? 'the agent'
     const verb = action.kind === 'create_agent' ? (spaces.ownerSetsUp(action) ? 'add' : 'create') : 'delete'
-    if (!approval.appliedAt) return <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Working on it…</p>
+    if (!approval.appliedAt) return <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><Spinner size="sm" />Working on it…</p>
     if (approval.outcome?.error) return <p className="mt-1.5 text-sm text-destructive">Could not {verb} {name}: {approval.outcome.error}</p>
     if (action.kind === 'delete_agent') return <p className="mt-1.5 text-sm text-muted-foreground">Deleted {name}.</p>
     return <p className="mt-1.5 text-sm text-muted-foreground">{spaces.ownerSetsUp(action) ? `Added ${name} to this space.` : `Created ${name}. It’s getting ready and joins this space.`}</p>
@@ -198,7 +203,7 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
     const more = entries.length - ARGUMENTS_SHOWN
     const cut = entries.slice(0, ARGUMENTS_SHOWN).some(([, text]) => text.length > VALUE_SHOWN)
     return (
-        <div className="mt-2 rounded-md border border-border/60 bg-background px-2.5 py-2">
+        <Card size="sm" className="mt-2">
             <dl aria-label="What it will run with" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 font-mono text-sm leading-relaxed">
                 {(all ? entries : entries.slice(0, ARGUMENTS_SHOWN)).map(([key, text]) => (
                     <Fragment key={key}>
@@ -208,11 +213,11 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
                 ))}
             </dl>
             {(more > 0 || cut) && (
-                <button type="button" aria-expanded={all} className="mt-1.5 text-sm text-link hover:underline" onClick={() => setAll((v) => !v)}>
+                <TextButton type="button" variant="link" aria-expanded={all} className="mt-1.5 block text-sm" onClick={() => setAll((v) => !v)}>
                     {all ? 'Show less' : more > 0 ? `Show all ${entries.length} arguments` : 'Show the full values'}
-                </button>
+                </TextButton>
             )}
-        </div>
+        </Card>
     )
 }
 
@@ -221,7 +226,7 @@ function ToolOutcome({ approval, action }: { approval: spaces.Approval; action: 
     // No outcome yet: allowed, and Harbor is running it, unless that was so long ago that Harbor has given up on it.
     if (!approval.outcome) {
         if (toolRunStalled(approval)) return <p className="mt-1.5 text-sm text-destructive">It was allowed but did not run.</p>
-        return <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Running…</p>
+        return <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><Spinner size="sm" />Running…</p>
     }
     if (approval.outcome.error) return <p className="mt-1.5 text-sm text-destructive">{action.appName} refused it: {approval.outcome.error}</p>
     return <p className="mt-1.5 text-sm text-muted-foreground">Ran on {action.connectionName}.</p>
@@ -230,7 +235,7 @@ function ToolOutcome({ approval, action }: { approval: spaces.Approval; action: 
 function Outcome({ approval, agentName, nameOf, setup = false }: { approval: spaces.Approval; agentName: string; nameOf: (id?: string) => string; setup?: boolean }) {
     const at = approval.decidedAt ?? approval.updatedAt
     const when = (
-        <span title={formatFullTimestamp(at)} className="text-muted-foreground/70">
+        <span title={formatFullTimestamp(at)} className="text-muted-foreground">
             {' · '}
             {formatFeedTime(at)}
         </span>

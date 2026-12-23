@@ -3,12 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
-vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/kit/toast', () => import('@/test/toast'))
 vi.mock('@/hooks/use-models', () => ({ useModels: () => ({ groups: [], reasoningByKey: {}, defaultModel: null, catalogByProvider: {}, refresh: vi.fn() }) }))
 
 import { AgentActivity, CancelRequestItems, InvocationLines, SpaceInvocationsProvider } from './invocation-lines'
 import { plainActivity } from '@/hooks/use-message-invocations'
-import { DropdownMenu, DropdownMenuContent } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent } from '@/components/kit/dropdown-menu'
 import { AgentOptionsCaret } from './agent-chip'
 import { AgentPicksContext, type AgentPicks } from './agent-picks'
 import { FollowUpLine } from './follow-up-line'
@@ -17,6 +17,7 @@ import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { useEffect, type ReactNode } from 'react'
 import { SpaceMembersProvider, SpaceProfilesProvider } from './member-text'
 import { SpaceRefsProvider } from './space-nav'
+import { byHint, queryByHint } from '@/test/hint'
 
 afterEach(cleanup)
 
@@ -135,9 +136,11 @@ describe('AgentActivity', () => {
         )
         const rows = container.querySelectorAll('[data-agent-at-work]')
         expect(rows).toHaveLength(2)
-        expect(rows[0]!.textContent).toBe('Echo is running a command')
+        // The words beside the orb (whose no-WebGL face is initials).
+        const said = (row: Element) => row.querySelector('.spaces-agent-said')!.textContent!.replace(/\s+/g, ' ')
+        expect(said(rows[0]!)).toBe('Echo is looking at the changes')
         expect(rows[0]!.textContent).not.toContain('git show')
-        expect(rows[1]!.textContent).toBe('Claude is starting')
+        expect(said(rows[1]!)).toBe('Claude is starting')
     })
 
     it('offers Stop to an admin only when the agent can stop', async () => {
@@ -164,11 +167,29 @@ describe('AgentActivity', () => {
 
 describe('plainActivity', () => {
     it('reads a command as running one, a path as its file, and nothing as working', () => {
-        expect(plainActivity('is running `npm test`')).toBe('Running a command')
+        expect(plainActivity('is running `npm test`')).toBe('Running the tests')
+        expect(plainActivity('is running `ls -la`')).toBe('Looking around the project')
+        expect(plainActivity('is running `./deploy.sh`')).toBe('Running a command')
         expect(plainActivity('is reading /home/user/workspaces/rowboat/src/invocation-lines.tsx')).toBe('Reading invocation-lines.tsx')
         expect(plainActivity('is editing src/thread-pane.tsx')).toBe('Editing thread-pane.tsx')
         expect(plainActivity('Starting a workspace')).toBe('Starting a workspace')
         expect(plainActivity(undefined)).toBe('Working')
+    })
+
+    it('reads a command by what it is for (2026-12-12)', () => {
+        expect(plainActivity('is running `cd apps/x && npx tsc -b`')).toBe('Checking types')
+        expect(plainActivity('is running `gh pr create --base main`')).toBe('Opening a pull request')
+        expect(plainActivity('is running `git push -u origin x`')).toBe('Pushing changes')
+        expect(plainActivity('is running `rg -n foo src`')).toBe('Searching the code')
+        expect(plainActivity('is running `pnpm vitest run src`')).toBe('Running the tests')
+    })
+
+    it('reads a tool by what it does, never by its MCP name (2026-12-12)', () => {
+        expect(plainActivity('is using mcp__rowboat__post_message')).toBe('Posting an update')
+        expect(plainActivity('Using mcp__rowboat__read_thread')).toBe('Reading the thread')
+        expect(plainActivity('is using mcp__rowboat__brand_new_tool')).toBe('Using brand new tool')
+        expect(plainActivity('is using mcp__linear__create_issue')).toBe('Using Linear')
+        expect(plainActivity('is using mcp__google-calendar__list_events')).toBe('Using Google Calendar')
     })
 })
 
@@ -194,7 +215,7 @@ describe('AgentOptionsCaret', () => {
     it('opens an agent’s declared options and reports the pick for this message', async () => {
         const onChange = caret(agent('echo', 'Echo'))
         fireEvent.click(await screen.findByRole('button', { name: "Echo's options" }))
-        fireEvent.click(await screen.findByTitle('Echo Env'))
+        fireEvent.click(await waitFor(() => byHint('Echo Env')))
         fireEvent.click(await screen.findByRole('option', { name: /payments-api/ }))
         expect(onChange).toHaveBeenCalledWith({ echo: { environment: 'api' } })
     })
@@ -214,12 +235,12 @@ describe('AgentOptionsCaret', () => {
     it('shows the usual settings, the thread’s last over the owner’s defaults, and a pick equal to them is no pick', async () => {
         const onChange = caret(agent('coder', 'Coder'), { lastUsed: () => ({ environment: 'web' }) })
         fireEvent.click(await screen.findByRole('button', { name: "Coder's options" }))
-        expect(await screen.findByTitle('Coder Env')).toHaveTextContent('Env: web-app')
+        expect(await waitFor(() => byHint('Coder Env'))).toHaveTextContent('Env: web-app')
         const plan = screen.getByRole('button', { name: 'Plan first' })
         expect(plan).toHaveAttribute('aria-pressed', 'true')
         fireEvent.click(plan)
         expect(onChange).toHaveBeenLastCalledWith({ coder: { plan_first: false } })
-        fireEvent.click(screen.getByTitle('Coder Env'))
+        fireEvent.click(byHint('Coder Env'))
         fireEvent.click(await screen.findByRole('option', { name: /^web-app/ }))
         expect(onChange).toHaveBeenLastCalledWith({})
     })
@@ -238,9 +259,9 @@ describe('AgentOptionsCaret', () => {
     it('shows Model and Effort as one picker: the model on the pill, its effort on hover', async () => {
         const onChange = caret(agent('claude', 'Claude'))
         fireEvent.click(await screen.findByRole('button', { name: "Claude's options" }))
-        const pill = await screen.findByTitle('Claude Model')
+        const pill = await waitFor(() => byHint('Claude Model'))
         expect(pill).toHaveTextContent('Model: default')
-        expect(screen.queryByTitle('Claude Effort')).toBeNull() // no separate effort pill
+        expect(queryByHint('Claude Effort')).toBeNull() // no separate effort pill
         expect(screen.getByRole('button', { name: 'Fast mode' })).toBeInTheDocument()
         fireEvent.click(pill)
         fireEvent.mouseEnter(await screen.findByRole('option', { name: /Haiku 4.5/ }))

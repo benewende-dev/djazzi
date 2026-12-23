@@ -1,19 +1,23 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button, IconButton, RowButton, TextButton } from "@/components/kit/button";
+import { ButtonGroup } from "@/components/kit/button-group";
+import { Card } from "@/components/kit/card";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
+} from "@/components/kit/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { CheckIcon, ChevronDownIcon, Loader2Icon, ShieldQuestionIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ShieldQuestionIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { quietRowContainerClass, quietRowGlyphSlotClass, quietRowTriggerClass } from "@/components/ai-elements/tool";
+import { quietRowContainerClass, quietRowGlyphSlotClass } from "@/components/ai-elements/tool";
+import { Spinner } from "@/components/kit/page";
 import { ToolCallPart } from "@x/shared/dist/message.js";
 import { ToolPermissionMetadata } from "@x/shared/dist/runs.js";
 import z from "zod";
+import { Reveal } from "@/components/kit/reveal";
 
 export type PermissionRequestProps = ComponentProps<"div"> & {
   toolCall: z.infer<typeof ToolCallPart>;
@@ -175,10 +179,11 @@ export const PermissionRequest = ({
   if (isResponded) {
     return (
       <div className={cn(quietRowContainerClass, className)} {...props}>
-        <button
+        <RowButton
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className={quietRowTriggerClass}
+          data-reveal-host=""
+          className="-mx-1.5 flex cursor-pointer items-center gap-2 px-1.5 py-[3px] text-sm leading-5"
         >
           <span className={quietRowGlyphSlotClass}>
             {!isApproved && <span className="size-1.5 rounded-full bg-destructive" />}
@@ -187,59 +192,64 @@ export const PermissionRequest = ({
             {isApproved ? "Allowed" : "Denied"}
           </span>
           <span className="min-w-0 truncate text-muted-foreground">{summary}</span>
-          <ChevronDownIcon
-            className={cn(
-              "ml-auto size-3 shrink-0 text-muted-foreground/50 opacity-0 transition-[opacity,transform] group-hover/row:opacity-100",
-              expanded && "rotate-180 opacity-100",
-            )}
-          />
-        </button>
+          <Reveal asChild shown={expanded}>
+            <ChevronDownIcon
+              className={cn(
+                "ml-auto size-3 shrink-0 text-ink-faint transition-[opacity,transform]",
+                expanded && "rotate-180",
+              )}
+            />
+          </Reveal>
+        </RowButton>
         {expanded && <div className="my-1 ml-[2.5px] border-l-2 border-border pl-3">{details}</div>}
       </div>
     );
   }
 
   return (
-    <div
+    <Card
+      tone="warning"
+      size="sm"
       className={cn(
-        "not-prose my-1 w-full rounded-lg border border-l-2 border-l-warning/70 px-3 py-2 text-sm",
+        "my-1 w-full text-sm",
         className
       )}
       {...props}
     >
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
         <ShieldQuestionIcon className="size-3.5 shrink-0 text-warning" />
-        <button
+        <TextButton
           type="button"
+          variant="inherit"
           onClick={() => setExpanded((v) => !v)}
-          className="min-w-0 flex-1 cursor-pointer truncate text-left"
-          title="Show request details"
+          className="min-w-0 flex-1 cursor-pointer truncate"
+          tooltip="Show request details"
         >
           {summary}
-        </button>
+        </TextButton>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <div className="flex items-center">
+          <ButtonGroup>
             <Button
               variant="default"
               size="sm"
+              pill
               onClick={send("approve", onApprove)}
               disabled={busy}
-              className={cn("h-7 rounded-full px-3 text-sm", hasScopeActions && "rounded-r-none")}
             >
-              {sending === "approve" ? <Loader2Icon className="size-3.5 animate-spin" /> : <CheckIcon className="size-3.5" />}
+              {sending === "approve" ? <Spinner /> : <CheckIcon />}
               {sending === "approve" ? "Sending…" : "Allow"}
             </Button>
             {hasScopeActions && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button
+                  <IconButton
+                    label="More ways to allow"
                     variant="default"
-                    size="sm"
+                    round
                     disabled={busy}
-                    className="h-7 rounded-l-none rounded-r-full border-l border-l-primary-foreground/20 px-1.5"
                   >
                     <ChevronDownIcon className="size-3" />
-                  </Button>
+                  </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={onApproveSession}>
@@ -251,15 +261,15 @@ export const PermissionRequest = ({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-          </div>
+          </ButtonGroup>
           <Button
-            variant="outline"
+            variant="destructive-ghost"
             size="sm"
+            pill
             onClick={send("deny", onDeny)}
             disabled={busy}
-            className="h-7 rounded-full px-3 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
-            {sending === "deny" ? <Loader2Icon className="size-3.5 animate-spin" /> : <XIcon className="size-3.5" />}
+            {sending === "deny" ? <Spinner /> : <XIcon />}
             {sending === "deny" ? "Sending…" : "Deny"}
           </Button>
         </div>
@@ -275,6 +285,6 @@ export const PermissionRequest = ({
         </p>
       )}
       {expanded && <div className="mt-2 border-t pt-2">{details}</div>}
-    </div>
+    </Card>
   );
 };

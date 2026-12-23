@@ -3,10 +3,13 @@
 import { useState } from "react"
 import { Check, Copy, Gift, UserPlus } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Badge } from "@/components/kit/badge"
+import { Button } from "@/components/kit/button"
 import { CREDIT_ACTIVITY_ICONS, useCreditsState } from "@/hooks/use-credits-state"
 import { InviteCodeClaim } from "@/components/invite-code-claim"
 import { formatCreditsAsDollars } from "@x/shared/dist/credits.js"
 import type { BillingStoreBucket } from "@x/shared/dist/billing.js"
+import { SettingsSection } from '@/components/kit/settings'
 
 interface CreditRewardsProps {
   // bonus-credit balance from billing info; null while billing is loading
@@ -48,14 +51,7 @@ export function CreditRewards({ store }: CreditRewardsProps) {
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Gift className="size-4 text-muted-foreground" />
-        <h4 className="text-base font-medium">Earn credits</h4>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Try these for the first time and we&apos;ll add bonus credits to your account.
-      </p>
+    <SettingsSection title="Earn credits" icon={<Gift />} description={<>Try these for the first time and we&apos;ll add bonus credits to your account.</>}>
       <div className="rounded-lg border">
         <div className="flex items-center justify-between border-b px-4 py-2.5">
           <p className="text-sm text-muted-foreground">
@@ -92,16 +88,9 @@ export function CreditRewards({ store }: CreditRewardsProps) {
                     <p className="text-sm text-muted-foreground">{activity.description}</p>
                   )}
                 </div>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
-                    activity.claimed
-                      ? "bg-success/15 text-success"
-                      : "bg-muted text-foreground",
-                  )}
-                >
+                <Badge variant={activity.claimed ? "success" : "neutral"} size="md" pill className="tabular-nums">
                   {activity.claimed ? "Earned" : `+${formatCreditsAsDollars(activity.credits)}`}
-                </span>
+                </Badge>
               </div>
             )
           })}
@@ -133,34 +122,28 @@ export function CreditRewards({ store }: CreditRewardsProps) {
                     <code className="rounded-md bg-muted px-2 py-1 font-mono text-sm tracking-wider">
                       {referral.code}
                     </code>
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="xs"
                       onClick={copyInviteCode}
-                      className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                     >
-                      {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+                      {copied ? <Check className="size-3 text-success" /> : <Copy />}
                       {copied ? "Copied" : "Copy"}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
-              <span
-                className={cn(
-                  "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
-                  inviteSlotsLeft === 0
-                    ? "bg-success/15 text-success"
-                    : "bg-muted text-foreground",
-                )}
-              >
+              <Badge variant={inviteSlotsLeft === 0 ? "success" : "neutral"} size="md" pill className="tabular-nums">
                 {inviteSlotsLeft === 0
                   ? "Earned"
                   : `+${formatCreditsAsDollars(referral.referrerCredits)} each`}
-              </span>
+              </Badge>
             </div>
           )}
         </div>
       </div>
       <InviteCodeClaim />
-    </div>
+    </SettingsSection>
   )
 }

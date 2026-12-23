@@ -1,7 +1,9 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { useEffect, useMemo, useState } from 'react'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { AlertCircleIcon, ExternalLinkIcon, FileTextIcon, Loader2Icon } from 'lucide-react'
+import { Button } from '@/components/kit/button'
+import { AlertCircleIcon, ExternalLinkIcon, FileTextIcon } from 'lucide-react'
+import { LoadingState } from '@/components/kit/page'
 import { MotionStudio } from './motion-studio'
 import { motionProject } from '@/lib/motion-project'
 
@@ -103,16 +105,17 @@ function HtmlPageViewer({ path }: HtmlFileViewerProps) {
         <p className="text-sm">
           {state.sizeMB.toFixed(1)} MB — preview limit is {(MAX_SIZE_BYTES / (1024 * 1024)).toFixed(0)} MB.
         </p>
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system
-        </button>
+        </Button>
       </div>
     )
   }
@@ -133,18 +136,15 @@ function HtmlPageViewer({ path }: HtmlFileViewerProps) {
           // `will-frame-navigate`. No `allow-same-origin` — the doc stays
           // origin-isolated.
           sandbox="allow-scripts allow-popups"
-          // A page that sets no background is drawn on white, as in a browser, in either appearance:
-          // `light` pins paper to the light palette (2026-12-07, consistent-ui theme).
-          className="light h-full w-full border-0 bg-background"
+          // A page that sets no background is drawn on white, as in a browser, in either
+          // appearance (2026-12-07, consistent-ui theme).
+          className="h-full w-full border-0 bg-content-paper"
           title="HTML preview"
           onLoad={() => setIframeLoaded(true)}
         />
       )}
       {(state.kind === 'loading' || !iframeLoaded) && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-muted-foreground">
-          <Loader2Icon className="size-6 animate-spin" />
-          <p className="text-base">Rendering preview…</p>
-        </div>
+        <div className="absolute inset-0 flex bg-background"><LoadingState align="center" label="Rendering preview…" className="flex-1 justify-center" /></div>
       )}
     </div>
   )

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import * as analytics from "@/lib/analytics"
-import { ArrowLeft, CheckCircle2, Loader2, Plus, RefreshCw } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
+import { ArrowLeft, CheckCircle2, Plus, RefreshCw } from "lucide-react"
+import { Button, Pressable } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/kit/dialog"
+import { Input } from "@/components/kit/input"
+import { Switch } from "@/components/kit/switch"
 import { cn } from "@/lib/utils"
 import { providerDisplayNames, type ModelRef } from "@/components/model-selector"
 import { selectInitialModel, selectInitialTaskModels } from "@x/shared/dist/initial-selection.js"
@@ -22,6 +23,8 @@ import {
   OpenRouterIcon,
   VercelIcon,
 } from "@/components/onboarding/provider-icons"
+import { Spinner } from '@/components/kit/page'
+import { SettingsRow } from '@/components/kit/settings'
 
 // Provider lifecycle: connected-provider cards (status + model counts), the
 // add-provider flow, per-provider manage (replace key / endpoint / refresh
@@ -165,12 +168,13 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
     <div className="space-y-4">
       <div className="space-y-2">
         {cards.length === 0 && (
+          // Exception (kit/card): the empty list's dashed placeholder, where the providers will be.
           <div className="rounded-md border border-dashed px-4 py-6 text-center text-base text-muted-foreground">
             Connect Rowboat, use your own API key, or choose a local provider to start using the Assistant.
           </div>
         )}
         {cards.map((c) => (
-          <div key={c.id} className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+          <Card key={c.id} size="sm" className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="text-base font-medium">{c.name}</span>
@@ -197,7 +201,7 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
                 Manage
               </Button>
             )}
-          </div>
+          </Card>
         ))}
       </div>
 
@@ -208,15 +212,9 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
 
       {/* Defer background tasks while chatting */}
       {variant === "settings" && (
-        <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
-          <div className="min-w-0">
-            <div className="text-base font-medium">Defer background tasks while chatting</div>
-            <div className="text-sm text-muted-foreground mt-0.5">
-              Background agents wait until no chat is running. Recommended for local models.
-            </div>
-          </div>
-          <Switch checked={deferBackgroundTasks} onCheckedChange={handleDeferToggle} />
-        </div>
+        <SettingsRow label="Defer background tasks while chatting"
+          description="Background agents wait until no chat is running. Recommended for local models."
+          control={<Switch aria-label="Defer background tasks while chatting" checked={deferBackgroundTasks} onCheckedChange={handleDeferToggle} />} />
       )}
 
       <AddProviderDialog
@@ -416,7 +414,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
         // The user has now been offered this version of the recommendation:
         // the update prompt waits for the next one. Awaited BEFORE the
         // config-changed event so a re-check can't race ahead of the marker.
-        await window.ipc.invoke("models:markRecommendationSeen", { flavor }).catch(() => {})
+        await window.ipc.invoke("models:markRecommendationSeen", { flavor }).catch(() => { /* Best effort: the recommendation may show once more */ })
       }
       for (const warning of testRes.warnings ?? []) {
         toast.warning(warning, { duration: 12000 })
@@ -438,7 +436,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>
             {step.kind === "creds" && credsMeta ? `Connect ${credsMeta.name}` : "Add provider"}
@@ -452,7 +450,8 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
             </p>
             <div className="grid grid-cols-2 gap-2">
               {chooseEntries.map((e) => (
-                <button
+                // Exception (kit/button): a card in a two-column picker grid, its border is the card's design.
+                <Pressable
                   key={e.id}
                   type="button"
                   onClick={e.onChoose}
@@ -463,7 +462,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
                     <span className="text-base font-medium">{e.name}</span>
                   </div>
                   <div className="text-sm text-muted-foreground mt-0.5">{e.tagline}</div>
-                </button>
+                </Pressable>
               ))}
             </div>
           </div>
@@ -471,14 +470,15 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
         {step.kind === "creds" && credsMeta && (
           <div className="space-y-3">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => setStep({ kind: "choose" })}
-              className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
-              <ArrowLeft className="size-3.5" />
+              <ArrowLeft />
               All providers
-            </button>
+            </Button>
             {credsMeta.needsKey && (
               <div className="space-y-1.5">
                 <span className="text-sm text-muted-foreground">
@@ -519,18 +519,20 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
         )}
 
         {step.kind === "authwait" && (
+          // Exception (kit/page): a step of adding a provider, waiting on the browser, with its own headline and Cancel.
           <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            <Spinner size="xl" className="text-muted-foreground" />
             <div className="text-base font-medium">Complete sign-in in your browser…</div>
-            <Button variant="ghost" size="sm" onClick={() => setStep({ kind: "choose" })}>
+            <Button variant="outline" size="sm" onClick={() => setStep({ kind: "choose" })}>
               Cancel
             </Button>
           </div>
         )}
 
         {step.kind === "loading" && (
+          // Exception (kit/page): a step of adding a provider, with its own headline and what it is doing.
           <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            <Spinner size="xl" className="text-muted-foreground" />
             <div className="text-base font-medium">Loading available models…</div>
             <div className="text-sm text-muted-foreground">Validating the connection and fetching the model list.</div>
           </div>
@@ -655,7 +657,7 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{card.name}</DialogTitle>
         </DialogHeader>
@@ -684,7 +686,7 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <Input readOnly value={card.meta?.hasApiKey ? "••••••••••••••••" : "No key saved"} className="font-mono text-sm" />
+                  <Input readOnly value={card.meta?.hasApiKey ? "••••••••••••••••" : "No key saved"} className="font-mono" />
                   <Button variant="outline" size="sm" onClick={() => setReplacingKey(true)}>
                     Replace
                   </Button>
@@ -710,13 +712,13 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5">
+          <Card size="sm" className="flex items-center justify-between gap-3">
             <div className="text-sm text-muted-foreground">Refresh to pull the latest models from {card.name}.</div>
             <Button variant="outline" size="sm" disabled={refreshing} onClick={() => void handleRefreshModels()}>
               <RefreshCw className={cn("size-3.5 mr-1", refreshing && "animate-spin")} />
               {refreshing ? "Refreshing…" : "Refresh models"}
             </Button>
-          </div>
+          </Card>
 
           <div className="space-y-1.5">
             <span className="text-sm text-muted-foreground">Used by</span>
@@ -742,7 +744,7 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
                     ? "Sign out of your Rowboat account."
                     : `Remove ${card.name} and its models from Rowboat.`}
                 </span>
-                <Button variant="outline" size="sm" className="text-destructive" onClick={() => setConfirmDisconnect(true)}>
+                <Button variant="destructive-ghost" size="sm" onClick={() => setConfirmDisconnect(true)}>
                   Disconnect
                 </Button>
               </div>

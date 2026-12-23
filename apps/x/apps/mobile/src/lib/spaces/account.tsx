@@ -1,11 +1,14 @@
 import { listAccountOrgs } from '@x/spaces-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearSpacesCache } from '@/lib/spaces/cache';
+import { resetDirectory } from '@/lib/spaces/directory';
+import { keep } from '@/lib/spaces/keep';
 import { resetChartStore } from '@/lib/spaces/chart';
 import { resetTaskStore } from '@/lib/spaces/tasks';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { ACCOUNT_API_URL, APEX_URL } from './endpoints';
 import { danceForTokens, discoverIssuer, refreshTokens, type SpacesTokens } from './oauth';
 import { spacesTokenForSession } from '@/lib/djazzi-sign-in';
 import { registerWithHarbor, unregisterFromHarbor } from '@/lib/push';
@@ -14,11 +17,7 @@ import { registerWithHarbor, unregisterFromHarbor } from '@/lib/push';
 // from the apex), tokens in the keychain, orgs from apex GET /v1/orgs.
 // Tokens are realm-generic — the same access token works at every org.
 
-/** The hosted deployment. Overridable for local Harbor dev. */
-export const APEX_URL = process.env.EXPO_PUBLIC_SPACES_APEX ?? 'https://spaces.x.rowboatlabs.com';
-
-/** Rowboat account API (rowboatx-backend) — owns the user record and billing. */
-export const ACCOUNT_API_URL = process.env.EXPO_PUBLIC_ACCOUNT_API ?? 'https://api.x.rowboatlabs.com';
+export { ACCOUNT_API_URL, APEX_URL };
 
 const ACCOUNT_KEY = 'rowboat.spaces.account.v1';
 /** Last-seen org list — painted instantly on launch, refreshed in the background. */
@@ -70,18 +69,16 @@ interface SpacesAccount {
 }
 
 const Ctx = createContext<SpacesAccount | null>(null);
+// Apart from the account (2026-12-14): the account is a new object whenever the
+// org list is read, and a client built on it was rebuilt with it, so every
+// open screen loaded everything again. This never changes.
+const TokenCtx = createContext<SpacesAccount['getAccessToken'] | null>(null);
 
 export function SpacesAccountProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SpacesAccountStatus>('loading');
   const [orgs, setOrgs] = useState<SpacesOrg[] | null>(null);
   const [orgsError, setOrgsError] = useState<string | null>(null);
   const accountRef = useRef<StoredAccount | null>(null);
-  // One refresh at a time (Djazzi, 2026-10-02): the authorization server
-  // rotates the refresh token on use, so two callers refreshing together —
-  // the org list, each org's client, the live socket, all at launch — spend
-  // the same token twice, and every one after the first fails "invalid
-  // refresh token". The others wait for the one under way.
-  const refreshing = useRef<Promise<SpacesTokens> | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -104,6 +101,7 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
     else await SecureStore.deleteItemAsync(ACCOUNT_KEY).catch(() => {});
   }, []);
 
+  const refreshing = useRef<Promise<string> | null>(null);
   const getAccessToken = useCallback(async (opts?: { forceRefresh?: boolean }): Promise<string> => {
     const account = accountRef.current;
     if (!account) throw new Error('not signed in');
@@ -117,7 +115,7 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
             : await refreshTokens(account.issuer, account.clientId, account.tokens.refresh);
           // Persisted before anyone uses it: the old refresh token just died.
           await persist({ ...account, tokens });
-          return tokens;
+          return tokens.access;
         } catch (err) {
           // Refused for good (revoked, or the session is gone): back to the
           // sign-in screen rather than the same red error on every screen.
@@ -135,7 +133,7 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
         refreshing.current = null;
       });
     }
-    return (await refreshing.current).access;
+    return refreshing.current;
   }, [persist]);
 
   const refreshOrgs = useCallback(async () => {
@@ -144,7 +142,7 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
     try {
       const token = await getAccessToken();
       const listed = await listAccountOrgs<SpacesOrg>(APEX_URL, { headers: { authorization: `Bearer ${token}` } });
-      setOrgs(listed);
+      setOrgs((prev) => keep(prev, listed));
       void AsyncStorage.setItem(ORGS_CACHE_KEY, JSON.stringify(listed)).catch(() => {});
       // Each org's Harbor is the push sender (PUSH_PLAN.md) — re-register on
       // every refresh: idempotent, and it keeps token + level current.
@@ -179,6 +177,7 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
     await persist(null);
     void AsyncStorage.removeItem(ORGS_CACHE_KEY).catch(() => {});
     void clearSpacesCache();
+    resetDirectory();
     // The task and chart stores hold titles and texts too (2026-12-01).
     resetTaskStore();
     resetChartStore();
@@ -214,7 +213,18 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
     () => ({ status, orgs, orgsError, signIn, signInWithSession, signOut, deleteAccount, refreshOrgs, getAccessToken, voiceSession }),
     [status, orgs, orgsError, signIn, signInWithSession, signOut, deleteAccount, refreshOrgs, getAccessToken, voiceSession],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <TokenCtx.Provider value={getAccessToken}>
+      <Ctx.Provider value={value}>{children}</Ctx.Provider>
+    </TokenCtx.Provider>
+  );
+}
+
+/** The bearer alone, for a client or an image: nothing that uses it redraws when the org list is read. */
+export function useSpacesToken(): SpacesAccount['getAccessToken'] {
+  const getAccessToken = useContext(TokenCtx);
+  if (!getAccessToken) throw new Error('useSpacesToken outside SpacesAccountProvider');
+  return getAccessToken;
 }
 
 export function useSpacesAccount(): SpacesAccount {

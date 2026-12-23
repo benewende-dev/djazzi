@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react"
-import { AlertTriangle, CheckCircle2, ChevronDown, Copy, Loader2, RefreshCw } from "lucide-react"
+import { AlertTriangle, CheckCircle2, ChevronDown, Copy, RefreshCw } from "lucide-react"
 import type { ipc as ipcShared } from "@x/shared"
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/kit/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/kit/dialog"
+import { Card } from "@/components/kit/card"
+import { Spinner } from '@/components/kit/page'
 
 type UpdaterStatus = ipcShared.IPCChannels["updater:status"]["req"]
 type Versions = ipcShared.IPCChannels["app:getVersions"]["res"]
@@ -32,31 +34,31 @@ function AboutUpdate({ status }: { status: UpdaterStatus | null }) {
 
   if (!status) {
     return (
-      <div className="flex min-h-14 items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
-        <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+      <Card size="sm" className="flex min-h-14 items-center gap-3">
+        <Spinner size="md" className="shrink-0 text-muted-foreground" />
         <p className="text-base text-muted-foreground">Reading update status…</p>
-      </div>
+      </Card>
     )
   }
 
   if (status.state === "checking" || status.state === "downloading") {
     return (
-      <div className="flex min-h-14 items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
-        <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+      <Card size="sm" className="flex min-h-14 items-center gap-3">
+        <Spinner size="md" className="shrink-0 text-muted-foreground" />
         <div>
           <p className="text-base font-medium">
             {status.state === "checking" ? "Checking for updates" : "Downloading update"}
           </p>
           <p className="text-sm text-muted-foreground">This usually takes only a moment.</p>
         </div>
-      </div>
+      </Card>
     )
   }
 
   if (status.state === "ready") {
     const version = status.newVersion?.replace(/^v/, "")
     return (
-      <div className="flex min-h-14 items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
+      <Card size="sm" className="flex min-h-14 items-center gap-3">
         <span className="size-2.5 shrink-0 rounded-full bg-destructive" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="text-base font-medium">Update ready</p>
@@ -67,13 +69,13 @@ function AboutUpdate({ status }: { status: UpdaterStatus | null }) {
         <Button size="sm" className="shrink-0" onClick={() => void window.ipc.invoke("updater:quitAndInstall", null)}>
           Restart
         </Button>
-      </div>
+      </Card>
     )
   }
 
   if (status.state === "error") {
     return (
-      <div className="flex min-h-14 items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
+      <Card size="sm" className="flex min-h-14 items-center gap-3">
         <AlertTriangle className="size-4 shrink-0 text-destructive" />
         <div className="min-w-0 flex-1">
           <p className="text-base font-medium">Couldn’t check for updates</p>
@@ -82,25 +84,25 @@ function AboutUpdate({ status }: { status: UpdaterStatus | null }) {
         <Button size="sm" variant="outline" className="shrink-0" onClick={checkNow}>
           Try again
         </Button>
-      </div>
+      </Card>
     )
   }
 
   if (status.state === "disabled") {
     return (
-      <div className="flex min-h-14 items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
+      <Card size="sm" className="flex min-h-14 items-center gap-3">
         <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground/60" aria-hidden />
         <div>
           <p className="text-base font-medium">Development build</p>
           <p className="text-sm text-muted-foreground">Automatic updates are disabled.</p>
         </div>
-      </div>
+      </Card>
     )
   }
 
   if (status.state === "unsupported") {
     return (
-      <div className="flex min-h-14 items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
+      <Card size="sm" className="flex min-h-14 items-center gap-3">
         <RefreshCw className="size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <p className="text-base font-medium">Manual updates</p>
@@ -109,7 +111,7 @@ function AboutUpdate({ status }: { status: UpdaterStatus | null }) {
         <Button size="sm" variant="outline" className="shrink-0" onClick={() => window.open(`${RELEASES_URL}/latest`, "_blank")}>
           Releases
         </Button>
-      </div>
+      </Card>
     )
   }
 
@@ -118,7 +120,7 @@ function AboutUpdate({ status }: { status: UpdaterStatus | null }) {
     : `Last checked ${new Date(status.lastCheckedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`
 
   return (
-    <div className="flex min-h-14 items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
+    <Card size="sm" className="flex min-h-14 items-center gap-3">
       <CheckCircle2 className="size-4 shrink-0 text-success" />
       <div className="min-w-0 flex-1">
         <p className="text-base font-medium">You’re up to date</p>
@@ -127,7 +129,7 @@ function AboutUpdate({ status }: { status: UpdaterStatus | null }) {
       <Button size="sm" variant="outline" className="shrink-0" onClick={checkNow}>
         Check again
       </Button>
-    </div>
+    </Card>
   )
 }
 
@@ -178,7 +180,7 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[540px]" aria-describedby="about-rowboat-description">
+      <DialogContent size="lg" className="gap-0 overflow-hidden p-0" aria-describedby="about-rowboat-description">
         <header className="grid justify-items-center px-8 pb-8 pt-10 text-center">
           <img src="./logo-only.png" alt="Rowboat logo" width={82} height={82} className="size-[82px] object-contain" />
           <DialogTitle className="mt-4 text-3xl font-semibold tracking-tight">

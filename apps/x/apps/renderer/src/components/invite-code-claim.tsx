@@ -1,11 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { CheckCircle2, Loader2, Ticket } from "lucide-react"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import { CheckCircle2, Ticket } from "lucide-react"
+import { Input } from "@/components/kit/input"
+import { Button } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
 import { useCreditsState } from "@/hooks/use-credits-state"
 import { formatCreditsAsDollars } from "@x/shared/dist/credits.js"
+import { Spinner } from '@/components/kit/page'
 
 /**
  * "Have an invite code?" entry: redeem another user's referral code — both
@@ -48,17 +50,17 @@ export function InviteCodeClaim() {
 
   if (granted !== null) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border bg-success/5 px-4 py-3">
+      <Card tone="success" size="sm" className="flex items-center gap-2">
         <CheckCircle2 className="size-4 shrink-0 text-success" />
         <p className="text-base">
           Invite code applied — {formatCreditsAsDollars(granted)} in credits added to your account.
         </p>
-      </div>
+      </Card>
     )
   }
 
   return (
-    <div className="rounded-lg border px-4 py-3">
+    <Card size="sm">
       <div className="mb-2 flex items-center gap-2">
         <Ticket className="size-4 text-muted-foreground" />
         <p className="text-base font-medium">Have an invite code?</p>
@@ -74,17 +76,18 @@ export function InviteCodeClaim() {
             if (e.key === "Enter") submit()
           }}
           placeholder="ABC-DEF-GHJ"
-          className="h-8 font-mono text-base uppercase"
+          size="md"
+          className="font-mono uppercase"
           maxLength={16}
         />
         <Button size="sm" onClick={submit} disabled={!code.trim() || submitting}>
-          {submitting ? <Loader2 className="size-4 animate-spin" /> : "Apply"}
+          {submitting ? <Spinner size="md" /> : "Apply"}
         </Button>
       </div>
       <p className="mt-1.5 text-sm text-muted-foreground">
         Enter a friend&apos;s code and you both earn {formatCreditsAsDollars(state.referral.refereeCredits)} in credits.
       </p>
       {error && <p className="mt-1 text-sm text-destructive">{error}</p>}
-    </div>
+    </Card>
   )
 }

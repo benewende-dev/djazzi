@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { toast } from "sonner"
+import { Badge } from "@/components/kit/badge"
+import { TextButton } from "@/components/kit/button"
+import { toast } from "@/components/kit/toast"
 import { ModelSelector, providerDisplayNames, type ModelRef, type ModelSelection } from "@/components/model-selector"
 import { useModels, type ModelPickerGroup } from "@/hooks/use-models"
 import { TASK_SLOTS, type TaskKey } from "@/components/settings/task-slots"
+import { SettingsSection } from '@/components/kit/settings'
 
 // The unified model-selection surface (signed-in and BYOK alike): ONE
 // required Assistant model plus per-task overrides that default to
@@ -143,20 +146,8 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
   return (
     <div className="space-y-6">
       {/* Assistant model — the one required primary selection. */}
-      <div className="space-y-2">
-        <div>
-          <h4 className="text-base font-semibold flex items-center gap-2">
-            Assistant model
-            {assistantUnavailable && (
-              <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 text-2xs font-medium leading-none text-destructive">
-                Unavailable
-              </span>
-            )}
-          </h4>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Used for chat and for any task without its own model selection.
-          </p>
-        </div>
+      <SettingsSection title="Assistant model" description="Used for chat and for any task without its own model selection."
+        badge={assistantUnavailable && <Badge variant="danger" pill>Unavailable</Badge>}>
         <ModelSelector
           variant="field"
           value={assistantSelection}
@@ -169,16 +160,10 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
             This model is no longer listed by {providerDisplayNames[defaultModel.provider] || defaultModel.provider}. Choose another model to continue.
           </p>
         )}
-      </div>
+      </SettingsSection>
 
       {/* Per-task overrides — inherit the assistant unless picked. */}
-      <div className="space-y-3">
-        <div>
-          <h4 className="text-base font-semibold">Models for other tasks</h4>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            These tasks use the Assistant model unless you choose a different one.
-          </p>
-        </div>
+      <SettingsSection title="Models for other tasks" description="These tasks use the Assistant model unless you choose a different one.">
         <div className="grid grid-cols-2 gap-x-4 gap-y-4">
           {TASK_SLOTS.map(({ key, label, description }) => {
             const override = taskModels[key] ?? null
@@ -192,13 +177,13 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-sm font-medium">{label}</span>
                   {override && (
-                    <button
-                      type="button"
-                      className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground shrink-0"
+                    <TextButton
+                      variant="muted"
+                      className="shrink-0 text-xs"
                       onClick={() => void setTask(key, null)}
                     >
                       Use Assistant model
-                    </button>
+                    </TextButton>
                   )}
                 </div>
                 <ModelSelector
@@ -226,13 +211,13 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-medium">Image model</span>
               {imageModel && (
-                <button
-                  type="button"
-                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground shrink-0"
+                <TextButton
+                  variant="muted"
+                  className="shrink-0 text-xs"
                   onClick={() => void setImage(null)}
                 >
                   Clear
-                </button>
+                </TextButton>
               )}
             </div>
             <ModelSelector
@@ -250,7 +235,7 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
             <p className="sr-only">Image generation from chat</p>
           </div>
         </div>
-      </div>
+      </SettingsSection>
     </div>
   )
 }

@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react"
 import type { z } from "zod"
-import { Coffee, Loader2, Smartphone } from "lucide-react"
+import { Coffee, Smartphone } from "lucide-react"
 import { TelegramIcon, WhatsAppIcon } from "@/components/onboarding/provider-icons"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
-import { toast } from "sonner"
+import { Button } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
+import { Input } from "@/components/kit/input"
+import { Switch } from "@/components/kit/switch"
+import { toast } from "@/components/kit/toast"
 import type { ChannelsConfig, ChannelsStatus } from "@x/shared/src/channels.js"
+import { Spinner } from '@/components/kit/page'
 
 type Config = z.infer<typeof ChannelsConfig>
 type Status = z.infer<typeof ChannelsStatus>
@@ -81,7 +83,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
   if (!config) {
     return (
       <div className="flex items-center justify-center py-8 text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
+        <Spinner size="md" />
       </div>
     )
   }
@@ -114,7 +116,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
             </span>
           </div>
         </div>
-        <Switch
+        <Switch aria-label="Caffeinate"
           checked={caffeinated}
           onCheckedChange={(enabled) => {
             setCaffeinated(enabled)
@@ -155,7 +157,6 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 px-3 text-sm"
                 onClick={() => {
                   void window.ipc.invoke("channels:whatsappLogout", null).catch(() => {
                     toast.error("Failed to unlink WhatsApp")
@@ -165,7 +166,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                 Unlink
               </Button>
             )}
-            <Switch
+            <Switch aria-label="WhatsApp"
               checked={config.whatsapp.enabled}
               disabled={saving}
               onCheckedChange={(enabled) =>
@@ -176,7 +177,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
         </div>
 
         {config.whatsapp.enabled && wa?.state === "qr" && wa.qrDataUrl && (
-          <div className="flex items-center gap-4 rounded-md border p-3">
+          <Card size="sm" className="flex items-center gap-4">
             <img src={wa.qrDataUrl} alt="WhatsApp pairing QR" className="size-40 rounded-xs" />
             <div className="text-sm text-muted-foreground space-y-1">
               <p className="font-medium text-foreground">Link Rowboat to WhatsApp</p>
@@ -188,7 +189,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                 to Rowboat.
               </p>
             </div>
-          </div>
+          </Card>
         )}
 
         {config.whatsapp.enabled && (
@@ -199,12 +200,11 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                 value={waAllowDraft}
                 onChange={(e) => setWaAllowDraft(e.target.value)}
                 placeholder="e.g. 14155551234, 919876543210"
-                className="h-8 text-sm"
+                size="md"
               />
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 px-3 text-sm"
                 disabled={saving}
                 onClick={() =>
                   void save({
@@ -242,7 +242,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
               </span>
             </div>
           </div>
-          <Switch
+          <Switch aria-label="Telegram"
             checked={config.telegram.enabled}
             disabled={saving}
             onCheckedChange={(enabled) =>
@@ -261,12 +261,12 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                   value={tokenDraft}
                   onChange={(e) => setTokenDraft(e.target.value)}
                   placeholder="123456789:AAF…"
-                  className="h-8 text-sm font-mono"
+                  size="md"
+                  className="font-mono"
                 />
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 px-3 text-sm"
                   disabled={saving}
                   onClick={() =>
                     void save({
@@ -289,12 +289,11 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                   value={tgAllowDraft}
                   onChange={(e) => setTgAllowDraft(e.target.value)}
                   placeholder="e.g. 123456789"
-                  className="h-8 text-sm"
+                  size="md"
                 />
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 px-3 text-sm"
                   disabled={saving}
                   onClick={() =>
                     void save({

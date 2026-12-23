@@ -29,6 +29,7 @@ import { speak, spokenPart, stopSpeaking, useReadAloud, useVoiceInput } from '@/
 // DJAZZI(07/11/2026): the continuous conversation (lib/djazzi-conversation.ts).
 import { useLiveConversation } from '@/lib/djazzi-conversation';
 import { useSpacesAccount } from '@/lib/spaces/account';
+import { SkeletonLines, SkeletonScreen } from '@/components/skeleton';
 
 /** The reply's text: the last model call that answered in words. */
 function replyText(state: { modelCalls: Array<{ response?: { content?: unknown } | null }> }): string {
@@ -91,7 +92,7 @@ function Turn({ turnId, isLatest, onStreaming, onFinished }: {
   );
 
   if (error) return <Text selectable style={{ color: colors.destructive, marginBottom: 8 }}>{error}</Text>;
-  if (!state) return <ActivityIndicator style={{ marginVertical: 12 }} />;
+  if (!state) return <SkeletonLines lines={3} style={{ marginVertical: 12 }} />;
   return (
     <TurnView
       state={state}
@@ -379,9 +380,7 @@ export function ChatView({ id, agent, onCreated, embedded = false, initialDraft,
 
   if (pairing === undefined) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator />
-      </View>
+      <SkeletonScreen style={{ backgroundColor: colors.background }} />
     );
   }
   if (pairing === null) return <Redirect href="/pairing" />;

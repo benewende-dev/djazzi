@@ -230,7 +230,7 @@ export function useApprovals() {
       const next = current.map((x) => (x.id === a.id ? { ...x, status: approved ? 'approved' as const : 'refused' as const, decidedAt: new Date().toISOString() } : x))
       await window.ipc.invoke('workspace:writeFile', { path: APPROVALS_PATH, data: JSON.stringify({ approvals: next }, null, 2), opts: { mkdirp: true } })
     })
-    answers = saved.catch(() => {})
+    answers = saved.catch(() => { /* Best effort: only the chain of later answers swallows it; this answer's own failure is said just below. */ })
     try {
       await saved
     } catch {

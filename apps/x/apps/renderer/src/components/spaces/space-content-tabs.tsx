@@ -1,15 +1,19 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { CalendarDays, ChevronDown, FileText, ListChecks, Network, type LucideIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Pressable } from '@/components/kit/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
-import { streamBadge, threadsBadge, useReadStateVersion, type SpaceBadge } from '@/lib/spaces-read-state'
+import { needsYouIn, useMyThreads } from '@/lib/spaces-my-threads'
+import { streamBadge, useReadStateVersion, type SpaceBadge } from '@/lib/spaces-read-state'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { ALWAYS_SHOWN, HUDDLE_COMPACT_WIDTH, SEARCH_COMPACT_WIDTH, SEARCH_FULL_WIDTH, fitHeader, minimumWidth, type HeaderFit } from '@/lib/spaces-header-fit'
 import { cn } from '@/lib/utils'
+import { segmentedItem, segmentedTrack, useSegmentedChip } from '@/components/kit/segmented-parts'
 
 // Spaces redesign (2026-10-21): the three views are one segmented control in
-// the header, with a highlight that slides to the chosen tab. The hover
+// the header, with a highlight that slides to the chosen tab. Since 2026-12-12
+// it is drawn from the kit's segmented parts, so it looks like every Segmented. The hover
 // "recent" menus and their decorative ▾ are gone — they opened by surprise and
 // duplicated the full Discussions and Files views one click away.
 // Calendar (2026-11-28) is the fourth view; Graph, where a space has one, stays last.
@@ -35,12 +39,10 @@ function titleShortfall(title: HTMLElement) {
 
 const ICONS: Partial<Record<Tab, LucideIcon>> = { files: FileText, calendar: CalendarDays, tasks: ListChecks, graph: Network }
 
-export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entries, unreadAssetIds, selection, onSelect, searchRef, titleRef, onCompact }: {
+export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetIds, selection, onSelect, searchRef, titleRef, onCompact, centered = false }: {
     orgId: string
     spaceId: string
     direct: boolean
-    /** The space's graph is on (2026-11-12): the fourth tab is offered only then. */
-    graph?: boolean
     entries: spaces.SpacesAssetEntry[]
     unreadAssetIds: ReadonlySet<string>
     selection: RailSelection
@@ -51,9 +53,14 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
     titleRef?: RefObject<HTMLElement | null>
     /** Search and Huddle should rest as their icons to make room for tabs. */
     onCompact?: (compact: boolean) => void
+    /** Sit at the header's centre while the slot has room around it (the web, 2026-12-10). */
+    centered?: boolean
 }) {
     useReadStateVersion()
-    const discussionBadge = threadsBadge(orgId, spaceId, direct)
+    // Threads counts threads that need you, not replies (2026-12-10): the rail's
+    // Threads row narrowed to this space, so the two always agree.
+    const needsYou = needsYouIn(useMyThreads(orgId).threads, spaceId)
+    const discussionBadge = { unread: needsYou, forYou: needsYou }
     const filesBadge = { unread: entries.filter((entry) => !entry.state && unreadAssetIds.has(entry.id)).length, forYou: 0 }
     // A thread opened from the stream or the rail belongs to Messages (2026-12-07): Threads is the list, lit only while it shows.
     const current: Tab = selection.kind === 'discussions' ? 'discussions'
@@ -71,7 +78,8 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
         { id: 'calendar', label: 'Calendar', badge: { unread: 0, forYou: 0 }, go: { kind: 'calendar' } },
         // The space's tasks (2026-12-01): every space has them, a DM included.
         { id: 'tasks', label: 'Tasks', badge: { unread: 0, forYou: 0 }, go: { kind: 'tasks' } },
-        ...(graph ? [{ id: 'graph' as const, label: 'Graph', badge: { unread: 0, forYou: 0 }, go: { kind: 'graph' as const } }] : []),
+        // The Graph tab (2026-11-12) is in every shared space since 2026-12-09: its Team map needs nothing turned on. A DM is two members, and has none.
+        ...(direct ? [] : [{ id: 'graph' as const, label: 'Graph', badge: { unread: 0, forYou: 0 }, go: { kind: 'graph' as const } }]),
     ]
     const foldable = tabs.slice(ALWAYS_SHOWN)
 
@@ -133,50 +141,59 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
     const foldedCurrent = folded.find((tab) => tab.id === current)
     const foldedBadge = folded.reduce((sum, tab) => ({ unread: sum.unread + tab.badge.unread, forYou: sum.forYou + tab.badge.forYou }), { unread: 0, forYou: 0 })
 
-    // The highlight is measured from the selected button, so badges that come
-    // and go resize it too. It only animates after the first paint — the
-    // control should not slide in from the left edge when a space opens.
+    // The chip slides to the chosen tab (the kit's segmented chip, 2026-12-12): measured from it, so badges
+    // that come and go resize it too, and still on the first paint.
     const listRef = useRef<HTMLDivElement>(null)
-    const [indicator, setIndicator] = useState<{ x: number; width: number } | null>(null)
-    const [animate, setAnimate] = useState(false)
+    const { chip, sliding } = useSegmentedChip(listRef, `${current}|${direct}|${fit?.shown}`)
+
+    // Centred (the web, 2026-12-10, "search" in rowboat): the tabs sit at the
+    // header's middle, and move toward it only as far as the slot's free room
+    // allows, so they never cover the title or the controls at either end.
+    const [shift, setShift] = useState(0)
     useLayoutEffect(() => {
+        const slot = slotRef.current
         const list = listRef.current
-        if (!list) return
-        const measure = () => {
-            const selected = list.querySelector<HTMLElement>('[data-selected="true"]')
-            if (selected) setIndicator({ x: selected.offsetLeft, width: selected.offsetWidth })
+        const header = slot?.parentElement
+        if (!centered || !slot || !list || !header || typeof ResizeObserver === 'undefined') return
+        const place = () => {
+            const room = slot.getBoundingClientRect()
+            const whole = header.getBoundingClientRect()
+            const ideal = whole.left + whole.width / 2 - list.offsetWidth / 2 - room.left
+            const next = Math.round(Math.max(0, Math.min(ideal, room.width - list.offsetWidth)))
+            setShift((prev) => (prev === next ? prev : next))
         }
-        measure()
-        const frame = requestAnimationFrame(() => setAnimate(true))
-        if (typeof ResizeObserver === 'undefined') return () => cancelAnimationFrame(frame)
-        const observer = new ResizeObserver(measure)
-        for (const child of Array.from(list.children)) observer.observe(child)
-        return () => { cancelAnimationFrame(frame); observer.disconnect() }
-    }, [current, graph, fit?.shown])
+        place()
+        const observer = new ResizeObserver(place)
+        observer.observe(slot)
+        observer.observe(header)
+        observer.observe(list)
+        return () => observer.disconnect()
+    }, [centered])
 
     return <div ref={slotRef} className="spaces-tabs-slot" style={{ minWidth }}>
-        <nav ref={listRef} aria-label="Space content" className="spaces-segmented">
-            {indicator && <span aria-hidden="true" className={cn('spaces-segmented-indicator', animate && 'is-animated')}
-                style={{ transform: `translateX(${indicator.x}px)`, width: indicator.width }} />}
-            {shown.map((tab) => <button key={tab.id} type="button" data-selected={current === tab.id}
+        <nav ref={listRef} aria-label="Space content" data-sliding={sliding || undefined} className={segmentedTrack('group/segmented shrink-0 flex-nowrap')} style={centered ? { marginLeft: shift } : undefined}>
+            {chip}
+            {/* Exception (kit/button): a tab of the header's sliding segmented control, sized to match its measuring twin below. */}
+            {shown.map((tab) => <Pressable key={tab.id} data-on={current === tab.id}
                 aria-current={current === tab.id ? 'page' : undefined}
-                className={cn('spaces-segmented-tab', current === tab.id && 'is-selected')}
+                className={segmentedItem({ on: current === tab.id })}
                 onClick={() => onSelect(tab.go)}>
                 <span>{tab.label}</span>{' '}
                 <UnreadBadge badge={tab.badge} direct={direct} />
-            </button>)}
+            </Pressable>)}
             {folded.length > 0 && <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     {/* On a folded view the chip takes its name and stays lit, so you can still see where you are. */}
-                    <button type="button" data-selected={foldedCurrent !== undefined}
+                    {/* Exception (kit/button): the segmented control's "More" tab, sized to match its measuring twin below. */}
+                    <Pressable data-on={foldedCurrent !== undefined}
                         aria-current={foldedCurrent ? 'page' : undefined}
                         aria-label={foldedCurrent ? `${foldedCurrent.label}, more views` : 'More views'}
-                        className={cn('spaces-segmented-tab spaces-segmented-more', foldedCurrent && 'is-selected')}>
+                        className={segmentedItem({ on: foldedCurrent !== undefined }, 'gap-1 pr-2')}>
                         <span>{foldedCurrent?.label ?? 'More'}</span>
                         {!foldedCurrent && foldedBadge.unread > 0 && <span aria-hidden="true"
-                            className={cn('size-1.5 rounded-full', foldedBadge.forYou > 0 ? 'bg-[var(--stream-alert)]' : 'bg-muted-foreground')} />}
+                            className={cn('size-1.5 rounded-full', foldedBadge.forYou > 0 ? 'bg-destructive' : 'bg-muted-foreground')} />}
                         <ChevronDown aria-hidden="true" className="size-3.5" />
-                    </button>
+                    </Pressable>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" sideOffset={6} className="min-w-44 p-1.5">
                     {folded.map((tab) => {
@@ -193,11 +210,11 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
             </DropdownMenu>}
         </nav>
         <div ref={measureRef} aria-hidden="true" className="spaces-tabs-measure">
-            {tabs.map((tab) => <span key={tab.id} data-measure="tab" className="spaces-segmented-tab is-selected">
+            {tabs.map((tab) => <span key={tab.id} data-measure="tab" className={segmentedItem({ on: true })}>
                 <span>{tab.label}</span>{' '}<UnreadBadge badge={tab.badge} direct={direct} />
             </span>)}
             {[{ id: 'more', label: 'More' }, ...foldable].map(({ id, label }) => <span key={id} data-measure="more" data-tab={id}
-                className="spaces-segmented-tab spaces-segmented-more is-selected">
+                className={segmentedItem({ on: true }, 'gap-1 pr-2')}>
                 <span>{label}</span><span className="size-1.5" /><ChevronDown className="size-3.5" />
             </span>)}
         </div>

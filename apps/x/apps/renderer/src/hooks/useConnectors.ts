@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 import { setGoogleCredentials, clearGoogleCredentials } from "@/lib/google-credentials-store"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import { showConnectLinkHelp } from "@/lib/connect-link-help" // DJAZZI(28/11/2026)
 
 export interface ProviderState {

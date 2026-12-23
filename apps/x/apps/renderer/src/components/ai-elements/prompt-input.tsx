@@ -1,6 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/kit/button";
+import { Card } from "@/components/kit/card";
 import {
   Command,
   CommandEmpty,
@@ -9,43 +10,34 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
-} from "@/components/ui/command";
+} from "@/components/kit/command";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@/components/kit/dropdown-menu";
 import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
-} from "@/components/ui/hover-card";
+} from "@/components/kit/hover-card";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupTextarea,
-} from "@/components/ui/input-group";
+} from "@/components/kit/input-group";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@/components/kit/select";
 import { cn } from "@/lib/utils";
 import type { ChatStatus, FileUIPart } from "ai";
-import {
-  CornerDownLeftIcon,
-  ImageIcon,
-  Loader2Icon,
-  MicIcon,
-  PaperclipIcon,
-  PlusIcon,
-  SquareIcon,
-  XIcon,
-} from "lucide-react";
+import { CornerDownLeftIcon, ImageIcon, MicIcon, PaperclipIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useMentionDetection } from "@/hooks/use-mention-detection";
 import { MentionPopover, type MentionAnchor } from "@/components/mention-popover";
@@ -84,6 +76,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { SectionTitle, Spinner } from '@/components/kit/page'
+import { Reveal } from "@/components/kit/reveal";
 
 // ============================================================================
 // Provider Context & Types
@@ -472,9 +466,11 @@ export function PromptInputAttachment({
   return (
     <PromptInputHoverCard>
       <HoverCardTrigger asChild>
-        <div
+        <Card data-reveal-host=""
+          size="none"
+          interactive
           className={cn(
-            "group relative flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-md border border-border px-1.5 font-medium text-base transition-all hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+            "group relative flex h-8 select-none items-center gap-1.5 px-1.5 font-medium text-base hover:text-accent-foreground",
             className
           )}
           key={data.id}
@@ -496,23 +492,23 @@ export function PromptInputAttachment({
                 </div>
               )}
             </div>
-            <Button
-              aria-label="Remove attachment"
-              className="absolute inset-0 size-5 cursor-pointer rounded-xs p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 [&>svg]:size-2.5"
-              onClick={(e) => {
-                e.stopPropagation();
-                attachments.remove(data.id);
-              }}
-              type="button"
-              variant="ghost"
-            >
-              <XIcon />
-              <span className="sr-only">Remove</span>
-            </Button>
+            <Reveal asChild>
+              <IconButton
+                label="Remove attachment"
+                size="xs"
+                className="absolute inset-0"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  attachments.remove(data.id);
+                }}
+              >
+                <XIcon className="size-2.5" />
+              </IconButton>
+            </Reveal>
           </div>
 
           <span className="flex-1 truncate">{attachmentLabel}</span>
-        </div>
+        </Card>
       </HoverCardTrigger>
       <PromptInputHoverCardContent className="w-auto p-2">
         <div className="w-auto space-y-3">
@@ -529,9 +525,9 @@ export function PromptInputAttachment({
           )}
           <div className="flex items-center gap-2.5">
             <div className="min-w-0 flex-1 space-y-1 px-0.5">
-              <h4 className="truncate font-semibold text-base leading-none">
+              <SectionTitle as="h4" size="sm" className="truncate">
                 {filename || (isImage ? "Image" : "Attachment")}
-              </h4>
+              </SectionTitle>
               {data.mediaType && (
                 <p className="truncate font-mono text-muted-foreground text-sm">
                   {data.mediaType}
@@ -1478,7 +1474,7 @@ export const PromptInputSubmit = ({
   let Icon = <CornerDownLeftIcon className="size-4" />;
 
   if (status === "submitted") {
-    Icon = <Loader2Icon className="size-4 animate-spin" />;
+    Icon = <Spinner size="md" />;
   } else if (status === "streaming") {
     Icon = <SquareIcon className="size-4" />;
   } else if (status === "error") {
@@ -1669,19 +1665,9 @@ export type PromptInputSelectTriggerProps = ComponentProps<
   typeof SelectTrigger
 >;
 
-export const PromptInputSelectTrigger = ({
-  className,
-  ...props
-}: PromptInputSelectTriggerProps) => (
-  <SelectTrigger
-    className={cn(
-      "border-none bg-transparent font-medium text-muted-foreground shadow-none transition-colors",
-      "hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
-      className
-    )}
-    {...props}
-  />
-);
+export const PromptInputSelectTrigger = (
+  props: PromptInputSelectTriggerProps
+) => <SelectTrigger {...props} />;
 
 export type PromptInputSelectContentProps = ComponentProps<
   typeof SelectContent
@@ -1761,11 +1747,10 @@ export const PromptInputTabLabel = ({
   className,
   ...props
 }: PromptInputTabLabelProps) => (
-  <h3
-    className={cn(
-      "mb-2 px-3 font-medium text-muted-foreground text-sm",
-      className
-    )}
+  <SectionTitle
+    as="h3"
+    size="label"
+    className={cn("mx-3 mb-2", className)}
     {...props}
   />
 );

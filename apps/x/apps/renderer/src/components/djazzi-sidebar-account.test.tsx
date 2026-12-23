@@ -35,8 +35,8 @@ Object.assign(window, {
 })
 
 const { SidebarContentPanel } = await import('./djazzi-sidebar-content')
-const { SidebarProvider } = await import('@/components/ui/sidebar')
-const { TooltipProvider } = await import('@/components/ui/tooltip')
+const { SidebarProvider } = await import('@/components/kit/sidebar')
+const { TooltipProvider } = await import('@/components/kit/tooltip')
 const { SidebarSectionProvider } = await import('@/contexts/sidebar-context')
 
 const props = { tree: [], onSelectFile: () => {}, knowledgeActions: {} } as unknown as ComponentProps<typeof SidebarContentPanel>

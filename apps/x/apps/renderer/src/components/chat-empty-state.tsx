@@ -1,6 +1,7 @@
 import { ArrowRight, BookOpen, Mail, Zap } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { List, ListRow, ListRowTarget } from '@/components/kit/list'
 import { ToolConnectionsCard } from '@/components/tool-connections-card'
 
 interface ChatEmptyStateProps {
@@ -72,29 +73,23 @@ export function ChatEmptyState({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border">
-        {SUGGESTED_ACTIONS.map((action, i) => (
-          <button
-            key={action.title}
-            type="button"
-            onClick={() => onPickPrompt(action.prompt)}
-            className={cn(
-              'group flex w-full items-center gap-1.5 text-left transition-colors hover:bg-accent/50',
-              wide ? 'px-3.5 py-3' : 'px-3 py-2.5',
-              i > 0 && 'border-t border-border/60',
-            )}
-          >
-            <action.icon className={cn('mr-2 shrink-0 text-foreground/80', wide ? 'size-4' : 'size-3.5')} strokeWidth={1.75} />
+      {/* The kit's card list (2026-12-10, "pages look the same"). */}
+      <List aria-label="Suggestions">
+        {SUGGESTED_ACTIONS.map((action) => (
+          <ListRow key={action.title} size={wide ? 'lg' : 'md'} className="gap-1.5">
+          <ListRowTarget onClick={() => onPickPrompt(action.prompt)} className="flex min-w-0 flex-1 items-center gap-1.5">
+            <action.icon className={cn('mr-2 shrink-0 text-ink-secondary', wide ? 'size-4' : 'size-3.5')} strokeWidth={1.75} />
             <span className={cn('shrink-0 font-medium text-foreground', wide ? 'text-base' : 'text-sm')}>
               {action.title}
             </span>
             <span className={cn('truncate text-muted-foreground', wide ? 'text-sm' : 'text-sm')}>
               {action.sub}
             </span>
-            <ArrowRight className={cn('ml-auto shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground', wide ? 'size-3.5' : 'size-3')} />
-          </button>
+            <ArrowRight className={cn('ml-auto shrink-0 text-muted-foreground transition-colors group-hover/row:text-foreground', wide ? 'size-3.5' : 'size-3')} />
+          </ListRowTarget>
+          </ListRow>
         ))}
-      </div>
+      </List>
 
       <ToolConnectionsCard compact={!wide} />
     </div>

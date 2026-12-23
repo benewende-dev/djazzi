@@ -5,41 +5,8 @@ import { ProfileSettings } from './spaces/profile-settings'
 import { SidebarChatContextMenu } from "./sidebar-chat-context-menu"
 import * as React from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import {
-  AppWindow,
-  Bot,
-  FileText,
-  Folder,
-  AlertTriangle,
-  LayoutGrid,
-  ListTodo,
-  Mic,
-  PanelLeftClose,
-  Pencil,
-  Pin,
-  Trash2,
-  Plug,
-  LoaderIcon,
-  Mail,
-  MoreHorizontal,
-  Search,
-  Settings,
-  SquarePen,
-  Square,
-  Video,
-  CircleAlert,
-  X,
-} from "lucide-react"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { AppWindow, Bot, FileText, Folder, AlertTriangle, LayoutGrid, ListTodo, Mic, PanelLeftClose, Pencil, Pin, Trash2, Plug, Mail, MoreHorizontal, Search, Settings, SquarePen, Square, Video, CircleAlert, X } from "lucide-react"
+import { ConfirmDialog } from "@/components/kit/confirm-dialog"
 import {
   Sidebar,
   SidebarContent,
@@ -50,31 +17,34 @@ import {
   SidebarMenuItem,
   SidebarRail,
   useSidebar,
-} from "@/components/ui/sidebar"
+} from "@/components/kit/sidebar"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
   PopoverArrow,
   PopoverAnchor,
-} from "@/components/ui/popover"
+} from "@/components/kit/popover"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@/components/ui/tooltip"
+} from "@/components/kit/tooltip"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+} from "@/components/kit/dropdown-menu"
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-} from "@/components/ui/context-menu"
+} from "@/components/kit/context-menu"
+import { Badge } from "@/components/kit/badge"
+import { Button, IconButton, Pressable } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
 import { cn } from "@/lib/utils"
 import { getPinnedApps, onPinnedAppsChanged, unpinApp } from "@/lib/pinned-apps"
 import { isOutOfCredits, CREDIT_EXHAUSTED_EVENT, CREDIT_REPLENISHED_EVENT } from "@/lib/credit-status"
@@ -90,11 +60,13 @@ import { MascotFaceIcon } from "@/components/talking-head"
 import { extractConferenceLink } from "@/lib/calendar-event"
 import { useBilling } from "@/hooks/useBilling"
 import { useRowboatConfig } from "@/hooks/use-rowboat-config"
-import { toast } from "@/lib/toast"
+import { toast } from "@/components/kit/toast"
 import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
 import "@/styles/sidebar.css"
+import { Spinner, SectionTitle } from '@/components/kit/page'
+import { sayFailed } from '@/lib/say-failed'
 
 interface TreeNode {
   path: string
@@ -361,19 +333,18 @@ function SyncStatusBar() {
         <Tooltip delayDuration={400}>
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label={`Sync activity: ${statusLabel}`}
-                className={cn("sb-row-action sb-sync", hasServiceErrors && !isSyncing && "text-destructive!")}
+              <IconButton
+                label={`Sync activity: ${statusLabel}`}
+                round
               >
                 {isSyncing ? (
-                  <LoaderIcon className="animate-spin" />
+                  <Spinner />
                 ) : hasServiceErrors ? (
-                  <AlertTriangle />
+                  <AlertTriangle className="text-destructive" />
                 ) : (
                   <span className="size-1.5 rounded-full bg-success/80" />
                 )}
-              </button>
+              </IconButton>
             </PopoverTrigger>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6}>{statusLabel}</TooltipContent>
@@ -385,7 +356,7 @@ function SyncStatusBar() {
           className="w-96 p-0"
         >
           <div className="p-3 border-b">
-            <h4 className="font-semibold text-base">Sync Activity</h4>
+            <SectionTitle as="h4" size="sm">Sync activity</SectionTitle>
             <p className="text-sm text-muted-foreground mt-0.5">
               {isSyncing || hasServiceErrors ? statusLabel : "All services up to date"}
             </p>
@@ -393,7 +364,7 @@ function SyncStatusBar() {
           <div className="max-h-80 overflow-y-auto p-2">
             {logLoading ? (
               <div className="flex items-center justify-center py-4">
-                <LoaderIcon className="h-4 w-4 animate-spin text-muted-foreground" />
+                <Spinner size="md" className="text-muted-foreground" />
               </div>
             ) : logEvents.length === 0 ? (
               <div className="py-4 text-center text-sm text-muted-foreground">
@@ -406,21 +377,16 @@ function SyncStatusBar() {
                     key={`${event.runId}-${event.ts}-${idx}`}
                     className="flex items-start gap-2 rounded-xs px-2 py-1 text-sm hover:bg-accent"
                   >
-                    <span className="shrink-0 text-2xs leading-4 text-muted-foreground/70">
+                    <span className="shrink-0 text-2xs leading-4 text-muted-foreground">
                       {formatEventTime(event.ts)}
                     </span>
                     <span className="shrink-0">
-                      <span className={cn(
-                        "inline-block rounded-xs px-1 py-0.5 text-2xs font-medium leading-none",
-                        event.level === 'error' ? "bg-destructive/15 text-destructive" :
-                        event.level === 'warn' ? "bg-warning/15 text-warning" :
-                        "bg-muted text-muted-foreground"
-                      )}>
+                      <Badge variant={event.level === 'error' ? "danger" : event.level === 'warn' ? "warning" : "neutral"}>
                         {SERVICE_LABELS[event.service]?.split(" ").slice(-1)[0] || event.service}
-                      </span>
+                      </Badge>
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="leading-4 text-foreground/80">{event.message}</p>
+                      <p className="leading-4 text-ink-secondary">{event.message}</p>
                       {event.type === 'error' && (
                         <p
                           className="truncate text-xs leading-4 text-destructive/90"
@@ -616,7 +582,7 @@ export function SidebarContentPanel({
     // stale ids in localStorage and must not eat pin slots.
     const activePinCount = pinnedChatIds.filter((id) => recentRuns.some((r) => r.id === id)).length
     if (!isPinned && activePinCount >= MAX_PINNED_CHATS) {
-      toast(`You can pin up to ${MAX_PINNED_CHATS} chats`, 'error')
+      toast.error(`You can pin up to ${MAX_PINNED_CHATS} chats`)
       return
     }
     const next = isPinned ? pinnedChatIds.filter((id) => id !== chatId) : [...pinnedChatIds, chatId]
@@ -750,8 +716,9 @@ export function SidebarContentPanel({
       if (!result.success) {
         setLoggingIn(false)
       }
-    } catch {
+    } catch (err) {
       setLoggingIn(false)
+      sayFailed('Could not sign in to Rowboat', err)
     }
   }, [])
 
@@ -903,9 +870,10 @@ export function SidebarContentPanel({
               {onOpenSearch && (
                 <Tooltip delayDuration={400}>
                   <TooltipTrigger asChild>
-                    <button type="button" className="sb-square" aria-label="Search" onClick={onOpenSearch}>
+                    {/* Exception (kit/button): it wears New chat's sidebar frame, so the two read as one row. */}
+                    <Pressable className="sb-square" aria-label="Search" onClick={onOpenSearch}>
                       <Search />
-                    </button>
+                    </Pressable>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" sideOffset={6} className="flex items-center gap-2">Search <Keys keys={SHORTCUTS.search} tone="dark" /></TooltipContent>
                 </Tooltip>
@@ -965,16 +933,16 @@ export function SidebarContentPanel({
                   </span>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="Stop recording"
+                      <IconButton
+                        label="Stop recording"
+                        variant="destructive-ghost"
+                        size="sm"
                         disabled={meetingIsBusy}
                         onClick={(e) => { e.stopPropagation(); onToggleMeetingRecording?.() }}
                         onMouseDown={(e) => e.stopPropagation()}
-                        className="sb-row-action text-destructive! disabled:opacity-50"
                       >
-                        {meetingIsBusy ? <LoaderIcon className="animate-spin" /> : <Square className="size-3! fill-current" />}
-                      </button>
+                        {meetingIsBusy ? <Spinner /> : <Square className="size-3! fill-current text-destructive" />}
+                      </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="right" sideOffset={8}>
                       {meetingRecordingState === 'connecting' ? 'Starting…' : meetingRecordingState === 'stopping' ? 'Stopping…' : 'Stop recording'}
@@ -985,30 +953,28 @@ export function SidebarContentPanel({
                 <div className="sb-row-actions">
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="Take notes"
+                      <IconButton
+                        label="Take notes"
+                        size="sm"
                         onClick={(e) => { e.stopPropagation(); triggerMeetingCapture(previewMeeting, false) }}
                         onMouseDown={(e) => e.stopPropagation()}
-                        className="sb-row-action"
                       >
                         <Mic />
-                      </button>
+                      </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="right" sideOffset={8}>Take notes</TooltipContent>
                   </Tooltip>
                   {previewMeeting.conferenceLink && (
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="Join & take notes"
+                        <IconButton
+                          label="Join & take notes"
+                          size="sm"
                           onClick={(e) => { e.stopPropagation(); triggerMeetingCapture(previewMeeting, true) }}
                           onMouseDown={(e) => e.stopPropagation()}
-                          className="sb-row-action"
                         >
                           <Video />
-                        </button>
+                        </IconButton>
                       </TooltipTrigger>
                       <TooltipContent side="right" sideOffset={8}>Join & take notes</TooltipContent>
                     </Tooltip>
@@ -1047,7 +1013,7 @@ export function SidebarContentPanel({
                 <span className="flex-1 truncate">Projects</span>
                 <span className="sb-meta flex items-center gap-2">
                   {hasWorkingProjectSession && (
-                    <span role="status" aria-label="Project session working" className="code-working-dot size-2 shrink-0 rounded-full bg-progress" />
+                    <span role="status" aria-label="Project session working" className="working-dot size-2 shrink-0 rounded-full bg-progress" />
                   )}
                   <UnreadBadge badge={{ unread: unreadProjectCount, forYou: unreadProjectCount }} direct />
                 </span>
@@ -1096,7 +1062,7 @@ export function SidebarContentPanel({
 
         <SidebarSection id="chats" label="Chats" tourId="nav-chats">
           {recentChats.length === 0 ? (
-            <p className="px-2.5 py-1.5 text-sm text-sidebar-foreground/45">
+            <p className="px-2.5 py-1.5 text-sm text-muted-foreground">
               Your recent chats show up here.
             </p>
           ) : (
@@ -1109,7 +1075,9 @@ export function SidebarContentPanel({
                     {renamingChatId === chat.id ? (
                       <div className="flex h-8 items-center gap-2.5 rounded-lg bg-sidebar-accent pl-2.5 pr-1">
                         <span className="size-4 shrink-0" aria-hidden="true" />
-                        <input
+                        <Input
+                          variant="inline"
+                          size="xs"
                           autoFocus
                           aria-label="Chat name"
                           value={renameDraft}
@@ -1124,7 +1092,7 @@ export function SidebarContentPanel({
                             }
                           }}
                           onBlur={() => commitChatRename(chat.id)}
-                          className="h-6 min-w-0 flex-1 rounded-md bg-background px-1.5 text-base text-sidebar-foreground outline-none ring-1 ring-sidebar-ring/60"
+                          className="min-w-0 flex-1 text-base"
                         />
                       </div>
                     ) : (
@@ -1147,14 +1115,13 @@ export function SidebarContentPanel({
                           <div className="sb-row-actions">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <button
-                                  type="button"
-                                  aria-label="Chat options"
+                                <IconButton
+                                  label="Chat options"
+                                  size="sm"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="sb-row-action"
                                 >
                                   <MoreHorizontal />
-                                </button>
+                                </IconButton>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent side="right" align="start" sideOffset={6}>
                                 <DropdownMenuItem onClick={() => toggleChatPin(chat.id)}>
@@ -1199,28 +1166,16 @@ export function SidebarContentPanel({
             </SidebarMenu>
           )}
         </SidebarSection>
-        <AlertDialog open={!!deleteChatTarget} onOpenChange={(open) => { if (!open) setDeleteChatTarget(null) }}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete chat?</AlertDialogTitle>
-              <AlertDialogDescription>
-                &ldquo;{deleteChatTarget?.title}&rdquo; and its full history will be permanently deleted.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                className="bg-destructive text-on-color hover:bg-destructive/90"
-                onClick={() => {
+        <ConfirmDialog open={!!deleteChatTarget}
+            onOpenChange={(open) => { if (!open) setDeleteChatTarget(null) }}
+            onConfirm={() => {
                   if (deleteChatTarget) onDeleteRun?.(deleteChatTarget.id)
                   setDeleteChatTarget(null)
                 }}
-              >
-                Delete
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+            title="Delete chat?"
+            description={<>&ldquo;{deleteChatTarget?.title}&rdquo; and its full history will be permanently deleted.</>}
+            confirmLabel="Delete"
+            destructive />
       </SidebarContent>
       {/* First-time-action credit rewards (feature-flagged, signed-in only) */}
       <SidebarCreditRewards
@@ -1242,13 +1197,14 @@ export function SidebarContentPanel({
               <div className="sb-account-group">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button type="button" className="sb-account" aria-label={`${accountName}: account and settings`}>
+                  {/* Exception (kit/button): the avatar and name share one hover surface with the plan pill (sb-account-group). */}
+                  <Pressable className="sb-account" aria-label={`${accountName}: account and settings`}>
                     <span className="sb-avatar" aria-hidden="true">
                       {accountInitial}
                       {(outOfCredits || hasOauthError) && <span className={cn('sb-avatar-flag', outOfCredits && 'is-alert')} />}
                     </span>
                     <span className="sb-account-name">{accountName}</span>
-                  </button>
+                  </Pressable>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   side="top"
@@ -1272,24 +1228,24 @@ export function SidebarContentPanel({
                             {outOfCredits ? 'Out of credits' : (trialLabel ?? 'Current plan')}
                           </div>
                         </div>
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={openUpgrade}
-                          className="h-7 shrink-0 rounded-md bg-accent px-2.5 text-sm font-medium transition-colors hover:bg-selected"
                         >
                           {upgradeLabel}
-                        </button>
+                        </Button>
                       </div>
                     )
                   ) : (
-                    <button
-                      type="button"
+                    <Button
+                      size="lg"
                       onClick={handleRowboatLogin}
                       disabled={loggingIn}
-                      className="mb-1 flex h-9 w-full items-center justify-center rounded-lg bg-foreground text-sm font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
+                      className="mb-1 w-full"
                     >
                       {loggingIn ? 'Signing in…' : 'Sign in to Rowboat'}
-                    </button>
+                    </Button>
                   )}
                   <DropdownMenuItem onSelect={() => setAvailabilityOpen(true)}>Status &amp; availability</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => setProfileSettingsOpen(true)}><Pencil />Edit Spaces profile</DropdownMenuItem>
@@ -1312,15 +1268,15 @@ export function SidebarContentPanel({
                 </DropdownMenuContent>
               </DropdownMenu>
               {!isRowboatConnected ? (
-                <button type="button" className="sb-plan-pill" onClick={handleRowboatLogin} disabled={loggingIn}>
+                <Button variant="outline" size="sm" onClick={handleRowboatLogin} disabled={loggingIn}>
                   {loggingIn ? 'Signing in…' : 'Sign in'}
-                </button>
+                </Button>
               ) : billing && (
                 <Tooltip delayDuration={400}>
                   <TooltipTrigger asChild>
-                    <button type="button" className={cn('sb-plan-pill', outOfCredits && 'is-alert')} onClick={openUpgrade}>
+                    <Button variant={outOfCredits ? 'destructive' : 'outline'} size="sm" onClick={openUpgrade}>
                       {pillLabel}
-                    </button>
+                    </Button>
                   </TooltipTrigger>
                   {pillTip && <TooltipContent side="top" sideOffset={6}>{pillTip}</TooltipContent>}
                 </Tooltip>
@@ -1337,67 +1293,43 @@ export function SidebarContentPanel({
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-destructive/15 text-destructive">
                   <CircleAlert className="size-4" />
                 </span>
-                <h4 className="text-base font-bold text-foreground">You&apos;ve run out of credits</h4>
+                <SectionTitle as="h4" size="sm">You&apos;ve run out of credits</SectionTitle>
               </div>
-              <button
-                type="button"
-                aria-label="Close"
+              <IconButton
+                label="Close"
+                size="xs"
                 onClick={() => setCreditPopoverOpen(false)}
-                className="rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 <X className="size-4" />
-              </button>
+              </IconButton>
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
               Upgrade your plan to continue using all features.
             </p>
-            <button
+            <Button
+              variant="destructive"
+              size="sm"
               onClick={() => { openUpgrade(); setCreditPopoverOpen(false) }}
-              className="mt-3 w-full rounded-md bg-destructive px-3 py-1.5 text-sm font-medium text-on-color transition-colors hover:bg-destructive/90"
+              className="mt-3 w-full"
             >
               Upgrade now
-            </button>
+            </Button>
           </PopoverContent>
         </Popover>
       </SidebarFooter>
       {hasOauthError && (
-        <AlertDialog open={showOauthAlert} onOpenChange={setShowOauthAlert}>
-          <AlertDialogContent
-            onCloseAutoFocus={(event) => {
-              event.preventDefault()
-              if (openConnectionsAfterClose) {
-                setOpenConnectionsAfterClose(false)
-                setConnectionsSettingsOpen(true)
-              }
-            }}
-          >
-            <AlertDialogHeader>
-              <AlertDialogTitle>Reconnect your accounts</AlertDialogTitle>
-              <AlertDialogDescription>
-                One or more connected accounts need attention. Open Connected accounts
-                to review the status and reconnect if needed.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel
-                onClick={() => {
-                  setOpenConnectionsAfterClose(false)
-                  setShowOauthAlert(false)
-                }}
-              >
-                Dismiss
-              </AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  setOpenConnectionsAfterClose(true)
-                  setShowOauthAlert(false)
-                }}
-              >
-                View connected accounts
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog open={showOauthAlert} onOpenChange={setShowOauthAlert}
+          onConfirm={() => setOpenConnectionsAfterClose(true)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (openConnectionsAfterClose) {
+              setOpenConnectionsAfterClose(false)
+              setConnectionsSettingsOpen(true)
+            }
+          }}
+          title="Reconnect your accounts"
+          description="One or more connected accounts need attention. Open Connected accounts to review the status and reconnect if needed."
+          confirmLabel="View connected accounts" cancelLabel="Dismiss" />
       )}
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <SettingsDialog
