@@ -43,7 +43,7 @@ Les deux trous de fond sont notés dans `ETAT_DES_LIEUX_2026-11-07.md` (phases 3
 ## 3. Les chantiers, dans l'ordre
 
 ### A. Le réveil planifié (le socle)
-**Fait (07/11/2026)** : `control/src/wakes.ts` (migration 15) et `instance/src/schedule.ts`. Le plan de contrôle reste allumé (`min_machines_running = 1`).
+**Fait (07/11/2026)** : `control/src/wakes.ts` (migration 15) et `instance/src/schedule.ts`. Le plan de contrôle reste allumé (`min_machines_running = 1`). Depuis le 23/12/2026, une réponse de chat en cours garde aussi la machine éveillée, deux heures au plus : l'app fermée, Fly l'endormait au milieu du travail.
 Sans lui, rien n'est proactif.
 - Le plan de contrôle garde, pour chaque instance, la prochaine heure à laquelle elle doit travailler : point du matin, routine, contrôle périodique.
 - À cette heure, il réveille la machine Fly, déclenche le travail, puis la laisse se rendormir.

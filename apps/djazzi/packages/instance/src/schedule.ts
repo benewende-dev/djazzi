@@ -27,11 +27,19 @@ export interface AgentSchedules {
   state: { agents: Record<string, { status: string; nextRunAt: string | null; startedAt: string | null }> };
 }
 
+/** A chat as `sessions:list` lists it (@x/shared sessions.ts SessionIndexEntry), the fields read here. */
+export interface SessionSummary {
+  /** `idle`: its latest turn is not over, and waits for nobody (`suspended` does). */
+  latestTurnStatus: string;
+  /** While a turn runs: when it started. */
+  updatedAt: string;
+}
+
 export interface NextWork {
   /** The earliest routine due; null: nothing planned. */
   dueAt: Date | null;
   reason: 'routine' | 'agent' | null;
-  /** A routine is running: the machine must stay up. */
+  /** A routine or a chat's answer is running: the machine must stay up. */
   busy: boolean;
 }
 
@@ -41,6 +49,12 @@ const GRACE_MS = 2 * 60_000;
 const ATTEMPT_MS = 5 * 60_000;
 /** core agent-schedule/runner.ts TIMEOUT_MS. */
 const AGENT_RUN_MS = 30 * 60_000;
+/**
+ * A chat's answer holds the machine at most this long (23/12/2026). A turn cut
+ * by a crash stays `idle` for good (core never resumes one by itself): without
+ * a limit it would keep its machine up, and paid for, forever.
+ */
+const CHAT_RUN_MS = 2 * 60 * 60_000;
 /** Four years: a 29 February routine still has a next date. */
 const SEARCH_DAYS = 4 * 366;
 
@@ -202,8 +216,13 @@ export function taskDue(task: TaskSummary, now: Date): Date | null {
   return dues.length ? new Date(Math.min(...dues.map((d) => d.getTime()))) : null;
 }
 
-/** The instance's next work: the earliest due across its routines, and whether one runs. */
-export function nextWork(tasks: TaskSummary[], agents: AgentSchedules | null, now: Date): NextWork {
+/**
+ * The instance's next work: the earliest due across its routines, and whether
+ * a routine or a chat's answer runs. Chats count since 23/12/2026: with the
+ * app closed nobody talks to the machine, and Fly suspended it in the middle
+ * of a long answer.
+ */
+export function nextWork(tasks: TaskSummary[], agents: AgentSchedules | null, now: Date, sessions: SessionSummary[] = []): NextWork {
   let dueAt: Date | null = null;
   let reason: NextWork['reason'] = null;
   let busy = false;
@@ -234,6 +253,10 @@ export function nextWork(tasks: TaskSummary[], agents: AgentSchedules | null, no
     // No state yet: the runner initializes it at its next tick, which runs it.
     const next = state?.nextRunAt ? time(state.nextRunAt) : now.getTime();
     if (next !== null) consider(new Date(next), 'agent');
+  }
+  for (const session of sessions) {
+    const since = time(session.updatedAt);
+    if (session.latestTurnStatus === 'idle' && since !== null && now.getTime() - since < CHAT_RUN_MS) busy = true;
   }
   return { dueAt, reason, busy };
 }

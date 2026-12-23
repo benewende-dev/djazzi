@@ -1,10 +1,10 @@
 import { ensureMorningBrief } from './morning-brief.js';
-import { nextWork, type AgentSchedules, type NextWork, type TaskSummary } from './schedule.js';
+import { nextWork, type AgentSchedules, type NextWork, type SessionSummary, type TaskSummary } from './schedule.js';
 
 // The instance's side of scheduled wakes (07/11/2026, schedule.ts): every
 // minute, read the routines from rowboat-server on the loopback, and tell
 // the control plane what changed. Said again every ten minutes anyway, and
-// every minute while a routine runs: « at work » holds the machine up for
+// every minute while a routine or a chat's answer runs: « at work » holds the machine up for
 // three minutes only (control wakes.ts BUSY_HOLD_MS).
 
 export const PUBLISH_EVERY_MS = 60_000;
@@ -37,8 +37,14 @@ export class SchedulePublisher {
       // Still starting, or restarting: the next minute reads again.
       return null;
     }
+    // Apart from the routines: a list of chats that cannot be read must not
+    // cost the next wake.
+    const sessions = await this.deps
+      .rpc('sessions:list', {})
+      .then((res) => (res as { sessions: SessionSummary[] }).sessions)
+      .catch(() => []);
     const now = this.deps.now();
-    const work = nextWork(tasks, agents, now);
+    const work = nextWork(tasks, agents, now, sessions);
     const body = { nextDueAt: work.dueAt ? work.dueAt.toISOString() : null, reason: work.reason, busy: work.busy };
     const said = JSON.stringify(body);
     if (said !== this.last || work.busy || now.getTime() - this.lastAt >= REPEAT_MS) {
