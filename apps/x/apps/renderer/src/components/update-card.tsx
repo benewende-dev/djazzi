@@ -95,14 +95,14 @@ export function UpdateCard() {
         // a static line instead of an empty pane.
         <p className="mt-3 text-sm text-muted-foreground">Bug fixes and improvements.</p>
       )}
-      <div className="mt-3 flex items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={() => setDismissedFor(versionKey)}>
+      {/* DJAZZI(23/12/2026): in French the three buttons are wider than the card: they wrap instead of leaving it. */}
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        <Button size="sm" variant="ghost" className="mr-auto" onClick={() => setDismissedFor(versionKey)}>
           Later
         </Button>
         <Button
           size="sm"
           variant="outline"
-          className="ml-auto"
           onClick={() => window.open(releaseUrl, "_blank")}
         >
           Release notes

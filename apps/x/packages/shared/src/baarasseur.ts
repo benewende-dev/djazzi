@@ -196,7 +196,8 @@ export function personaInstructions(b: Baarasseur): string {
             `You have no title yet. Once you know what the user expects from you, propose a short professional title (1 to 4 words, e.g. « Assistante commerciale »), and when they agree, set it with \`baarasseur-update\` (id "${b.id}", role).`,
         );
     }
-    // DJAZZI(28/11/2026): a template has no first name; the user gives it one.
+    // DJAZZI(28/11/2026): one still called by its title (the templates of
+    // 28/11 to 23/12/2026); the user gives it a first name.
     if (isUnnamed(b) && b.role.trim()) {
         lines.push(
             "",
@@ -285,8 +286,14 @@ export const SHAPE_COLORS = ["white", "brown", "red", "orange", "amber", "green"
 
 type Words = { fr: string; en: string };
 export interface Template {
-    /** Its job, never a first name (28/11/2026): the user names the bot themself. */
+    /** Its job, never a first name (28/11/2026): a new name must not lose its playbooks. */
     id: string;
+    /**
+     * DJAZZI(23/12/2026): the first name it comes with, a European one (the
+     * founder's call; from 28/11 it came with none, called by its title). The
+     * user changes it in the form, in its settings or by asking.
+     */
+    name: string;
     color: string;
     role: Words;
     /** A few words on what it handles, under the role on the template's card. */
@@ -300,6 +307,7 @@ export interface Template {
 export const TEMPLATES: Template[] = [
     {
         "id": "sales",
+        "name": "Emma",
         "color": "clay",
         "tools": [
             "Gmail",
@@ -326,6 +334,7 @@ export const TEMPLATES: Template[] = [
     },
     {
         "id": "accountant",
+        "name": "Thomas",
         "color": "blue",
         "tools": [
             "Google Sheets",
@@ -351,6 +360,7 @@ export const TEMPLATES: Template[] = [
     },
     {
         "id": "assistant",
+        "name": "Julie",
         "color": "violet",
         "tools": [
             "Google Calendar",
@@ -375,6 +385,7 @@ export const TEMPLATES: Template[] = [
     },
     {
         "id": "shop",
+        "name": "Lucas",
         "color": "green",
         "tools": [
             "WhatsApp",
@@ -396,6 +407,7 @@ export const TEMPLATES: Template[] = [
     },
     {
         "id": "hr",
+        "name": "Claire",
         "color": "rose",
         "tools": [
             "Google Drive",
@@ -417,6 +429,7 @@ export const TEMPLATES: Template[] = [
     },
     {
         "id": "logistics",
+        "name": "Hugo",
         "color": "amber",
         "tools": [
             "WhatsApp",
@@ -441,6 +454,7 @@ export const TEMPLATES: Template[] = [
     },
     {
         "id": "designer",
+        "name": "Alice",
         "color": "teal",
         "tools": [
             "Images and videos",
@@ -466,6 +480,7 @@ export const TEMPLATES: Template[] = [
     },
     {
         "id": "analyst",
+        "name": "Victor",
         "color": "blue",
         "tools": [
             "Google Sheets",
@@ -488,6 +503,7 @@ export const TEMPLATES: Template[] = [
     // DJAZZI(12/11/2026): the social networks, run with the person's approval (the founder's call): the bot prepares, the person says yes, then it goes out.
     {
         "id": "community-manager",
+        "name": "Sarah",
         "color": "rose",
         "tools": [
             "Instagram",
@@ -516,6 +532,7 @@ export const TEMPLATES: Template[] = [
     // DJAZZI(28/11/2026): bots for precise jobs, each with its playbooks (TEMPLATE_PLAYBOOKS).
     {
         "id": "founder",
+        "name": "Louis",
         "color": "amber",
         "tools": [
             "Web search",
@@ -538,6 +555,7 @@ export const TEMPLATES: Template[] = [
     },
     {
         "id": "seo",
+        "name": "Nathan",
         "color": "teal",
         "tools": [
             "Web search",
@@ -564,6 +582,7 @@ export const TEMPLATES: Template[] = [
     },
     {
         "id": "customer-service",
+        "name": "Laura",
         "color": "violet",
         "tools": [
             "WhatsApp",
@@ -648,8 +667,7 @@ export function idFor(name: string, taken: string[]): string {
 
 export function templateToBaarasseur(t: Template, taken: string[], lang: Lang): Baarasseur {
     return {
-        // DJAZZI(28/11/2026): no first name, the user gives one (personaInstructions).
-        id: idFor(t.id, taken), name: t.role[lang], role: t.role[lang], mission: t.mission[lang], color: t.color,
+        id: idFor(t.id, taken), name: t.name, role: t.role[lang], mission: t.mission[lang], color: t.color,
         avatar: "original", tools: t.tools, schedule: t.schedule, memory: [], createdAt: new Date().toISOString(),
     };
 }
@@ -659,11 +677,11 @@ export function blankBaarasseur(taken: string[]): Baarasseur {
 }
 
 const DESCRIBE = [
-    "You help a business recruit a « baarasseur »: an AI colleague with one mission, whom the user names themself.",
+    "You help a business recruit a « baarasseur »: an AI colleague with a first name and one mission.",
     "From the user's sentence, answer ONLY with a JSON object, no prose, no code fence:",
-    "{\"name\": the same words as role (the user gives the bot its name later), \"role\": 1 to 4 words, \"mission\": 2 to 4 sentences in the second person saying what to do, how, and what never to do without approval,",
+    "{\"name\": the name the user gives it in the sentence, else a common European first name (such as Emma, Thomas, Claire, Lucas, Alice or Victor) that fits the gender of the role, \"role\": 1 to 4 words, \"mission\": 2 to 4 sentences in the second person saying what to do, how, and what never to do without approval,",
     " \"tools\": a subset of $TOOLS, \"schedule\": null or {\"every\": \"day\"|\"weekday\"|\"week\"|\"month\", \"day\": 0-6 for week (0 = Sunday) or 1-28 for month, \"hour\": 0-23}}.",
-    "Write name, role and mission in $LANG."
+    "Write role and mission in $LANG."
 ];
 const LANGUAGES: Record<Lang, string> = { fr: "French, with « tu »", en: "English" };
 

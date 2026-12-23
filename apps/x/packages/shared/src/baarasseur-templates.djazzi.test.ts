@@ -4,19 +4,24 @@ import {
     type Baarasseur,
 } from "./baarasseur.js";
 
-// DJAZZI(28/11/2026): the templates are jobs; the user names each bot, and
-// each one reads the playbooks of its job in the skill library.
+// DJAZZI(28/11/2026): the templates are jobs, with a first name since 23/12/2026,
+// and each one reads the playbooks of its job in the skill library.
 describe("the bot templates", () => {
-    it("have no first name: a recruited bot is called by its title until the user names it", () => {
+    it("come with a first name of their own, their job as title", () => {
         const b = templateToBaarasseur(TEMPLATES.find((t) => t.id === "community-manager")!, [], "fr");
-        expect(b).toMatchObject({ id: "community-manager", name: "Community manager", role: "Community manager" });
-        expect(isUnnamed(b)).toBe(true);
+        expect(b).toMatchObject({ id: "community-manager", name: "Sarah", role: "Community manager" });
+        expect(isUnnamed(b)).toBe(false);
         const prompt = personaInstructions(b);
-        expect(prompt).toContain("You have no name yet");
-        expect(prompt).toContain("suggest nothing unless they ask");
-        const named = personaInstructions({ ...b, name: "Léa" });
-        expect(named).not.toContain("You have no name yet");
-        expect(named).toContain("# You are Léa, Community manager");
+        expect(prompt).toContain("# You are Sarah, Community manager");
+        expect(prompt).toContain("If the user wants to call you differently");
+        expect(new Set(TEMPLATES.map((t) => t.name)).size).toBe(TEMPLATES.length);
+        for (const t of TEMPLATES) expect(t.name, t.id).toMatch(/^[A-Z][a-z]+$/);
+    });
+
+    it("a bot recruited without one still asks for its name", () => {
+        const old = { ...templateToBaarasseur(TEMPLATES[0], [], "fr"), name: "Commerciale" };
+        expect(isUnnamed(old)).toBe(true);
+        expect(personaInstructions(old)).toContain("You have no name yet");
     });
 
     it("stay found by a bot saved under any name, in both languages", () => {
