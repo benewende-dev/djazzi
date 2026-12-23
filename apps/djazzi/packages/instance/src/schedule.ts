@@ -31,7 +31,7 @@ export interface NextWork {
   /** The earliest routine due; null: nothing planned. */
   dueAt: Date | null;
   reason: 'routine' | 'agent' | null;
-  /** A routine is running: the machine must stay up. */
+  /** A routine or any turn is running: the machine must stay up. */
   busy: boolean;
 }
 
@@ -41,6 +41,12 @@ const GRACE_MS = 2 * 60_000;
 const ATTEMPT_MS = 5 * 60_000;
 /** core agent-schedule/runner.ts TIMEOUT_MS. */
 const AGENT_RUN_MS = 30 * 60_000;
+/**
+ * A turn silent for this long no longer holds the machine (23/12/2026): one
+ * stuck for good would keep it up, and paid for, forever. Counted from its
+ * last event, so a long job that moves on is held to its end.
+ */
+const SILENT_MS = 2 * 60 * 60_000;
 /** Four years: a 29 February routine still has a next date. */
 const SEARCH_DAYS = 4 * 366;
 
@@ -202,8 +208,13 @@ export function taskDue(task: TaskSummary, now: Date): Date | null {
   return dues.length ? new Date(Math.min(...dues.map((d) => d.getTime()))) : null;
 }
 
-/** The instance's next work: the earliest due across its routines, and whether one runs. */
-export function nextWork(tasks: TaskSummary[], agents: AgentSchedules | null, now: Date): NextWork {
+/**
+ * The instance's next work: the earliest due across its routines, and whether
+ * anything runs. `activeAt` is the last sign of work of the turns running now,
+ * chats included (rowboat-server djazzi-activity.ts, 23/12/2026): with the app
+ * closed nobody talks to the machine, and Fly suspended it mid-answer.
+ */
+export function nextWork(tasks: TaskSummary[], agents: AgentSchedules | null, now: Date, activeAt: number | null = null): NextWork {
   let dueAt: Date | null = null;
   let reason: NextWork['reason'] = null;
   let busy = false;
@@ -235,5 +246,6 @@ export function nextWork(tasks: TaskSummary[], agents: AgentSchedules | null, no
     const next = state?.nextRunAt ? time(state.nextRunAt) : now.getTime();
     if (next !== null) consider(new Date(next), 'agent');
   }
+  if (activeAt !== null && now.getTime() - activeAt < SILENT_MS) busy = true;
   return { dueAt, reason, busy };
 }
