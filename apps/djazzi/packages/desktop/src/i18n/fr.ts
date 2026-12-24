@@ -1485,7 +1485,6 @@ export const FR: Dictionary = {
     "Unable to unpair": "Impossible de déconnecter le téléphone",
     "Your conversations remain available on your computer. You can reconnect this phone later.": "Vos conversations restent disponibles sur votre ordinateur. Vous pourrez reconnecter ce téléphone ultérieurement.",
     "Unpair this phone?": "Déconnecter ce téléphone ?",
-    "Your answer was not sent": "Votre réponse n’est pas partie",
     "The appearance could not be saved. Please try again.": "Impossible d’enregistrer l’apparence. Veuillez réessayer.",
     "Your account could not be refreshed. Tap to retry.": "Impossible d’actualiser votre compte. Appuyez pour réessayer.",
     "The language follows your phone. Connections and technical settings are managed on your computer.": "La langue suit celle de votre téléphone. Les connexions et les réglages techniques se gèrent sur votre ordinateur.",
