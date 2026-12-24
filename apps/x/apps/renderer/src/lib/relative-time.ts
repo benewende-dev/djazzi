@@ -1,6 +1,6 @@
 /**
  * Compact relative-time formatter — "just now", "5 m", "3 h", "2 d", "4 w",
- * "5 m" (months). Used by the chat sidebar's run list and the live-note pill.
+ * "5 mo" (months: "5 m" read as minutes, DJAZZI 24/12/2026). Used by the chat sidebar's run list and the live-note pill.
  *
  * Returns an empty string for invalid timestamps so callers can fall back to
  * a default label.
@@ -21,7 +21,7 @@ export function formatRelativeTime(ts: string): string {
   if (diffHours < 24) return `${diffHours} h`
   if (diffDays < 7) return `${diffDays} d`
   if (diffWeeks < 4) return `${diffWeeks} w`
-  return `${Math.max(1, diffMonths)} m`
+  return `${Math.max(1, diffMonths)} mo`
 }
 
 /** When an agent last ran, for Background tasks and Live notes: "Never" until it has (2026-12-10: each page had its own copy). */

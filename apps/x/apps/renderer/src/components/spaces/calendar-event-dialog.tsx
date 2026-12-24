@@ -208,11 +208,12 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                     <div className="flex flex-col gap-2">
                         {/* Two rows, start over end: four fields on one line do not fit the dialog, and wrap mid-range.
                             A timed event starts with the first row alone (2026-11-30): most of what goes here is work
-                            that begins at a time, and an end is added only when the length is real. */}
+                            that begins at a time, and an end is added only when the length is real.
+                            min-w-max: a longer label beside them cut the year off (DJAZZI 24/12/2026). */}
                         <div className="grid grid-cols-[auto_auto_auto_1fr] items-center gap-x-2 gap-y-2">
                             <span className="pr-1 text-base text-muted-foreground">Starts</span>
-                            <Input type="date" aria-label="Start date" value={draft.startDate} size="md" className="w-auto" onChange={(e) => setStartDate(e.target.value)} />
-                            {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} size="md" className="w-auto" onChange={(e) => set({ startTime: e.target.value })} />}
+                            <Input type="date" aria-label="Start date" value={draft.startDate} size="md" className="w-auto min-w-max" onChange={(e) => setStartDate(e.target.value)} />
+                            {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} size="md" className="w-auto min-w-max" onChange={(e) => set({ startTime: e.target.value })} />}
                             {showEnd ? <span /> : (
                                 <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={addEnd}>
                                     <Plus />Add end time
@@ -220,8 +221,8 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                             )}
                             {showEnd && <>
                                 <span className="pr-1 text-base text-muted-foreground">Ends</span>
-                                <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ endDate: e.target.value })} />
-                                {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} size="md" className="w-auto" onChange={(e) => set({ endTime: e.target.value })} />}
+                                <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} size="md" className="w-auto min-w-max" onChange={(e) => set({ endDate: e.target.value })} />
+                                {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} size="md" className="w-auto min-w-max" onChange={(e) => set({ endTime: e.target.value })} />}
                                 {draft.allDay ? <span /> : (
                                     <IconButton type="button" variant="ghost" size="lg" className="justify-self-start" label="Remove end time" tooltip="Remove end time" onClick={() => set({ hasEnd: false })}>
                                         <X className="size-3.5" />
@@ -242,7 +243,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                             {draft.repeat !== 'none' && (
                                 <label className="flex items-center gap-2 text-base text-muted-foreground">
                                     until
-                                    <Input type="date" aria-label="Repeat until" value={draft.until} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ until: e.target.value })} />
+                                    <Input type="date" aria-label="Repeat until" value={draft.until} min={draft.startDate} size="md" className="w-auto min-w-max" onChange={(e) => set({ until: e.target.value })} />
                                 </label>
                             )}
                         </div>

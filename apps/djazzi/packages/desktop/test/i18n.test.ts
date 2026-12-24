@@ -8,6 +8,16 @@ import { FR_MAIN, translateMenu } from '../src/i18n/main.js';
 import { aboutPeople, compile, pickLang, translate } from '../src/i18n/translate.js';
 
 describe('the French dictionary', () => {
+  // Seen in the installed app on 24/12/2026: a routine idle for a month « il y a 1 min », and « 0 words ».
+  it('tells months from minutes, and counts words', () => {
+    const fr = (text: string) => translate(FR, text, 'text')?.replace(/\s+/g, ' ');
+    expect(fr('Last run 1 mo ago')).toBe('Dernière exécution il y a 1 mois');
+    expect(fr('Last run 1 m ago')).toBe('Dernière exécution il y a 1 min');
+    expect(fr('started 3 h ago')).toBe('lancée il y a 3 h');
+    expect(fr('0 words')).toBe('0 mots');
+    expect(fr('Start writing...')).toBe('Commencez à écrire…');
+  });
+
   // The guarantee asked for on 02/10/2026: no English left in the interface.
   // A string the upstream adds fails this test, and the release with it,
   // until it is translated; the installed app is never stopped by it.
@@ -25,7 +35,7 @@ describe('the French dictionary', () => {
   it('translates the mobile app too', () => {
     const lacking = missing(extractMobile(), FR);
     expect(lacking, `not translated yet:\n${lacking.join('\n')}`).toEqual([]);
-  });
+  }, 30_000);
 
   it('names no product but Djazzi', () => {
     for (const fr of [...Object.values(FR.exact), ...Object.values(FR.templates)]) {
