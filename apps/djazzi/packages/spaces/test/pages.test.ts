@@ -36,6 +36,8 @@ describe('the pages', () => {
     const page = (spaces: string[], lang: string) => withLanguage(lang, async () => invitePage({ state: 'ok', org: 'Atelier', spaces, deep }));
     expect(await page(['Ventes', 'Stock', 'Paie'], 'fr')).toContain('Vous rejoindrez Ventes, Stock et Paie');
     expect(await page(['Ventes', 'Stock'], 'en')).toContain('You’ll join Ventes and Stock');
+    expect(await page(['Ventes', 'general'], 'fr')).toContain('Vous rejoindrez Ventes et général');
+    expect(await page(['Ventes', 'general'], 'en')).toContain('You’ll join Ventes and general');
     expect(await page([], 'fr')).not.toContain('Vous rejoindrez');
   });
 

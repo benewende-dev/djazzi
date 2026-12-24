@@ -53,6 +53,13 @@ describe('translate', () => {
     expect(translate(FR, ' New chat ')).toBe(' Nouveau chat ');
   });
 
+  // 24/12/2026: the first group of every organization, a name the server imposes.
+  it('names the first group of an organization in French', () => {
+    expect(translate(FR, 'general')).toBe('général');
+    expect(translate(FR, 'Welcome to #general')).toBe('Bienvenue dans #général');
+    expect(translate(FR, 'Message #general', 'attr')).toBe('Écrire dans #général');
+  });
+
   it('finds a text the build did not name Djazzi', () => {
     expect(translate(FR, 'Manage your Rowboat account')).toBe('Gérer votre compte Djazzi');
   });
@@ -203,7 +210,8 @@ describe('the mobile app', () => {
   it('answers in the phone’s language, the English when the dictionary has nothing', () => {
     setLanguage('fr');
     expect(__djazziT('Message Djazzi')).toBe('Écrire à Djazzi');
-    expect(__djazziT('Message #$1', ['general'])).toBe('Écrire dans #general');
+    expect(__djazziT('Message #$1', ['ventes'])).toBe('Écrire dans #ventes');
+    expect(__djazziT('Message #$1', ['general'])).toBe('Écrire dans #général');
     expect(__djazziT('Something new upstream')).toBe('Something new upstream');
     setLanguage('en');
     expect(__djazziT('Message #$1', ['general'])).toBe('Message #general');
@@ -214,7 +222,7 @@ describe("Activity's reason lines", () => {
   it('read in French, a space name kept as written', () => {
     expect(translate(FR, 'messaged you', 'text')).toBe('vous a écrit');
     expect(translate(FR, 'mentioned you in #ventes', 'text')).toBe('vous a mentionné dans #ventes');
-    expect(translate(FR, 'reacted 👍 to your message in a thread in #general', 'text')).toBe('a réagi 👍 à votre message dans un fil de #general');
+    expect(translate(FR, 'reacted 👍 to your message in a thread in #general', 'text')).toBe('a réagi 👍 à votre message dans un fil de #général');
   });
 });
 

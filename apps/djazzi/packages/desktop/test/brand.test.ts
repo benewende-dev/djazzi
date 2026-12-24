@@ -180,6 +180,7 @@ describe('the mobile app', () => {
     expect(changes).toEqual([
       'write apps/harbor/packages/server/src/djazzi-pages.ts',
       'edit apps/harbor/packages/server/src/http.ts',
+      'edit apps/harbor/packages/server/src/apex.ts',
       'edit apps/harbor/packages/server/src/auth-oidc.ts',
     ]);
   });

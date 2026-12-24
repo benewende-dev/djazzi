@@ -625,6 +625,8 @@ export function desktopPlan() {
       // [@rowboat](#rowboat). Djazzi's is still « djazzi », typed and shown.
       edit('apps/x/packages/shared/src/spaces.ts', "export const LOCAL_AGENT_HANDLE = 'rowboat-local';", "export const LOCAL_AGENT_HANDLE = 'djazzi';"),
       // A line about people (« Awa joined »), translated with its names kept (i18n PEOPLE).
+      // 24/12/2026: the first organization's suggested name is the person's own, in any language (as Harbor's, below).
+      edit(`${renderer}/components/onboarding/steps/completion-space.ts`, "${first.slice(1)}'s space` : 'My space'", "${first.slice(1)}` : 'My space'"),
       edit(`${renderer}/components/spaces/membership-line.tsx`, '<span className="min-w-0 truncate">{membershipLineText(', '<span className="min-w-0 truncate" data-djazzi-people>{membershipLineText('),
       // The assistant's mark is Djazzi's B, eyes cut out so they take the
       // colour behind (the blue tile of « Discuter avec Djazzi »).
@@ -916,6 +918,11 @@ export function mobilePlan() {
       // DJAZZI(12/10/2026): shared composers, real file transfers and a compact model picker.
       edit(`${mobile}/src/app/(tabs)/spaces/thread.tsx`, "import { useColors } from '@/theme/colors';", "import { useColors } from '@/theme/colors';\nimport { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';"),
       edit(`${mobile}/src/app/(tabs)/spaces/thread.tsx`, "  const stamp = `${today ? 'Today' : formatWhen(posted, 'day')} at ${formatWhen(posted, 'time')}`;", "  const stamp = `${today ? translate('Today') : formatWhen(posted, 'day')} \u00b7 ${formatWhen(posted, 'time')}`;"),
+      // 24/12/2026: every organization starts with « general », a name the server imposes: shown in the person's language.
+      edit(`${mobile}/src/components/spaces-home.tsx`, "import { useColors } from '@/theme/colors';", "import { useColors } from '@/theme/colors';\nimport { interfaceText } from '@/djazzi-i18n/mobile/runtime';"),
+      edit(`${mobile}/src/app/(tabs)/spaces/chat.tsx`, "import { useColors } from '@/theme/colors';", "import { useColors } from '@/theme/colors';\nimport { interfaceText } from '@/djazzi-i18n/mobile/runtime';"),
+      edit(`${mobile}/src/components/spaces-home.tsx`, "color: colors.label }}>{space.name}</Text>", "color: colors.label }}>{space.isDefault ? interfaceText(space.name) : space.name}</Text>"),
+      edit(`${mobile}/src/app/(tabs)/spaces/chat.tsx`, "          title: title ?? 'Space',", "          title: title === 'general' ? interfaceText(title) : title ?? 'Space',"),
       // 23/11/2026: « New space » opens our new group, the one that takes baarasseurs (group-new.tsx).
       edit(`${mobile}/src/components/spaces-home.tsx`, "router.push({ pathname: '/spaces/new-space', params: { org: org.address, me: org.memberId } })", "router.push({ pathname: '/spaces/new', params: { org: org.address, me: org.memberId } })"),
       edit(`${mobile}/src/app/(tabs)/spaces/_layout.tsx`, "<Stack.Screen name=\"new\" options={{ presentation: 'modal', title: 'New group' }} />", "<Stack.Screen name=\"new\" options={{ presentation: 'modal', title: 'New group', headerShown: false }} />"),
@@ -1228,6 +1235,10 @@ export function harborPlan() {
       ),
       edit(`${server}/http.ts`, 'c.html(invitePage({ state: resolved.state }), 410)', 'c.html(djazziInvitePage({ state: resolved.state }), 410)'),
       edit(`${server}/http.ts`, "(phone) => invitePage({ state: 'ok', phone,", "(phone) => djazziInvitePage({ state: 'ok', phone,"),
+      // DJAZZI(24/12/2026): an account's first organization takes the person's
+      // first name alone. The server cannot know their language (the app's
+      // requests carry none), and « Awa's space » was shown to everyone.
+      edit(`${server}/apex.ts`, "first.slice(1) + \"'s space\" : 'My space';", "first.slice(1) : 'Djazzi';"),
       // DJAZZI(17/10/2026): the signed Work claim also protects direct
       // Harbor clients; hiding a navigation item cannot enforce a paid plan.
       edit(`${server}/auth-oidc.ts`, "    // GoTrue puts the social profile's name in user_metadata; plain `name` is", "    if (!Object.hasOwn(payload, 'djazzi_work')) throw new HarborError('unauthorized', 'Refresh the token to verify Work access');\n    if (payload.djazzi_work !== true) throw new HarborError('forbidden', 'Work requires an active paid plan');\n    // GoTrue puts the social profile's name in user_metadata; plain `name` is"),

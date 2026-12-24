@@ -6077,6 +6077,8 @@ export const FR: Dictionary = {
     "From then on the model is on your provider, not your Djazzi credits.": "Dès lors, le modèle passe par votre fournisseur, pas par vos crédits Djazzi.",
     "GH_TOKEN=ghp_… ONE_PER_LINE=value": "GH_TOKEN=ghp_… UNE_PAR_LIGNE=valeur",
     "General": "Général",
+    "general": "général",
+    "#general": "#général",
     "Get address": "Obtenir l’adresse",
     "Get notified about mentions and direct messages.": "Soyez prévenu des mentions et des messages directs.",
     "Get the desktop app": "Télécharger l’app de bureau",
