@@ -95,4 +95,22 @@ describe("RealPermissionClassifier", () => {
             }),
         ).rejects.toThrowError();
     });
+
+    // DJAZZI(24/12/2026)
+    it("never lets the model answer for the person on a held-back action", async () => {
+        const { classifier, calls } = makeClassifier([
+            { toolCallId: "tc-1", decision: "allow", reason: "ok" },
+            { toolCallId: "tc-pay", decision: "allow", reason: "asked for" },
+        ]);
+        const held = (toolCallId: string, toolName: string) => ({ toolCallId, toolName, input: {}, request: { kind: "tool", toolId: `builtin:${toolName}`, toolName } });
+        const decisions = await classifier.classify({
+            ...batch,
+            requests: [...batch.requests, held("tc-pay", "browser-confirm")],
+        });
+        expect(Object.fromEntries(decisions.map((d) => [d.toolCallId, d.decision]))).toEqual({ "tc-1": "allow", "tc-pay": "defer" });
+        expect(calls[0].candidates.map((c) => c.toolCall.toolCallId)).toEqual(["tc-1"]);
+        calls.length = 0;
+        await classifier.classify({ ...batch, requests: [held("tc-pay", "browser-confirm")] });
+        expect(calls).toEqual([]);
+    });
 });
