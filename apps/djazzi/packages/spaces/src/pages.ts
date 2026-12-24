@@ -63,6 +63,8 @@ const TEXT = {
     invited: (org: string) => `Invitation à rejoindre ${org}`,
     joins: (spaces: string) => `Vous rejoindrez ${spaces}`,
     and: 'et',
+    // The first group of every organization, a name Harbor imposes.
+    general: 'général',
     by: (who: string) => `De la part de ${who}`,
     noApp: (link: string) => `Pas encore Djazzi ? ${link}, puis rouvrez ce lien.`,
     download: 'Téléchargez l’app',
@@ -82,6 +84,7 @@ const TEXT = {
     invited: (org: string) => `You’re invited to ${org}`,
     joins: (spaces: string) => `You’ll join ${spaces}`,
     and: 'and',
+    general: 'general',
     by: (who: string) => `Invited by ${who}`,
     noApp: (link: string) => `Don’t have Djazzi? ${link}, then open this link again.`,
     download: 'Download it',
@@ -134,7 +137,8 @@ export type InvitePage =
   | ({ state: 'ok'; spaces: string[]; org: string; invitedBy?: string } & Openers);
 
 /** « a », « a et b », « a, b et c ». */
-function listNames(names: string[]): string {
+function listNames(spaces: string[]): string {
+  const names = spaces.map((name) => (name === 'general' ? TEXT[language()].general : name));
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${TEXT[language()].and} ${names[names.length - 1]}`;
 }
 

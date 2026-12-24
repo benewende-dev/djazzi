@@ -99,7 +99,8 @@ export function DjazziSpacesSection({ active, activeSpace, onOpenSpace, onOpenSp
                             {direct
                                 ? <MemberAvatar id={directAvatarId(room, org.memberId)} name={name} size="sm" orgId={org.id} />
                                 : <Hash className="size-4 shrink-0 text-muted-foreground" />}
-                            <span className="min-w-0 flex-1 truncate" data-no-translate>{name}</span>
+                            {/* « general », the name the server imposes on the first group, is the interface's: translated. */}
+                            <span className="min-w-0 flex-1 truncate" data-no-translate={!direct && room.isDefault ? undefined : true}>{name}</span>
                             <UnreadBadge badge={unread.get(`${org.id}/${room.id}`) ?? NO_BADGE} direct={direct} />
                         </SidebarMenuButton>
                     </SidebarMenuItem>
