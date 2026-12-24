@@ -627,6 +627,27 @@ export function desktopPlan() {
       // A line about people (« Awa joined »), translated with its names kept (i18n PEOPLE).
       // 24/12/2026: the first organization's suggested name is the person's own, in any language (as Harbor's, below).
       edit(`${renderer}/components/onboarding/steps/completion-space.ts`, "${first.slice(1)}'s space` : 'My space'", "${first.slice(1)}` : 'My space'"),
+      // DJAZZI(24/12/2026): one English word for two things reads wrong in French
+      // (« Ouvrir » over the tasks to do, « Nouvelle routine » on a task's button):
+      // each place gets its own words, right in both languages.
+      edit(`${renderer}/lib/spaces-tasks.ts`, "    open: 'Open',", "    open: 'To do',"),
+      edit(`${renderer}/lib/spaces-tasks.ts`, "{ id: 'open', label: 'Open', statuses", "{ id: 'open', label: 'To do', statuses"),
+      edit(`${renderer}/components/spaces/space-tasks-view.tsx`, '<Page title="Tasks"', '<Page title="Group tasks"'),
+      edit(`${renderer}/components/spaces/space-tasks-view.tsx`, 'No tasks in {spaceLabel} yet', '{`No tasks in ${spaceLabel} yet`}'),
+      edit(`${renderer}/components/spaces/space-content-tabs.tsx`, "label: 'Tasks'", "label: 'Group tasks'"),
+      edit(`${renderer}/components/spaces/activity-tabs.tsx`, "label: 'Tasks'", "label: 'Group tasks'"),
+      edit(`${renderer}/components/spaces/chart-canvas.tsx`, 'text-muted-foreground">Open</span>', 'text-muted-foreground">Vacant</span>'),
+      edit(`${renderer}/components/spaces/chart-proposal-card.tsx`, 'bg-warning" />Open</>', 'bg-warning" />Pending</>'),
+      edit(`${renderer}/components/spaces/chart-team-dialog.tsx`, '<span>Open<span', '<span>Open to everyone<span'),
+      edit(`${renderer}/components/bg-tasks-view.tsx`, '                    New task\n', '                    New routine\n'),
+      edit(`${renderer}/components/ai-elements/permission-request.tsx`, '  list: "List",', '  list: "List files",'),
+      edit(`${renderer}/lib/chat-conversation.ts`, "        verb: 'List',", "        verb: 'List files',"),
+      // The calendars speak the app's language, and a French week starts on Monday.
+      edit(`${renderer}/components/spaces/calendar-grid.ts`, "import timeGridPlugin from '@fullcalendar/react/timegrid'\n", "import timeGridPlugin from '@fullcalendar/react/timegrid'\nimport frLocale from '@fullcalendar/react/locales/fr'\n\n/** The app's language (djazzi-i18n sets it on the page before anything is drawn). */\nexport const calendarLanguage = () => (document.documentElement.lang === 'fr' ? { locale: frLocale } : {})\n"),
+      ...['space-calendar-view', 'activity-calendar'].flatMap((name) => [
+        edit(`${renderer}/components/spaces/${name}.tsx`, "import { NO_END_MINUTES, ", "import { calendarLanguage, NO_END_MINUTES, "),
+        edit(`${renderer}/components/spaces/${name}.tsx`, 'plugins={PLUGINS}', 'plugins={PLUGINS} {...calendarLanguage()}'),
+      ]),
       edit(`${renderer}/components/spaces/membership-line.tsx`, '<span className="min-w-0 truncate">{membershipLineText(', '<span className="min-w-0 truncate" data-djazzi-people>{membershipLineText('),
       // The assistant's mark is Djazzi's B, eyes cut out so they take the
       // colour behind (the blue tile of « Discuter avec Djazzi »).
@@ -918,6 +939,16 @@ export function mobilePlan() {
       // DJAZZI(12/10/2026): shared composers, real file transfers and a compact model picker.
       edit(`${mobile}/src/app/(tabs)/spaces/thread.tsx`, "import { useColors } from '@/theme/colors';", "import { useColors } from '@/theme/colors';\nimport { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';"),
       edit(`${mobile}/src/app/(tabs)/spaces/thread.tsx`, "  const stamp = `${today ? 'Today' : formatWhen(posted, 'day')} at ${formatWhen(posted, 'time')}`;", "  const stamp = `${today ? translate('Today') : formatWhen(posted, 'day')} \u00b7 ${formatWhen(posted, 'time')}`;"),
+      // 24/12/2026: the same words as the desktop's, for a group's tasks and its chart.
+      edit(`${mobile}/src/lib/spaces/tasks.ts`, "  open: 'Open',", "  open: 'To do',"),
+      edit(`${mobile}/src/lib/spaces/tasks.ts`, "{ id: 'open', label: 'Open' }", "{ id: 'open', label: 'To do' }"),
+      edit(`${mobile}/src/app/(tabs)/spaces/_layout.tsx`, "name=\"tasks\" options={{ title: 'Tasks'", "name=\"tasks\" options={{ title: 'Group tasks'"),
+      edit(`${mobile}/src/app/(tabs)/spaces/tasks.tsx`, "options={{ title: 'Tasks' }}", "options={{ title: 'Group tasks' }}"),
+      edit(`${mobile}/src/app/(tabs)/spaces/tasks.tsx`, 'No tasks in {spaceLabel} yet', '{`No tasks in ${spaceLabel} yet`}'),
+      edit(`${mobile}/src/app/(tabs)/spaces/chat.tsx`, "{ key: 'tasks', label: 'Tasks'", "{ key: 'tasks', label: 'Group tasks'"),
+      edit(`${mobile}/src/components/chart-parts.tsx`, 'color: colors.tertiaryLabel }}>Open</Text>', 'color: colors.tertiaryLabel }}>Vacant</Text>'),
+      edit(`${mobile}/src/components/chart-parts.tsx`, "kind === 'open' ? 'Open'", "kind === 'open' ? 'Vacant'"),
+      edit(`${mobile}/src/components/chart-parts.tsx`, "${state ?? 'Open'}", "${state ?? 'Pending'}"),
       // 24/12/2026: every organization starts with « general », a name the server imposes: shown in the person's language.
       edit(`${mobile}/src/components/spaces-home.tsx`, "import { useColors } from '@/theme/colors';", "import { useColors } from '@/theme/colors';\nimport { interfaceText } from '@/djazzi-i18n/mobile/runtime';"),
       edit(`${mobile}/src/app/(tabs)/spaces/chat.tsx`, "import { useColors } from '@/theme/colors';", "import { useColors } from '@/theme/colors';\nimport { interfaceText } from '@/djazzi-i18n/mobile/runtime';"),

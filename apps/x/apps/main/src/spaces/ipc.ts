@@ -111,7 +111,9 @@ function broadcastSpacesEvent(event: spacesShared.SpacesBusEvent): void {
 const subscriptions = new SpaceSubscriptions({ getLive: orgs.getLive, onRuntimeReset: orgs.onRuntimeReset });
 
 // The table's handlers take the request alone; main's take the IPC event first.
-const harbor = harborChannelHandlers({ isActive: () => powerMonitor.getSystemIdleTime() < 600 && powerMonitor.getSystemIdleState(600) !== 'locked', getClient: orgs.getClient, getLive: orgs.getLive, subscriptions, emit: broadcastSpacesEvent });
+/** Whether someone is at this computer (2026-11-11, shared Online/Away status): only main can ask the system. */
+export const computerActive = () => powerMonitor.getSystemIdleTime() < 600 && powerMonitor.getSystemIdleState(600) !== 'locked';
+const harbor = harborChannelHandlers({ isActive: computerActive, getClient: orgs.getClient, getLive: orgs.getLive, subscriptions, emit: broadcastSpacesEvent });
 const harborIpcHandlers = Object.fromEntries(
   Object.entries(harbor).map(([channel, handle]) => [
     channel,
