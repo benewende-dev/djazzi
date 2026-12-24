@@ -278,7 +278,7 @@ import {
   type SlackHomeMessage,
 } from '@x/core/dist/slack/home-parse.js';
 import { browserIpcHandlers } from './browser/ipc.js';
-import { spacesIpcHandlers } from './spaces/ipc.js';
+import { computerActive, spacesIpcHandlers } from './spaces/ipc.js';
 
 /**
  * Convert markdown to a styled HTML document for PDF/DOCX export.
@@ -426,6 +426,9 @@ export function registerIpcHandlers(handlers: InvokeHandlers) {
     ipcMain.handle(channel, async (event, rawArgs) => {
       // Validate request payload
       const args = ipc.validateRequest(channel, rawArgs);
+      // DJAZZI(24/12/2026): this channel is answered by the instance now, which
+      // cannot tell a locked or idle computer from one in use: main says it.
+      if (channel === 'spaces:activity') (args as { active: boolean }).active = computerActive();
 
       // Call handler (or the migrated channel's HTTP twin)
       const call = forwarded ? forwardRpc(channel, args) : Promise.resolve(handler(event, args));

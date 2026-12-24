@@ -1,4 +1,5 @@
 import type { ipc } from '@x/shared';
+import type { HarborChannel } from '@x/spaces-client';
 
 // The RPC surface this server exposes over POST /rpc/{channel}. This is the
 // strangler-fig migration frontier: channels move here from Electron main's
@@ -434,9 +435,101 @@ export const RPC_CHANNELS = [
   'spaces:schedule',
   'spaces:listScheduled',
   'spaces:cancelScheduled',
+  // DJAZZI(24/12/2026): the rest of the shared table (@x/spaces-client). Our app
+  // is joined to a cloud instance, which holds the org records: what stayed in
+  // main answered « unknown org » (a group's Graph, profiles, agents, connections).
+  'spaces:getProfile',
+  'spaces:updateProfile',
+  'spaces:setAvatar',
+  'spaces:clearAvatar',
+  'spaces:getProfileImage',
+  'spaces:getSlackProfile',
+  'spaces:linkSlackProfile',
+  'spaces:listSlackSuggestions',
+  'spaces:reviewSlackSuggestion',
+  'spaces:startSlackImport',
+  'spaces:listSlackImports',
+  'spaces:getSlackImport',
+  'spaces:retrySlackImport',
+  'spaces:previewSlackPeople',
+  'spaces:previewSlackImport',
+  'spaces:getOrgLogo',
+  'spaces:setOrgLogo',
+  'spaces:clearOrgLogo',
+  'spaces:deleteAgent',
+  'spaces:listOrgMembers',
+  'spaces:setAgentCredential',
+  'spaces:testAgentCredential',
+  'spaces:getAgentSignal',
+  'spaces:replaceAgentSignal',
+  'spaces:testAgentSignal',
+  'spaces:setAgentHook',
+  'spaces:clearAgentHook',
+  'spaces:renameAgent',
+  'spaces:setAgentPersonal',
+  'spaces:setAgentSuper',
+  'spaces:setupInstances',
+  'spaces:createSetupInstance',
+  'spaces:setAgentProfile',
+  'spaces:managedAgentKinds',
+  'spaces:createManagedAgent',
+  'spaces:deleteManagedAgent',
+  'spaces:setHostingLlm',
+  'spaces:setSpaceGraph',
+  'spaces:getSpaceGraph',
+  'spaces:getSpaceTeam',
+  'spaces:setSpaceAgent',
+  'spaces:listConnectionApps',
+  'spaces:listConnectionTriggers',
+  'spaces:listSpaceConnections',
+  'spaces:createSpaceConnection',
+  'spaces:authorizeSpaceConnection',
+  'spaces:openConnectionBrowser',
+  'spaces:updateSpaceConnection',
+  'spaces:deleteSpaceConnection',
+  'spaces:listConnectionEvents',
+  'spaces:listConnectionTools',
+  'spaces:listConnectionCalls',
+  'spaces:getHosting',
+  'spaces:setHostingEnv',
+  'spaces:deleteHostingEnv',
+  'spaces:hostingPower',
+  'spaces:getHostingSize',
+  'spaces:setHostingSize',
+  'spaces:runHostingCommand',
+  'spaces:getHostingCommand',
+  'spaces:cancelHostingCommand',
+  'spaces:openHostingConsole',
+  'spaces:startHostingSignIn',
+  'spaces:checkHostingSignIn',
+  'spaces:revokeHostingSignIn',
+  'spaces:getHostingLogs',
+  'spaces:listHostingFiles',
+  'spaces:readHostingFile',
+  'spaces:writeHostingFile',
+  'spaces:makeHostingDir',
+  'spaces:moveHostingFile',
+  'spaces:deleteHostingFile',
+  'spaces:listHostingSkills',
+  'spaces:installHostingSkill',
+  'spaces:removeHostingSkill',
+  'spaces:listHostingTriggers',
+  'spaces:createHostingTrigger',
+  'spaces:updateHostingTrigger',
+  'spaces:deleteHostingTrigger',
+  'spaces:listInvocations',
+  'spaces:cancelInvocation',
+  'spaces:getAgentCapabilities',
+  'spaces:setAgentOptionDefaults',
+  'spaces:activity',
 ] as const satisfies readonly ipc.InvokeChannels[];
 
 export type RpcChannel = (typeof RPC_CHANNELS)[number];
+
+// DJAZZI(24/12/2026): a channel the upstream adds to the shared table and that
+// is missing above stops the typecheck here, named in the error.
+const everyHarborChannelIsServed: Exclude<HarborChannel, RpcChannel> extends never ? true : Exclude<HarborChannel, RpcChannel> = true;
+void everyHarborChannelIsServed;
 
 export function isRpcChannel(channel: string): channel is RpcChannel {
   return (RPC_CHANNELS as readonly string[]).includes(channel);

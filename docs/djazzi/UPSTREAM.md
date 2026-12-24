@@ -112,6 +112,11 @@ La synchro du 03/12/2026 apportait les deux pièges d'une mise en production : l
 - savoir que la 062 et la 067 réunissent toutes les organisations en une seule (`org-default`), que la 067 lui donne l'adresse `APEX_DOMAIN`, et que la 064 supprime les invitations. S'il y en avait plusieurs : `scripts/split-orgs.ts`, Harbor arrêté, avec la copie d'avant en schéma `nov9` ;
 - comparer `member_identities.iss` à `AUTH_ISSUER` : une personne enregistrée sous une autre adresse de connexion n'est pas reconnue.
 
+**Relevé du 24/12/2026** (Harbor déployé sur une base neuve, 0.6.12 essayée) :
+
+- l'app parle à l'instance cloud du compte, et c'est l'instance qui parle à Harbor. Quand Harbor change d'adresse ou de serveur de connexion, **redémarrer les instances** : elles gardent l'ancien en mémoire et répondent « no org on this domain » ;
+- quand l'app envoie de nouveaux appels à l'instance (`apps/x/apps/server/src/channels.ts`), **l'image des instances part avant l'app** : une ancienne image répond « unknown channel ».
+
 Les écrans que l'upstream ajoute ne vont pas au grand public dans son style : ils attendent une maquette validée à notre style, comme tout changement visuel (`apps/djazzi/AGENTS.md`).
 
 ### Réglages GitHub à faire une fois (🧑)
