@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createChatStore } from '../assets/mobile/chat-store';
+import { createChatStore } from '../assets/mobile/chat-store.js';
 
 const later = () => { let done!: (list: string[]) => void; const promise = new Promise<string[]>(r => { done = r; }); return { promise, done }; };
 
