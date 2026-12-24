@@ -189,7 +189,6 @@ function PhoneTasks() {
       {filtering ? <Segmented<Tab> items={[{ value: 'open', label: translate('To do') }, { value: 'done', label: translate('Done') }]} value={tab} onChange={setTab} /> : null}
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 16, paddingTop: 6, gap: 20 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
-        {error ? <Text accessibilityRole="alert" style={{ fontSize: 15, lineHeight: 21, color: colors.destructive }}>{translate(error)}</Text> : null}
         {items === null ? <ActivityIndicator style={{ marginTop: 32 }} /> : tab === 'done' ? (done.length ? <Section title="Done">{done.map(itemRow)}</Section> : null) : <>
           {today.length ? <Section title="Today">{today.map(itemRow)}</Section> : null}
           {routines.length && !free ? <Section title="Repeats">{routines.map(routineRow)}</Section>
@@ -203,11 +202,12 @@ function PhoneTasks() {
         {items !== null && nothing && !(free && tab === 'open') ? <Empty title={tab === 'done' ? 'Nothing done yet' : 'Nothing left to do'} /> : null}
       </ScrollView>
       <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 6 }}>
+        {error ? <Text accessibilityRole="alert" style={{ paddingHorizontal: 18, fontSize: 15, lineHeight: 21, color: colors.destructive }}>{translate(error)}</Text> : null}
         {routine ? <Text style={{ paddingHorizontal: 18, fontSize: 13.5, color: colors.secondaryLabel }}>{`${translate('Repeats')} · ${scheduleWords(routine.triggers).map(w => translate(w)).join(' · ')}`}</Text> : null}
         <View style={{ minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 6, backgroundColor: colors.secondaryBackground }}>
           <TextInput value={draft} onChangeText={setDraft} onSubmitEditing={() => void add()} returnKeyType="done" blurOnSubmit={false}
             placeholder={translate('Add a to-do, or “every Monday…”')} accessibilityLabel={translate('Add a to-do, or “every Monday…”')} placeholderTextColor={colors.tertiaryLabel}
-            style={{ flex: 1, height: 52, fontSize: 16, color: colors.label }} />
+            style={{ flex: 1, minWidth: 0, height: 52, fontSize: 16, color: colors.label, ...({ outlineStyle: 'none' } as object) }} />
           <Pressable accessibilityRole="button" accessibilityLabel={translate('Add')} accessibilityState={{ disabled: !draft.trim() }} disabled={!draft.trim()} onPress={() => void add()}
             style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: draft.trim() ? colors.accent : 'transparent' }}>
             <Image source={draft.trim() ? 'sf:arrow.up' : 'sf:plus'} style={{ width: 18, height: 18 }} tintColor={draft.trim() ? colors.onAccent : colors.tertiaryLabel} />
