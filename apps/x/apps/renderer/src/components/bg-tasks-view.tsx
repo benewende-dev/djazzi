@@ -1569,11 +1569,11 @@ function TaskDetail({
                 <IconButton
                     type="button"
                     onClick={onBack}
-                    label="Back to background tasks"
+                    label="Back to tasks"
                 >
                     <ChevronLeft />
                 </IconButton>
-                <span className="truncate text-base font-medium text-muted-foreground">Background tasks</span>
+                <span className="truncate text-base font-medium text-muted-foreground">Todo</span>
                 <span className="ml-auto" />
                 {!sidebarOpen && (
                     <Button

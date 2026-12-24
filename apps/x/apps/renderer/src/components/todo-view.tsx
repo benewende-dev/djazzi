@@ -78,6 +78,8 @@ type TodoViewProps = {
   /** The routines' list, mounted by App (as the composer is): under the
    * to-dos, or whole on its own filter. */
   routines?: (list: { embedded: 'section' | 'tab'; draft?: { text: string; n: number } }) => React.ReactNode
+  /** How many routines there are, counted with the to-dos on the filters. */
+  routineCount?: number
   /** The free plan has the to-dos, not the routines. */
   routinesLocked?: boolean
 }
@@ -1146,7 +1148,7 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
   )
 }
 
-export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, onComposeTodo, composeTarget, getRunModel, onOpenCodeSession, attendedSessionId, onOpenAppSearch, onOpenSource, onOpenRoutine, routines, routinesLocked = false }: TodoViewProps) {
+export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, onComposeTodo, composeTarget, getRunModel, onOpenCodeSession, attendedSessionId, onOpenAppSearch, onOpenSource, onOpenRoutine, routines, routineCount = 0, routinesLocked = false }: TodoViewProps) {
   const [blocks, setBlocks] = useState<TodoBlock[] | null>(null)
   const [running, setRunning] = useState<Set<string>>(new Set())
   // Live runs suspended on a permission prompt (manual mode): key → message.
@@ -1661,6 +1663,8 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
   viewRef.current = view
   const shownRows = viewRows(blocks ?? [], view)
   const counts = viewCounts(blocks ?? [])
+  const repeating = routinesLocked ? 0 : routineCount
+  const tabCounts = { ...counts, all: blocks === null ? 0 : counts.all + repeating, repeats: repeating }
   const shownBlocks = shownRows.flatMap((r) => (r.kind === 'block' ? [r.block] : []))
   const moveScopeRef = useRef<TodoBlock[]>([])
   moveScopeRef.current = viewKeepsFileOrder(view) ? shownBlocks : []
@@ -2047,7 +2051,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                 size="sm"
                 value={view}
                 onChange={setView}
-                options={TODO_VIEWS.map((v) => ({ value: v.id, label: v.label, count: v.id === 'done' || v.id === 'repeats' || counts[v.id] === 0 ? undefined : counts[v.id] }))}
+                options={TODO_VIEWS.map((v) => ({ value: v.id, label: v.label, count: v.id === 'done' ? undefined : tabCounts[v.id] || undefined }))}
               />
               <IconTip label="New to-do — press N">
                 <Button

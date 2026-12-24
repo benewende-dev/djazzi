@@ -14,8 +14,11 @@ import { isEmailSectionEnabled, loadSidebarSections, setSidebarSection } from '.
 describe('sidebar sections', () => {
   beforeEach(() => { mockSettings = {}; });
 
-  it('starts with every optional section off', () => {
-    expect(loadSidebarSections()).toEqual({ todo: false, projects: false, agents: false, apps: false, email: false });
+  // DJAZZI(24/12/2026): Email is always in Djazzi's sidebar, so mail syncs without a switch.
+  it('syncs the mail unless it was turned off', () => {
+    expect(loadSidebarSections()).toEqual({ todo: false, projects: false, agents: false, apps: false, email: true });
+    expect(isEmailSectionEnabled()).toBe(true);
+    setSidebarSection('email', false);
     expect(isEmailSectionEnabled()).toBe(false);
   });
 
@@ -28,8 +31,8 @@ describe('sidebar sections', () => {
     expect(mockSettings.telemetryOptOut).toBe(true);
   });
 
-  it('treats a hand-edited, malformed value as off', () => {
+  it('treats a hand-edited, malformed value as the default', () => {
     mockSettings = { sidebarSections: { email: 'yes', todo: true, bogus: true } };
-    expect(loadSidebarSections()).toEqual({ todo: true, projects: false, agents: false, apps: false, email: false });
+    expect(loadSidebarSections()).toEqual({ todo: true, projects: false, agents: false, apps: false, email: true });
   });
 });
