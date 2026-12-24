@@ -15,7 +15,6 @@ import {
   NotebookPen,
   MessagesSquare,
   ArrowUpRight,
-  CalendarClock,
   Library,
   ChevronRight,
   Code2,
@@ -53,7 +52,6 @@ import {
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
@@ -95,6 +93,7 @@ import { DjazziSpacesSection } from "@/components/djazzi-spaces-section"
 import { useCodeSessions } from "@/components/code/use-code-sessions"
 import { useUnreadCodeSessions } from "@/components/code/session-read-state"
 import { UnreadBadge } from "@/components/spaces/unread-badge"
+import { Count } from "@/components/kit/badge"
 import { SPACES_ENABLED } from "@/lib/feature-flags"
 import type { SpaceSelection } from "@/components/spaces-view"
 import { DjazziLogo } from "@/components/djazzi-logo"
@@ -109,7 +108,7 @@ import { openPlans } from '@/lib/plans-window'
 import { OPEN_USAGE_EVENT } from '@/lib/announcement'
 import { NotificationBell } from '@/components/notification-bell'
 import { UsagePopover } from '@/components/sidebar-session-gauge'
-import { DjazziBotsIcon } from '@/components/djazzi-bots-icon'
+import { DjazziBotsBlock } from '@/components/djazzi-bots-block'
 
 interface TreeNode {
   path: string
@@ -135,21 +134,6 @@ type KnowledgeActions = {
   copyPath: (path: string) => void
   revealInFileManager: (path: string, isDir: boolean) => void
   onOpenInNewTab?: (path: string) => void
-}
-
-function formatAgo(ms: number): string {
-  const diffMs = Math.max(0, Date.now() - ms)
-  const min = Math.floor(diffMs / 60000)
-  if (min < 1) return 'just now'
-  if (min < 60) return `${min}m ago`
-  const hr = Math.floor(min / 60)
-  if (hr < 24) return `${hr}h ago`
-  const day = Math.floor(hr / 24)
-  if (day < 7) return `${day}d ago`
-  const wk = Math.floor(day / 7)
-  if (wk < 4) return `${wk}w ago`
-  const mo = Math.max(1, Math.floor(day / 30))
-  return `${mo}mo ago`
 }
 
 type TaskSummary = {
@@ -214,8 +198,13 @@ type SidebarContentPanelProps = {
   onOpenPrompts?: () => void
   /** Djazzi: the Baarasseurs page (06/10/2026). */
   onOpenBaarasseurs?: () => void
-  /** What the baarasseurs did since last opened (08/10/2026). */
-  baarasseursUnread?: number
+  /** Opens one bot's conversation, from the bots' block (24/12/2026). */
+  onOpenBot?: (agentId: string) => void
+  /** Opens the bots' page on the sentence that creates one. */
+  onNewBot?: () => void
+  /** What each bot did since last opened (08/10/2026), and its latest conversation, by agent id. */
+  botsUnread?: Map<string, number>
+  botsLastSeen?: Map<string, string>
   /** Open a specific app (pinned in the sidebar) inside the Apps view. */
   onOpenApp?: (folder: string) => void
   /** Open one space (org + space) in the Spaces view. */
@@ -252,7 +241,10 @@ function formatEventTime(ts: string): string {
   return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
 }
 
-function SyncStatusBar() {
+// DJAZZI(24/12/2026): the synchronization is said on the account's own line,
+// beside the plan (validated mockup A), no longer a bar of its own. `quiet`:
+// nothing is known of the account yet, only what runs or failed is said.
+function SyncStatusLine({ quiet = false, children }: { quiet?: boolean; children?: React.ReactNode }) {
   const { state } = useSidebar()
   const [activeServices, setActiveServices] = useState<Map<string, string>>(new Map())
   const [serviceErrors, setServiceErrors] = useState<Map<string, string>>(new Map())
@@ -371,8 +363,9 @@ function SyncStatusBar() {
       ? errorEntries.length === 1
         ? `${SERVICE_LABELS[primaryErrorService ?? ""] || primaryErrorService} failed`
         : "Recent sync issues"
-      : "All caught up"
+      : "Up to date"
 
+  const silent = quiet && !isSyncing && !hasServiceErrors
   return (
     <>
       {isCollapsed && isSyncing && (
@@ -384,27 +377,21 @@ function SyncStatusBar() {
           <LoaderIcon className="h-4 w-4 animate-spin text-muted-foreground" />
         </div>
       )}
-      <SidebarFooter className="border-t border-border px-2 py-2">
+      {!silent && (
         <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
           <PopoverTrigger asChild>
             <button
               type="button"
-              className={cn(
-                "flex w-full items-center justify-between rounded-md px-2 py-1 text-sm hover:bg-sidebar-accent",
-                hasServiceErrors && !isSyncing ? "text-destructive" : "text-muted-foreground",
-              )}
+              title={statusLabel}
+              className="-mx-1 flex max-w-full items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground hover:bg-sidebar-accent"
             >
-              <span className="flex items-center gap-2 min-w-0">
-                {isSyncing ? (
-                  <LoaderIcon className="h-3 w-3 shrink-0 animate-spin" />
-                ) : hasServiceErrors ? (
-                  <AlertTriangle className="h-3 w-3 shrink-0" />
-                ) : (
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
-                )}
-                <span className="truncate">{statusLabel}</span>
-              </span>
-              <ChevronRight className="h-3 w-3 shrink-0" />
+              {children && <><span className="shrink-0">{children}</span><span aria-hidden>·</span></>}
+              {isSyncing ? (
+                <LoaderIcon className="size-3 shrink-0 animate-spin" />
+              ) : hasServiceErrors ? (
+                <AlertTriangle className="size-3 shrink-0 text-destructive" />
+              ) : null}
+              <span className={cn('truncate', hasServiceErrors && !isSyncing && 'text-destructive')}>{statusLabel}</span>
             </button>
           </PopoverTrigger>
           <PopoverContent
@@ -466,7 +453,7 @@ function SyncStatusBar() {
             </div>
           </PopoverContent>
         </Popover>
-      </SidebarFooter>
+      )}
     </>
   )
 }
@@ -480,7 +467,10 @@ export function SidebarContentPanel({
   onOpenApps,
   onOpenPrompts,
   onOpenBaarasseurs,
-  baarasseursUnread = 0,
+  onOpenBot,
+  onNewBot,
+  botsUnread,
+  botsLastSeen,
   onOpenApp,
   onOpenSpace,
   activeSpace,
@@ -502,6 +492,7 @@ export function SidebarContentPanel({
   onToggleMeetingRecording,
   ...props
 }: SidebarContentPanelProps) {
+  void tree // the app hands it over with the rest; kept off the DOM
   const { sessions: projectSessions, statusOf: projectSessionStatusOf } = useCodeSessions()
   const hasWorkingProjectSession = projectSessions.some((session) => projectSessionStatusOf(session.id) === 'working')
   const unreadProjectSessions = useUnreadCodeSessions()
@@ -526,9 +517,8 @@ export function SidebarContentPanel({
   const { billing, refresh: refreshBilling } = useBilling(isRowboatConnected, recheck)
   const currentBillingPlan = billing ? getBillingPlanData(billing.catalog, billing.subscriptionPlanId) : null
 
-  // Nav previews: unread important emails + next upcoming meetings (top 2 each).
+  // The unread important emails (a count) and the next meeting, for its buttons.
   const [unreadEmailCount, setUnreadEmailCount] = useState(0)
-  const [emailThreads, setEmailThreads] = useState<SidebarEmailThread[]>([])
   const [meetings, setMeetings] = useState<UpcomingMeeting[]>([])
   const [chatsExpanded, setChatsExpanded] = useState(true)
   const sidebarRows = useSidebarRows()
@@ -538,14 +528,7 @@ export function SidebarContentPanel({
       try {
         const result = await window.ipc.invoke('gmail:getImportant', { limit: 50 })
         if (cancelled) return
-        const unread = result.threads.filter((t) => t.unread === true)
-        setUnreadEmailCount(unread.length)
-        setEmailThreads(unread.slice(0, 1).map((t) => ({
-          threadId: t.threadId,
-          subject: t.subject ?? '(No subject)',
-          from: t.from ?? '',
-          date: t.date ?? '',
-        })))
+        setUnreadEmailCount(result.threads.filter((t) => t.unread === true).length)
       } catch { /* ignore */ }
     }
     void loadEmail()
@@ -592,22 +575,6 @@ export function SidebarContentPanel({
     const tick = setInterval(() => void loadNext(), 60 * 60 * 1000)
     return () => { cancelled = true; clearInterval(tick); cleanup() }
   }, [])
-
-  const recentNotes = React.useMemo<TreeNode[]>(() => {
-    const out: TreeNode[] = []
-    const walk = (nodes: TreeNode[]) => {
-      for (const n of nodes) {
-        if (n.path === 'knowledge/Meetings' || n.path === 'knowledge/Workspace' || n.path === 'knowledge/Agent Notes') continue
-        if (n.kind === 'file') out.push(n)
-        else if (n.children?.length) walk(n.children)
-      }
-    }
-    walk(tree)
-    return out
-      .filter((n) => n.stat?.mtimeMs)
-      .sort((a, b) => (b.stat?.mtimeMs ?? 0) - (a.stat?.mtimeMs ?? 0))
-      .slice(0, 10)
-  }, [tree])
 
   // The most recently touched chat, for the Assistant row (recency only —
   // pinning shouldn't hijack "continue where I left off"). Mirrors the dock.
@@ -692,43 +659,8 @@ export function SidebarContentPanel({
     onRenameRun?.(chatId, title)
   }, [renameDraft, recentChats, onRenameRun])
 
-  // "Updated 4m ago" sublabel under Knowledge, based on the most recently
-  // modified note. Recomputed in an effect (not during render) and ticked so
-  // the relative time stays fresh.
-  const latestNoteMtime = recentNotes[0]?.stat?.mtimeMs ?? null
-  const [knowledgeUpdatedLabel, setKnowledgeUpdatedLabel] = useState<string | null>(null)
-  useEffect(() => {
-    if (!latestNoteMtime) { setKnowledgeUpdatedLabel(null); return }
-    const update = () => setKnowledgeUpdatedLabel(`Updated ${formatAgo(latestNoteMtime)}`)
-    update()
-    const tick = setInterval(update, 60 * 1000)
-    return () => clearInterval(tick)
-  }, [latestNoteMtime])
-
-  // "2 active · Last run 3m ago" sublabel under Background agents, overridden by
-  // "N failed · Needs review" when any task's last run errored.
-  const [bgAgentsLabel, setBgAgentsLabel] = useState<string | null>(null)
-  useEffect(() => {
-    const update = () => {
-      // DJAZZI(23/11/2026): a paused routine is not failing; its last error stays on its card only.
-      const failed = bgTaskSummaries.filter((t) => t.active && t.lastRunError).length
-      if (failed > 0) {
-        setBgAgentsLabel(`${failed} failed · Needs review`)
-        return
-      }
-      const active = bgTaskSummaries.filter((t) => t.active).length
-      const lastRunMs = bgTaskSummaries.reduce((max, t) => {
-        const ms = t.lastRunAt ? new Date(t.lastRunAt).getTime() : 0
-        return Number.isFinite(ms) && ms > max ? ms : max
-      }, 0)
-      const parts: string[] = [active > 0 ? `${active} active` : 'No active agents']
-      if (lastRunMs > 0) parts.push(`Last run ${formatAgo(lastRunMs)}`)
-      setBgAgentsLabel(parts.join(' · '))
-    }
-    update()
-    const tick = setInterval(update, 60 * 1000)
-    return () => clearInterval(tick)
-  }, [bgTaskSummaries])
+  // DJAZZI(23/11/2026): a paused routine is not failing; its last error stays on its card only.
+  const failedRoutines = bgTaskSummaries.filter((t) => t.active && t.lastRunError).length
 
   const handleRowboatLogin = useCallback(async () => {
     try {
@@ -790,8 +722,8 @@ export function SidebarContentPanel({
     }
   }, [outOfCredits])
 
-  // Single preview shown as a sublabel on the Email / Meetings nav buttons.
-  const previewEmail = emailThreads[0]
+  // DJAZZI(24/12/2026): one line per page (validated mockup A); only a recording
+  // under way still says its name, and the next meeting keeps its buttons.
   const previewMeeting = meetings[0]
   // Drive the recording indicator off the global recording state — there is only
   // one active recording, so it must show even for ad-hoc recordings or meetings
@@ -806,7 +738,7 @@ export function SidebarContentPanel({
     : null
   const meetingSublabel = meetingIsRecording
     ? (recordingMeeting?.summary ?? 'Recording…')
-    : (previewMeeting ? `${previewMeeting.summary} · ${formatMeetingTime(previewMeeting)}` : null)
+    : null
 
   // Djazzi (09/10/2026): the pages follow a layout, the founder's order by
   // default and the admin console's once published (@x/shared sidebar-layout).
@@ -831,23 +763,11 @@ export function SidebarContentPanel({
     </SidebarMenuItem>
         )
       case 'coworkers':
-        return (
-<SidebarMenuItem key={row.id}>
-      <SidebarMenuButton data-djazzi-page="coworkers" isActive={activeNav === 'baarasseurs'} onClick={() => onOpenBaarasseurs?.()}>
-        <DjazziBotsIcon className="size-4 shrink-0" />
-        <span className="flex-1 truncate font-medium">{pageLabel(row, 'Djazzi Bots')}</span>
-        {baarasseursUnread > 0 && (
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground" data-no-translate>
-            {baarasseursUnread > 99 ? '99+' : baarasseursUnread}
-          </span>
-        )}
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-        )
+        return null // the bots' own block, below
       case 'code':
         return (
 <SidebarMenuItem key={row.id}>
-      <SidebarMenuButton data-djazzi-page="code"
+      <SidebarMenuButton
         data-tour-id="nav-workspaces"
         isActive={activeNav === 'workspaces' || activeNav === 'code'}
         onClick={() => knowledgeActions.openWorkspaceAt()}
@@ -868,17 +788,9 @@ export function SidebarContentPanel({
         data-tour-id="nav-email"
         isActive={activeNav === 'email'}
         onClick={() => onOpenEmail?.()}
-        className={previewEmail ? 'h-auto items-start py-1' : undefined}
       >
-        <Mail className={cn('size-4 shrink-0', previewEmail && 'mt-0.5')} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate">{pageLabel(row, 'Email')}</span>
-          {previewEmail && (
-            <span className="truncate text-xs text-muted-foreground">
-              {formatEmailFrom(previewEmail.from)} · {previewEmail.subject}
-            </span>
-          )}
-        </div>
+        <Mail className="size-4 shrink-0" />
+        <span className="flex-1 truncate">{pageLabel(row, 'Email')}</span>
         {unreadEmailCount > 0 && (
           <span className="shrink-0 self-center rounded-full bg-sidebar-accent px-1.5 text-2xs font-medium text-sidebar-accent-foreground tabular-nums">
             {unreadEmailCount}
@@ -972,70 +884,17 @@ export function SidebarContentPanel({
       case 'todo':
         return (
 <SidebarMenuItem key={row.id}>
-      <SidebarMenuButton data-djazzi-page="todo" data-tour-id="nav-home" isActive={activeNav === 'home'} onClick={onOpenHome}>
+      <SidebarMenuButton data-tour-id="nav-home" isActive={activeNav === 'home' || activeNav === 'agents'} onClick={onOpenHome}>
         <SquareCheckBig className="size-4 shrink-0" />
         <span className="flex-1 truncate">{pageLabel(row, 'Todo')}</span>
+        {failedRoutines > 0 && (
+          <Count value={failedRoutines} variant="alert" title={`${failedRoutines} failed · Needs review`} aria-label={`${failedRoutines} failed · Needs review`} />
+        )}
       </SidebarMenuButton>
     </SidebarMenuItem>
         )
       case 'routines':
-        return (
-          <React.Fragment key={row.id}>
-<SidebarMenuItem>
-      <SidebarMenuButton data-djazzi-page="routines"
-        data-tour-id="nav-agents"
-        isActive={activeNav === 'agents'}
-        onClick={onOpenBgTasks}
-        className={bgAgentsLabel ? 'h-auto items-start py-1' : undefined}
-      >
-        <CalendarClock className={cn('size-4 shrink-0', bgAgentsLabel && 'mt-0.5')} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate">{pageLabel(row, 'Scheduled tasks')}</span>
-          {bgAgentsLabel && (
-            <span className={cn(
-              'truncate text-xs',
-              // DJAZZI(23/11/2026): red only for a routine still running on its schedule, as the label says.
-              bgTaskSummaries.some((t) => t.active && t.lastRunError) ? 'text-destructive' : 'text-muted-foreground',
-            )}>
-              {bgAgentsLabel}
-            </span>
-          )}
-        </div>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-    {pinnedApps.map(({ folder, name }) => (
-      <SidebarMenuItem key={folder}>
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
-            <SidebarMenuButton onClick={() => onOpenApp?.(folder)} className="pl-7">
-              <AppWindow className="size-4 shrink-0 text-muted-foreground" />
-              <span className="flex-1 truncate">{name}</span>
-            </SidebarMenuButton>
-          </ContextMenuTrigger>
-          <ContextMenuContent>
-            <ContextMenuItem onClick={() => unpinApp(folder)}>
-              <PanelLeftClose className="mr-2 size-3.5" />
-              Remove from sidebar
-            </ContextMenuItem>
-          </ContextMenuContent>
-        </ContextMenu>
-      </SidebarMenuItem>
-    ))}
-    {/* Djazzi (03/10/2026): no « More » fold any longer; the sidebar has
-        room for every page since Connectors and the usage left it. */}
-    {/* Connectors moved to the composer's + menu (03/10/2026); an account
-        that needs attention still shows here, until it is fixed. */}
-    {hasOauthError && (
-    <SidebarMenuItem>
-      <SidebarMenuButton ref={connectorsButtonRef} data-tour-id="nav-connectors" onClick={() => setConnectionsSettingsOpen(true)}>
-        <Plug className="size-4 shrink-0" />
-        <span className="flex-1 truncate">Connectors</span>
-        <AlertTriangle aria-label="A connected account needs attention" className="size-3.5 shrink-0 text-warning/90" />
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-    )}
-          </React.Fragment>
-        )
+        return null // with the to-dos since 24/12/2026: one page, « Tâches »
       case 'apps':
         return (
 <SidebarMenuItem key={row.id}>
@@ -1061,19 +920,13 @@ export function SidebarContentPanel({
       case 'library':
         return (
 <SidebarMenuItem key={row.id}>
-      <SidebarMenuButton data-djazzi-page="library"
+      <SidebarMenuButton
         data-tour-id="nav-knowledge"
         isActive={activeNav === 'knowledge'}
         onClick={() => knowledgeActions.openKnowledgeView()}
-        className={knowledgeUpdatedLabel ? 'h-auto items-start py-1' : undefined}
       >
-        <Library className={cn('size-4 shrink-0', knowledgeUpdatedLabel && 'mt-0.5')} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate">{pageLabel(row, 'Library')}</span>
-          {knowledgeUpdatedLabel && (
-            <span className="truncate text-xs text-muted-foreground">{knowledgeUpdatedLabel}</span>
-          )}
-        </div>
+        <Library className="size-4 shrink-0" />
+        <span className="flex-1 truncate">{pageLabel(row, 'Library')}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
         )
@@ -1081,6 +934,45 @@ export function SidebarContentPanel({
         return null
     }
   }
+  // After the pages: the apps pinned here, and the connectors when one needs attention.
+  const extras = (
+    <React.Fragment key="extras">
+    {pinnedApps.map(({ folder, name }) => (
+      <SidebarMenuItem key={folder}>
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <SidebarMenuButton onClick={() => onOpenApp?.(folder)} className="pl-7">
+              <AppWindow className="size-4 shrink-0 text-muted-foreground" />
+              <span className="flex-1 truncate">{name}</span>
+            </SidebarMenuButton>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem onClick={() => unpinApp(folder)}>
+              <PanelLeftClose className="mr-2 size-3.5" />
+              Remove from sidebar
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      </SidebarMenuItem>
+    ))}
+    {/* Connectors moved to the composer's + menu (03/10/2026); an account
+        that needs attention still shows here, until it is fixed. */}
+    {hasOauthError && (
+    <SidebarMenuItem>
+      <SidebarMenuButton ref={connectorsButtonRef} data-tour-id="nav-connectors" onClick={() => setConnectionsSettingsOpen(true)}>
+        <Plug className="size-4 shrink-0" />
+        <span className="flex-1 truncate">Connectors</span>
+        <AlertTriangle aria-label="A connected account needs attention" className="size-3.5 shrink-0 text-warning/90" />
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+    )}
+    </React.Fragment>
+  )
+  /** The bots' own block (validated mockup A), where the layout places the page. */
+  const botsBlock = (label: string | null, locked = false) => (
+    <DjazziBotsBlock key="bots" label={label} locked={locked} active={activeNav === 'baarasseurs'} unread={botsUnread} lastSeen={botsLastSeen}
+      onOpenAll={() => onOpenBaarasseurs?.()} onOpenBot={(agentId) => onOpenBot?.(agentId)} onNewBot={() => onNewBot?.()} />
+  )
   const sidebarBlocks: React.ReactNode[] = []
   let menuRun: React.ReactNode[] = []
   const flushMenu = () => {
@@ -1117,10 +1009,14 @@ export function SidebarContentPanel({
             onOpenSpace={(orgId, spaceId) => onOpenSpace?.(orgId, spaceId)} onOpenSpaces={onOpenSpaces} />,
         )
       }
+    } else if (row.id === 'coworkers') {
+      flushMenu()
+      sidebarBlocks.push(botsBlock(row.label))
     } else {
       menuRun.push(renderPage(row))
     }
   }
+  menuRun.push(extras)
   flushMenu()
 
   return (
@@ -1377,7 +1273,7 @@ export function SidebarContentPanel({
           </span>
           <div className="min-w-0 flex-1 leading-tight">
             <div className="truncate text-sm font-medium text-sidebar-foreground">{billing?.userEmail ?? (isRowboatConnected === false ? '' : 'Connecting…')}</div>
-            {currentBillingPlan?.displayName && <div className="truncate text-xs text-muted-foreground">{currentBillingPlan.displayName}</div>}
+            <SyncStatusLine quiet={!billing}>{currentBillingPlan?.displayName}</SyncStatusLine>
           </div>
           {isRowboatConnected && billing && (
             <UsagePopover
@@ -1450,7 +1346,6 @@ export function SidebarContentPanel({
         onOpenChange={setConnectionsSettingsOpen}
       />
       <SettingsDialog defaultTab="usage" open={usageSettingsOpen} onOpenChange={setUsageSettingsOpen} />
-      <SyncStatusBar />
       <SidebarRail />
     </Sidebar>
   )
@@ -1521,21 +1416,6 @@ function normalizeUpcomingMeeting(raw: RawCalendarEvent, sourcePath: string): Up
   }
 }
 
-function isSameLocalDay(a: Date, b: Date): boolean {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-}
-
-function formatMeetingTime(event: UpcomingMeeting): string {
-  if (event.isAllDay) return 'All day'
-  const now = new Date()
-  const tomorrow = new Date(now)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  const time = event.start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  if (isSameLocalDay(event.start, now)) return time
-  if (isSameLocalDay(event.start, tomorrow)) return `Tmrw ${time}`
-  return event.start.toLocaleDateString([], { month: 'numeric', day: 'numeric' })
-}
-
 function triggerMeetingCapture(event: UpcomingMeeting, openConference: boolean) {
   window.__pendingCalendarEvent = {
     summary: event.summary,
@@ -1550,17 +1430,4 @@ function triggerMeetingCapture(event: UpcomingMeeting, openConference: boolean) 
     window.open(event.conferenceLink, '_blank')
   }
   window.dispatchEvent(new Event('calendar-block:join-meeting'))
-}
-
-type SidebarEmailThread = {
-  threadId: string
-  subject: string
-  from: string
-  date: string
-}
-
-function formatEmailFrom(from: string): string {
-  const match = /^\s*"?([^"<]+?)"?\s*<.+>\s*$/.exec(from)
-  if (match) return match[1].trim()
-  return from
 }

@@ -19,7 +19,7 @@ type AssistantNavigationArgs = {
   view: Pick<ReturnType<typeof useViewState>,
     'selectedPath' | 'setBgTaskInitialSlug' | 'setBgTaskSlugVersion' | 'setAppInitialId' | 'setAppIdVersion'>
   navigation: Pick<ReturnType<typeof useNavigation>,
-    'navigateToView' | 'navigateToFile' | 'openProjects' | 'openAppsGrid' | 'openSpaces' | 'openBgTasksView' | 'openAppsView'>
+    'navigateToView' | 'navigateToFile' | 'openProjects' | 'openAppsGrid' | 'openSpaces' | 'openBgTasksView' | 'openRoutines' | 'openAppsView'>
   editor: Pick<ReturnType<typeof useFileEditor>, 'setBaseConfigByPath'>
   /** The session chat on screen: its completed tool calls are what the assistant did. */
   sessionChat: Pick<ReturnType<typeof useSessionChat>, 'chatState'>
@@ -35,7 +35,7 @@ export function useAssistantNavigation({
   view, navigation, editor, sessionChat, runId, inCallRef, setCallMinimized, bgTaskSummaries,
 }: AssistantNavigationArgs) {
   const { selectedPath, setBgTaskInitialSlug, setBgTaskSlugVersion, setAppInitialId, setAppIdVersion } = view
-  const { navigateToView, navigateToFile, openProjects, openAppsGrid, openSpaces, openBgTasksView, openAppsView } = navigation
+  const { navigateToView, navigateToFile, openProjects, openAppsGrid, openSpaces, openBgTasksView, openRoutines, openAppsView } = navigation
   const { setBaseConfigByPath } = editor
   // External search set by app-navigation tool (passed to BasesView)
   const [externalBaseSearch, setExternalBaseSearch] = useState<string | undefined>(undefined)
@@ -61,7 +61,7 @@ export function useAssistantNavigation({
         case 'email': void navigateToView({ type: 'email' }); break
         case 'meetings': void navigateToView({ type: 'meetings' }); break
         case 'live-notes': void navigateToView({ type: 'live-notes' }); break
-        case 'bg-tasks': void navigateToView({ type: 'bg-tasks' }); break
+        case 'bg-tasks': openRoutines(); break
         case 'chat-history': void navigateToView({ type: 'chat-history' }); break
         case 'knowledge': void navigateToView({ type: 'knowledge-view' }); break
         case 'workspace': openProjects(); break
@@ -104,6 +104,7 @@ export function useAssistantNavigation({
             const slug = (result.taskSlug as string | undefined)
               ?? bgTaskSummaries.find((t) => t.name === result.taskName)?.slug
               ?? null
+            if (!slug) { openRoutines(); break }
             setBgTaskInitialSlug(slug)
             setBgTaskSlugVersion((v) => v + 1)
             openBgTasksView()
@@ -202,7 +203,7 @@ export function useAssistantNavigation({
         break
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bgTaskSummaries, navigateToFile, navigateToView, openAppsGrid, openBgTasksView, openProjects, openSpaces, selectedPath])
+  }, [bgTaskSummaries, navigateToFile, navigateToView, openAppsGrid, openBgTasksView, openProjects, openRoutines, openSpaces, selectedPath])
 
   // Turn-runtime path: the session-chat store surfaces tool results in the
   // conversation; apply newly completed app-navigation calls exactly once.

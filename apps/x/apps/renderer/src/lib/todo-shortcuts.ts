@@ -29,8 +29,8 @@ export function todoShortcuts(isMac: boolean): TodoShortcut[] {
     // The tabs (2026-12-22, sprint T5, lib/todo-views).
     { id: 'view-all', category: 'Views', label: 'All: the whole list, as in the file', keys: ['1'], keywords: ['tab', 'view', 'everything'] },
     { id: 'view-today', category: 'Views', label: 'Today: due today, overdue first, and snoozes come back', keys: ['2'], keywords: ['tab', 'view', 'overdue', 'due'] },
-    { id: 'view-upcoming', category: 'Views', label: 'Upcoming: later days, and snoozed', keys: ['3'], keywords: ['tab', 'view', 'scheduled', 'later'] },
-    { id: 'view-someday', category: 'Views', label: 'Someday: no date', keys: ['4'], keywords: ['tab', 'view', 'backlog', 'undated'] },
+    { id: 'view-repeats', category: 'Views', label: 'Repeats: what Djazzi does on a schedule', keys: ['3'], keywords: ['tab', 'view', 'routine', 'schedule', 'agents'] },
+    { id: 'view-upcoming', category: 'Views', label: 'Upcoming: later days, and snoozed', keys: ['4'], keywords: ['tab', 'view', 'scheduled', 'later'] },
     { id: 'view-done', category: 'Views', label: 'Done: checked, and the archive', keys: ['5'], keywords: ['tab', 'view', 'completed', 'archive'] },
     { id: 'next-view', category: 'Views', label: 'Next view', keys: ['Tab'], keywords: ['tab', 'cycle'] },
     { id: 'prev-view', category: 'Views', label: 'Previous view', keys: ['Shift', 'Tab'], keywords: ['tab', 'cycle'] },

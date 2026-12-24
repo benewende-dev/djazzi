@@ -135,20 +135,6 @@ html.dark[data-djazzi-color="blue"] {
   --link: #6AA8FF;
 }
 
-/* Each page keeps a quiet tint of its own on its icon, at rest; the page
- * you are on takes your colour (below, from the rule further down). */
-html:root [data-sidebar="menu-button"][data-djazzi-page="coworkers"] > svg:not([class*="text-"]) { color: #B45309; }
-html:root [data-sidebar="menu-button"][data-djazzi-page="routines"] > svg:not([class*="text-"]) { color: #6D28D9; }
-html:root [data-sidebar="menu-button"][data-djazzi-page="code"] > svg:not([class*="text-"]) { color: #047857; }
-html:root [data-sidebar="menu-button"][data-djazzi-page="todo"] > svg:not([class*="text-"]) { color: #1D4ED8; }
-html:root [data-sidebar="menu-button"][data-djazzi-page="library"] > svg:not([class*="text-"]) { color: #0F766E; }
-html.dark [data-sidebar="menu-button"][data-djazzi-page="coworkers"] > svg:not([class*="text-"]) { color: #FBBF24; }
-html.dark [data-sidebar="menu-button"][data-djazzi-page="routines"] > svg:not([class*="text-"]) { color: #A78BFA; }
-html.dark [data-sidebar="menu-button"][data-djazzi-page="code"] > svg:not([class*="text-"]) { color: #34D399; }
-html.dark [data-sidebar="menu-button"][data-djazzi-page="todo"] > svg:not([class*="text-"]) { color: #60A5FA; }
-html.dark [data-sidebar="menu-button"][data-djazzi-page="library"] > svg:not([class*="text-"]) { color: #2DD4BF; }
-html [data-sidebar="menu-button"][data-djazzi-page][data-active="true"] > svg:not([class*="text-"]) { color: var(--primary); }
-
 /* The sidebar's icons, as the first Djazzi drew them (02/10/2026): bare,
  * soft grey at rest, blue only on the row you are on, and lifted a pixel
  * under the pointer. The label stays at full ink, which keeps the list
@@ -327,6 +313,8 @@ html.dark [data-sidebar="sidebar"] {
 .djazzi-work-home-composer select { max-width:260px; padding:5px 8px; border:1px solid var(--border); border-radius:7px; background:var(--background); color:var(--foreground); }
 /* DJAZZI(07/11/2026): one sidebar. A paid page on Découverte wears a padlock; the rest folds under « More ». */
 .djazzi-locked [data-sidebar="menu-button"]::after { content:""; width:12px; height:12px; margin-left:auto; flex:none; background:currentColor; opacity:.55; -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center/contain no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center/contain no-repeat; }
+/* DJAZZI(24/12/2026): the bots' own block, framed, apart from the pages (validated mockup A). */
+.djazzi-bots { margin:4px 8px 6px; padding:4px; border:1px solid var(--border); border-radius:12px; background:var(--background); }
 .djazzi-more { margin:0 8px 4px; }
 .djazzi-more > summary { list-style:none; display:flex; align-items:center; gap:8px; height:30px; padding:0 8px; border-radius:8px; cursor:pointer; color:var(--muted-foreground); font-size:13px; }
 .djazzi-more > summary::-webkit-details-marker { display:none; }

@@ -1,3 +1,4 @@
+import { requestTodoView } from '@/lib/todo-view-request'
 import { useCallback, useEffect, useRef } from 'react'
 import * as React from 'react'
 import type { RefObject } from 'react'
@@ -331,6 +332,13 @@ export function useNavigation({
     void navigateToView({ type: 'bg-tasks' })
   }, [navigateToView])
 
+  // DJAZZI(24/12/2026): the routines are listed on the Tasks page; the page
+  // above shows one routine.
+  const openRoutines = useCallback(() => {
+    requestTodoView('repeats')
+    void navigateToView({ type: 'home' })
+  }, [navigateToView])
+
   const openAppsView = useCallback(() => {
     void navigateToView({ type: 'apps' })
   }, [navigateToView])
@@ -576,7 +584,7 @@ export function useNavigation({
   return {
     currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
-    openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
+    openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openRoutines, openAppsView, openAppsGrid,
     openPromptsView, openBaarasseursView,
     openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,

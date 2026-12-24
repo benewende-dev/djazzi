@@ -82,6 +82,8 @@ export function desktopLayoutEdits() {
     // z-index alone leaves real mouse clicks captured by the titlebar.
     // 23/11/2026: anchored on the Spaces | Local tabs, the last control the upstream paints there (MenuSidebarToggleBridge is gone).
     edit('App.tsx', '            {SPACES_ENABLED && DJAZZI_MODE_TABS && <AppModeTabs mode={appMode} onSelect={selectAppMode} />}\n', '            {SPACES_ENABLED && DJAZZI_MODE_TABS && <AppModeTabs mode={appMode} onSelect={selectAppMode} />}\n            <DesktopModeSync activeNav={sidebarNavProps.activeNav} />\n'),
+    // DJAZZI(24/12/2026): the free plan keeps the to-dos; the routines on the same page say what the plan includes.
+    edit('App.tsx', '                      onOpenRoutine={openRoutine}\n', "                      onOpenRoutine={openRoutine}\n                      routinesLocked={desktopWorkspace.access === 'denied'}\n"),
     edit('App.tsx', '            <SidebarInset\n', "            <DesktopWorkGate required={workspaceForNav(sidebarNavProps.activeNav) === 'work' || (section === 'studio' || !!selectedPath?.startsWith('motion/'))} page={sidebarNavProps.activeNav} studio={section === 'studio' || !!selectedPath?.startsWith('motion/')} onChat={openAssistant}>\n            <SidebarInset\n"),
     edit('App.tsx', '            {/* Full-screen call: user tile', '            </DesktopWorkGate>\n            {/* Full-screen call: user tile'),
     edit('App.tsx', "              {activeMiddle === 'suggested-topics' && (", "              {activeMiddle === 'studio' && <DesktopStudioLibrary onOpen={navigateToFile} onCreate={() => prefillChat('Help me prepare a creative project in Studio. ')} />}\n              {activeMiddle === 'suggested-topics' && ("),
@@ -97,8 +99,10 @@ export function desktopLayoutEdits() {
     // Découverte a paid page wears a padlock and opens its explanation.
     // 30/11/2026: Email, Code and Djazzi Bots first, in the order of the
     // phone's bar (soft-style mockup, claude.ai/artifact/2xeKbLgiwoHEKwbsLMRHUK).
+    // 24/12/2026: the bots in a framed block of their own, then Email, Tâches
+    // (the routines are in it), Code, Library (validated mockup A).
     edit('components/djazzi-sidebar-content.tsx', sidebarNavigation, `  const locked = workspace.access === 'denied'
-  const PAID: string[] = ['coworkers', 'routines', 'code', 'email', 'meetings', 'apps', 'spaces', 'studio']
+  const PAID: string[] = ['code', 'email', 'meetings', 'apps', 'spaces', 'studio']
   const lock = (id: string, node: React.ReactNode) => locked && PAID.includes(id) && React.isValidElement(node) ? React.cloneElement(node as React.ReactElement<{ className?: string }>, { className: 'djazzi-locked' }) : node
   const page = (id: SidebarPage) => {
     const row = sidebarRows.find(row => row.id === id) as { id: SidebarPage; label: string | null } | undefined
@@ -106,7 +110,11 @@ export function desktopLayoutEdits() {
   }
   menuRun.push(<SidebarMenuItem key="new"><SidebarMenuButton className="djazzi-new-action" onClick={() => onNewChat?.()}><SquarePen className="size-4 shrink-0" /><span>New chat</span></SidebarMenuButton></SidebarMenuItem>)
   menuRun.push(<SidebarMenuItem key="search"><SidebarMenuButton onClick={onSearch}><Search className="size-4" /><span>Search</span></SidebarMenuButton></SidebarMenuItem>)
-  for (const id of ['email', 'code', 'coworkers', 'routines', 'todo', 'library'] as SidebarPage[]) { const node = page(id); if (node) menuRun.push(node) }
+  flushMenu()
+  const bots = sidebarRows.find(row => row.id === 'coworkers') as { label: string | null } | undefined
+  if (bots) sidebarBlocks.push(botsBlock(bots.label, locked))
+  for (const id of ['email', 'todo', 'code', 'library'] as SidebarPage[]) { const node = page(id); if (node) menuRun.push(node) }
+  menuRun.push(extras)
   flushMenu()
   const more: React.ReactNode[] = (['meetings', 'prompts'] as SidebarPage[]).map(page).filter(Boolean)
   more.push(lock('studio', <SidebarMenuItem key="studio"><SidebarMenuButton isActive={activeNav === 'studio'} onClick={onOpenStudio}><Clapperboard className="size-4" /><span>Studio</span></SidebarMenuButton></SidebarMenuItem>))
@@ -206,7 +214,6 @@ const invoke = vi.fn(async (channel: string) => {`),
     edit("components/email-view.tsx", "  const rootRef = useRef<HTMLDivElement>(null)\n", "  const rootRef = useRef<HTMLDivElement>(null)\n  // DJAZZI(08/12/2026): the Mail rail folds into its edge when the pane is too narrow for it and the list.\n  const [railFits, setRailFits] = useState(true)\n  const railObserved = useRef<{ el: Element; ro: ResizeObserver } | null>(null)\n  useEffect(() => {\n    const el = rootRef.current\n    if (railObserved.current?.el === el) return\n    railObserved.current?.ro.disconnect()\n    railObserved.current = null\n    if (!el || typeof ResizeObserver === 'undefined') return\n    const ro = new ResizeObserver(([entry]) => setRailFits(entry.contentRect.width >= 640))\n    ro.observe(el)\n    railObserved.current = { el, ro }\n  })\n  useEffect(() => () => railObserved.current?.ro.disconnect(), [])\n"),
     edit("components/email-view.tsx", "open={railOpen}", "open={railOpen && railFits}"),
     edit("components/dock-sidebar.tsx", "        if (n.path === 'knowledge/Meetings' || n.path === 'knowledge/Workspace' || n.path === 'knowledge/Agent Notes') continue\n", "        if (n.path === 'knowledge/Meetings') continue\n"),
-    edit("components/djazzi-sidebar-content.tsx", "        if (n.path === 'knowledge/Meetings' || n.path === 'knowledge/Workspace' || n.path === 'knowledge/Agent Notes') continue\n", "        if (n.path === 'knowledge/Meetings') continue\n"),
     // DJAZZI(08/11/2026): the project's name survives a narrow rail, its parent folder gives way
     // (right-to-left cut « Work » to « …rk » beside « /data/Projects »).
     edit('components/code/session-rail.tsx', "<span className=\"min-w-0 flex-1 truncate text-sm font-medium\" dir=\"rtl\">", "<span className=\"min-w-0 flex-1 truncate text-sm font-medium\">"),

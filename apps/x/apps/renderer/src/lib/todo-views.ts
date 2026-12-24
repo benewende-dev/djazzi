@@ -16,13 +16,15 @@ import { snoozeInstant } from '@/lib/todo-snooze'
 // A snooze decides before a due: snoozing an overdue item parks it in
 // Upcoming until the snooze day, when it comes back to Today, still overdue.
 
-export type TodoViewId = 'all' | 'today' | 'upcoming' | 'someday' | 'done'
+// DJAZZI(24/12/2026): the routines are on this page too, as « Repeats »
+// (validated mockup A); what has no date stays under All, with no tab of its own.
+export type TodoViewId = 'all' | 'today' | 'repeats' | 'upcoming' | 'someday' | 'done'
 
 export const TODO_VIEWS: { id: TodoViewId; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'today', label: 'Today' },
+  { id: 'repeats', label: 'Repeats' },
   { id: 'upcoming', label: 'Upcoming' },
-  { id: 'someday', label: 'Someday' },
   { id: 'done', label: 'Done' },
 ]
 
@@ -64,7 +66,7 @@ export function nextResurface(blocks: readonly TodoBlock[], now: Date = new Date
 }
 
 /** Which tab a top-level item lives on (All aside). */
-export function viewOf(item: TodoItem, now: Date = new Date()): Exclude<TodoViewId, 'all'> {
+export function viewOf(item: TodoItem, now: Date = new Date()): Exclude<TodoViewId, 'all' | 'repeats'> {
   if (item.checked) return 'done'
   if (isSnoozed(item, now)) return 'upcoming'
   // A snooze that has come round brings the item back, whatever its due.
@@ -135,7 +137,7 @@ export function viewRows(blocks: readonly TodoBlock[], view: TodoViewId, now: Da
 }
 
 /** The badge on each tab: open items (Done counts checked ones still on the list). */
-export function viewCounts(blocks: readonly TodoBlock[], now: Date = new Date()): Record<TodoViewId, number> & { overdue: number } {
+export function viewCounts(blocks: readonly TodoBlock[], now: Date = new Date()): Record<Exclude<TodoViewId, 'repeats'>, number> & { overdue: number } {
   const counts = { all: 0, today: 0, upcoming: 0, someday: 0, done: 0, overdue: 0 }
   for (const b of blocks) {
     if (b.kind !== 'item') continue

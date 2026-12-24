@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { say } from '@/lib/say'
-import { ArrowUpRight, Bot, CalendarDays, Check, ChevronDown, FileText, Mail, ListPlus, MessageCircle, Plus, RotateCcw, Sparkles, Square, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, Bot, CalendarDays, Check, ChevronDown, FileText, Mail, ListPlus, MessageCircle, Plus, Repeat, RotateCcw, Sparkles, Square, Trash2, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
@@ -10,7 +10,7 @@ import { Card } from '@/components/kit/card'
 import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { splitTodoSource, todoSourceKind, todoTokenSuffix, type TodoSourceKind, type TodoBlock, type TodoChatBubble, type TodoEventType, type TodoItem, type TodoLink, type TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
-import { LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
 import { sayFailed } from '@/lib/say-failed'
 import { Reveal } from '@/components/kit/reveal'
 import { Keys } from '@/components/keys'
@@ -28,6 +28,10 @@ import { TODO_COMMAND_GROUPS, todoCommands, type TodoCommand } from '@/lib/todo-
 import { TODO_SHORTCUT_CATEGORIES, todoShortcuts } from '@/lib/todo-shortcuts'
 import { QuickAddPreview } from '@/components/todo-quick-add'
 import { parseQuickAdd, TODO_ADDED_EVENT } from '@/lib/todo-quick-add'
+import { parseRoutine, type RoutineQuickAdd } from '@/lib/routine-quick-add'
+import { scheduleWords } from '@/lib/schedule-words'
+import { onTodoViewRequest } from '@/lib/todo-view-request'
+import * as analytics from '@/lib/analytics'
 import { applyMove, cursorAfterRemoval, cursorRows, findItem, moveOneStep, placementOf, stepCursor, withChecked, withoutItem, withSnooze, type MoveOp } from '@/lib/todo-triage'
 
 // ---------------------------------------------------------------------------
@@ -68,6 +72,14 @@ type TodoViewProps = {
   /** A source chip: the email thread or meeting an item came from (sprint
    * T6). Without it, a path opens as a note and a URL in the browser. */
   onOpenSource?: (source: TodoLink) => void
+  /** DJAZZI(24/12/2026): a routine opens on its own page; without a slug, the
+   * routines' page itself, which says what the plan includes. */
+  onOpenRoutine?: (slug: string | null) => void
+  /** The routines' list, mounted by App (as the composer is): under the
+   * to-dos, or whole on its own filter. */
+  routines?: (list: { embedded: 'section' | 'tab'; draft?: { text: string; n: number } }) => React.ReactNode
+  /** The free plan has the to-dos, not the routines. */
+  routinesLocked?: boolean
 }
 
 type ComposeTarget =
@@ -82,7 +94,7 @@ const ROWBOAT_MENTION_RE = /(^|\s)@rowboat\b/i
 // backgrounds and whitespace do the separating.
 const CHIP = 'inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs font-medium leading-4'
 // What an empty tab says (2026-12-22, sprint T5).
-const EMPTY_VIEW: Record<Exclude<TodoViewId, 'all'>, string> = {
+const EMPTY_VIEW: Record<Exclude<TodoViewId, 'all' | 'repeats'>, string> = {
   today: 'Nothing due today. Add one below — it is due today — or type “tomorrow”, “fri 3pm” in any to-do.',
   upcoming: 'Nothing scheduled. A to-do with a later day, or snoozed, waits here.',
   someday: 'Every to-do has a day. Ones without a date wait here.',
@@ -929,8 +941,12 @@ function Composer({ onSubmit }: { onSubmit: (text: string, kind: 'task' | 'chat'
 // The to-do door, where to-dos live: a slim always-there row at the end of
 // the list. Enter appends the line — no model, no modes. The header's
 // "New to-do" button and the N shortcut land here via focusSignal.
-function AddItemRow({ onAdd, onHandoff, focusSignal }: {
+// DJAZZI(24/12/2026): the same field takes what repeats: « chaque lundi à
+// 9 h, … » is read as a routine, shown before Enter (validated mockup A).
+function AddItemRow({ onAdd, onAddRoutine, onHandoff, focusSignal }: {
   onAdd: (text: string) => void
+  /** Without it, a line that repeats stays an ordinary to-do. */
+  onAddRoutine?: (routine: RoutineQuickAdd) => void
   onHandoff?: (text: string) => void
   focusSignal?: number
 }) {
@@ -940,6 +956,8 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
   // "call Sam fri !1" saves as "call Sam due:… !1" (2026-12-22, sprint T4);
   // the chips show what was read before Enter.
   const parsed = useMemo(() => parseQuickAdd(text), [text])
+  const repeats = Boolean(onAddRoutine)
+  const routine = useMemo(() => (repeats ? parseRoutine(text) : null), [repeats, text])
   useEffect(() => {
     if (!focusSignal) return
     inputRef.current?.scrollIntoView({
@@ -969,16 +987,36 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
           if (e.key === 'Tab' && mention.show) { e.preventDefault(); mention.complete(); return }
           if (e.key === 'Enter' && text.trim()) {
             e.preventDefault()
-            onAdd(parsed.line)
+            if (routine && onAddRoutine) onAddRoutine(routine)
+            else onAdd(parsed.line)
             setText('')
           }
           if (e.key === 'Escape') e.currentTarget.blur()
         }}
-        placeholder="Add a to-do… “fri !1” sets a day, @rowboat hands it off"
+        placeholder="Add a to-do, or “every Monday…”"
         aria-label="Add a to-do"
         className="min-w-0 flex-1 text-base"
       />
-      <QuickAddPreview parsed={parsed} />
+      {routine ? (
+        <Badge data-testid="routine-preview"><Repeat /> {scheduleWords(routine.triggers)[0]}</Badge>
+      ) : (
+        <QuickAddPreview parsed={parsed} />
+      )}
+      {/* Who does it: a routine is always Djazzi's. Handing a line over moves
+          it to the composer, as typing the mention does. */}
+      {text.trim() && !routine && onHandoff && (
+        <Segmented
+          label="Who does it"
+          size="sm"
+          value="me"
+          onChange={(who) => {
+            if (who !== 'assistant') return
+            onHandoff(`@rowboat ${text.trim()}`)
+            setText('')
+          }}
+          options={[{ value: 'me', label: 'For me' }, { value: 'assistant', label: 'For Rowboat' }]}
+        />
+      )}
       {!text && (
         <Keys keys={['N']} className="group-focus-within/add:hidden" />
       )}
@@ -1108,7 +1146,7 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
   )
 }
 
-export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, onComposeTodo, composeTarget, getRunModel, onOpenCodeSession, attendedSessionId, onOpenAppSearch, onOpenSource }: TodoViewProps) {
+export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, onComposeTodo, composeTarget, getRunModel, onOpenCodeSession, attendedSessionId, onOpenAppSearch, onOpenSource, onOpenRoutine, routines, routinesLocked = false }: TodoViewProps) {
   const [blocks, setBlocks] = useState<TodoBlock[] | null>(null)
   const [running, setRunning] = useState<Set<string>>(new Set())
   // Live runs suspended on a permission prompt (manual mode): key → message.
@@ -1592,6 +1630,33 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     setViewState(next)
     try { localStorage.setItem('todo.view', next) } catch { /* private window: not remembered */ }
   }, [])
+  useEffect(() => onTodoViewRequest(setView), [setView])
+  // The routines (DJAZZI, 24/12/2026): `n` reloads the list after one is
+  // made here, and opens the dialog on a line whose timing was not read.
+  const [routinesVersion, setRoutinesVersion] = useState(0)
+  const [routineDraft, setRoutineDraft] = useState<{ text: string; n: number } | undefined>(undefined)
+  const draftsAskedRef = useRef(0)
+  const askRoutine = useCallback((text: string) => setRoutineDraft({ text, n: ++draftsAskedRef.current }), [])
+  // Asked once: the list mounts again on the way back to it, and would reopen the dialog.
+  useEffect(() => { if (view !== 'repeats') setRoutineDraft(undefined) }, [view])
+  const addRoutine = async (routine: RoutineQuickAdd) => {
+    const res = await window.ipc.invoke('bg-task:create', routine).catch((err: unknown) => ({ success: false, slug: undefined, error: err instanceof Error ? err.message : undefined }))
+    if (!res.success || !res.slug) {
+      // What was typed is kept, in the dialog.
+      toast.error('Could not create the routine', { description: res.error })
+      setView('repeats')
+      askRoutine(routine.instructions)
+      return
+    }
+    const slug = res.slug
+    analytics.bgAgentCreated({ method: 'manual', hasTriggers: true })
+    setRoutineDraft(undefined)
+    setRoutinesVersion((n) => n + 1)
+    toast.success('Routine created', {
+      description: scheduleWords(routine.triggers)[0],
+      ...(onOpenRoutine ? { action: { label: 'Open', onClick: () => onOpenRoutine(slug) } } : {}),
+    })
+  }
   const viewRef = useRef(view)
   viewRef.current = view
   const shownRows = viewRows(blocks ?? [], view)
@@ -1888,7 +1953,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     // the composer, both in the page's column.
     // Djazzi (validated mockup, 02/10/2026): the description says what the list is for.
     <Page title="Todos" width="narrow" body="bleed"
-      description="Your list. Write @rowboat before a line to hand it to the assistant."
+      description="Everything there is to do, by you or by Rowboat, once or on a schedule."
       actions={<>
               {suggestions.length > 0 && (
                 <IconTip label="Suggestions waiting for your accept — jump to them">
@@ -1982,7 +2047,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                 size="sm"
                 value={view}
                 onChange={setView}
-                options={TODO_VIEWS.map((v) => ({ value: v.id, label: v.label, count: v.id === 'done' || counts[v.id] === 0 ? undefined : counts[v.id] }))}
+                options={TODO_VIEWS.map((v) => ({ value: v.id, label: v.label, count: v.id === 'done' || v.id === 'repeats' || counts[v.id] === 0 ? undefined : counts[v.id] }))}
               />
               <IconTip label="New to-do — press N">
                 <Button
@@ -1995,7 +2060,15 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                 </Button>
               </IconTip>
             </div>
-            {blocks === null ? (
+            {view === 'repeats' && (routinesLocked ? (
+              <EmptyState size="sm" icon={<Repeat />} title="Routines come with a paid plan"
+                action={onOpenRoutine && <Button size="sm" onClick={() => onOpenRoutine(null)}>Learn more</Button>}>
+                Your to-dos stay free.
+              </EmptyState>
+            ) : (
+              <Fragment key={routinesVersion}>{routines?.({ embedded: 'tab', draft: routineDraft })}</Fragment>
+            ))}
+            {view === 'repeats' ? null : blocks === null ? (
               <LoadingState size="sm" />
             ) : (
               shownRows.map((row) => {
@@ -2145,27 +2218,37 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                 )
               })
             )}
-            {blocks !== null && !itemBlocks.some(({ block }) => block.kind === 'item') && (
+            {blocks !== null && view !== 'repeats' && !itemBlocks.some(({ block }) => block.kind === 'item') && (
               <div className="px-2 py-2 text-sm text-muted-foreground">
                 <TextWithMentions text="Nothing on the list — add your first to-do below, or mention @rowboat to hand one off." />
               </div>
             )}
-            {blocks !== null && view !== 'all' && itemBlocks.some(({ block }) => block.kind === 'item') && shownBlocks.length === 0 && (
+            {blocks !== null && view !== 'all' && view !== 'repeats' && itemBlocks.some(({ block }) => block.kind === 'item') && shownBlocks.length === 0 && (
               <div className="px-2 py-2 text-sm text-muted-foreground">{EMPTY_VIEW[view]}</div>
             )}
-            {blocks !== null && view !== 'done' && (
+            {blocks !== null && view !== 'done' && !(view === 'repeats' && routinesLocked) && (
               // Plain to-dos are typed in place — no chat chrome. Typing
               // @rowboat hands the text off to the composer below, where
               // model and attachments apply to the delegated run.
               <AddItemRow
                 // On Today a to-do typed with no day is due today, or it
                 // would vanish to Someday as it lands.
-                onAdd={(text) => void addItem(view === 'today' ? withDueToday(text) : text)}
-                onHandoff={onComposeTodo ? (text) => onComposeTodo({ kind: 'todo', prefill: text }) : undefined}
+                // On Repeats, a line with no timing opens the dialog, which asks for it.
+                onAdd={(text) => {
+                  if (view === 'repeats') askRoutine(text)
+                  else void addItem(view === 'today' ? withDueToday(text) : text)
+                }}
+                onAddRoutine={routinesLocked || !routines ? undefined : (routine) => void addRoutine(routine)}
+                onHandoff={onComposeTodo && view !== 'repeats' ? (text) => onComposeTodo({ kind: 'todo', prefill: text }) : undefined}
                 focusSignal={addFocusSignal}
               />
             )}
           </div>
+
+          {/* What repeats, under the list (validated mockup A, 24/12/2026). */}
+          {view === 'all' && !routinesLocked && (
+            <Fragment key={routinesVersion}>{routines?.({ embedded: 'section' })}</Fragment>
+          )}
 
           {/* First-completion callout — shown once, ever */}
           {showCallout && (

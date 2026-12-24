@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { requestTodoView } from '@/lib/todo-view-request'
 import { TodoView } from './todo-view'
 
 // Deleting a dismissed to-do can't be undone, so it asks first (2026-12-10).
@@ -314,7 +315,7 @@ describe('keyboard triage', () => {
     })
 })
 
-// The tabs (2026-12-22, sprint T5): All · Today · Upcoming · Someday · Done,
+// The tabs (2026-12-22, sprint T5): All · Today · Repeats · Upcoming · Done,
 // on 1–5 and Tab, with counts; the cursor walks only what a tab shows.
 describe('the view tabs', () => {
     const day = (offset: number) => {
@@ -361,7 +362,7 @@ describe('the view tabs', () => {
         expect(tab(/^All/)).toHaveTextContent('All6')
         expect(tab(/^Today/)).toHaveTextContent('Today2')
         expect(tab(/^Upcoming/)).toHaveTextContent('Upcoming2')
-        expect(tab(/^Someday/)).toHaveTextContent('Someday2')
+        expect(tab(/^Repeats/)).toBeInTheDocument()
     })
 
     it('2 shows Today with the overdue item first under its own heading', async () => {
@@ -369,11 +370,9 @@ describe('the view tabs', () => {
         press('2')
         expect(shown()).toEqual(['overdue', 'due-today'])
         expect(screen.getByText('Overdue')).toBeInTheDocument()
-        press('3')
+        press('4')
         expect(shown()).toEqual(['snoozed', 'later'])
         expect(screen.getByText('Tomorrow')).toBeInTheDocument()
-        press('4')
-        expect(shown()).toEqual(['someday-a', 'someday-b'])
         press('5')
         expect(shown()).toEqual(['done'])
         // Done takes no new to-dos.
@@ -411,13 +410,12 @@ describe('the view tabs', () => {
         expect(invoke.mock.calls.filter(([c]) => c === 'todo:move')).toEqual([])
     })
 
-    it('reorders on Someday past only what it shows', async () => {
+    it('reorders on All, in the file\'s order', async () => {
         await ready()
-        press('4')
         press('j')
         press('ArrowDown', { altKey: true })
         await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'todo:move').map(([, a]) => a))
-            .toEqual([{ key: 'someday-a', targetKey: 'someday-b', position: 'after' }]))
+            .toEqual([{ key: 'someday-a', targetKey: 'due-today', position: 'after' }]))
     })
 
     it('a to-do typed on Today with no day is due today', async () => {
@@ -427,5 +425,79 @@ describe('the view tabs', () => {
         fireEvent.change(input, { target: { value: 'water plants' } })
         fireEvent.keyDown(input, { key: 'Enter' })
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:addItem', { text: `water plants due:${day(0)}`, run: false }))
+    })
+})
+
+// DJAZZI(24/12/2026): the routines on the Tasks page (validated mockup A).
+describe('what repeats', () => {
+    const list = (locked = false) => (
+        <TodoView onOpenNote={() => {}} onOpenInChat={() => {}} routinesLocked={locked} onOpenRoutine={() => {}}
+            routines={({ embedded, draft }) => <div data-testid={`routines-${embedded}`}>{draft?.text}</div>} />
+    )
+    const field = () => screen.findByPlaceholderText(/Add a to-do/)
+    const type = (el: HTMLElement, value: string) => {
+        fireEvent.change(el, { target: { value } })
+        fireEvent.keyDown(el, { key: 'Enter' })
+    }
+    const sent = (channel: string) => invoke.mock.calls.filter(([c]) => c === channel).map(([, a]) => a)
+    beforeEach(() => {
+        localStorage.removeItem('todo.view')
+        invoke.mockImplementation(async (channel: string): Promise<unknown> => {
+            if (channel === 'todo:get') return { list: { blocks: [] }, running: [], sessions: {}, suggestions: [] }
+            if (channel === 'todo:listArchived') return { items: [] }
+            if (channel === 'sessions:list') return { sessions: [] }
+            if (channel === 'home:threads') return { threads: [] }
+            if (channel === 'todo:getPlanner') return null
+            if (channel === 'bg-task:create') return { success: true, slug: 'resume' }
+            if (channel.startsWith('todo:')) return { success: true }
+            return {}
+        })
+    })
+    afterEach(() => localStorage.removeItem('todo.view'))
+
+    it('makes a routine of a line that says when, shown before Enter', async () => {
+        render(list())
+        const el = await field()
+        fireEvent.change(el, { target: { value: 'check the site every hour' } })
+        expect(screen.getByTestId('routine-preview')).toHaveTextContent('Every hour')
+        fireEvent.keyDown(el, { key: 'Enter' })
+        await waitFor(() => expect(sent('bg-task:create')).toEqual([{ name: 'Check the site', instructions: 'Check the site', triggers: { cronExpr: '0 * * * *' } }]))
+        expect(sent('todo:add')).toEqual([])
+    })
+
+    it('lists them under the to-dos, and alone on Repeats, where a line with no timing asks for it', async () => {
+        render(list())
+        expect(await screen.findByTestId('routines-section')).toBeInTheDocument()
+        fireEvent.keyDown(document.body, { key: '3' })
+        expect(screen.queryByTestId('routines-section')).toBeNull()
+        type(await field(), 'summarize my emails')
+        await waitFor(() => expect(screen.getByTestId('routines-tab')).toHaveTextContent('summarize my emails'))
+        expect(sent('todo:add')).toEqual([])
+        // Asked once: coming back, or making another, does not ask again.
+        fireEvent.keyDown(document.body, { key: '1' })
+        fireEvent.keyDown(document.body, { key: '3' })
+        expect(screen.getByTestId('routines-tab')).toBeEmptyDOMElement()
+        type(await field(), 'water the plants')
+        await waitFor(() => expect(screen.getByTestId('routines-tab')).toHaveTextContent('water the plants'))
+        type(await field(), 'check the site every hour')
+        await waitFor(() => expect(sent('bg-task:create')).toHaveLength(1))
+        await waitFor(() => expect(screen.getByTestId('routines-tab')).toBeEmptyDOMElement())
+    })
+
+    it('opens on Repeats when asked from elsewhere', async () => {
+        requestTodoView('repeats')
+        render(list())
+        expect(await screen.findByTestId('routines-tab')).toBeInTheDocument()
+    })
+
+    it('keeps the to-dos on the free plan, and says the routines are paid', async () => {
+        render(list(true))
+        const el = await field()
+        expect(screen.queryByTestId('routines-section')).toBeNull()
+        fireEvent.change(el, { target: { value: 'check the site every hour' } })
+        expect(screen.queryByTestId('routine-preview')).toBeNull()
+        fireEvent.keyDown(document.body, { key: '3' })
+        expect(await screen.findByText('Routines come with a paid plan')).toBeInTheDocument()
+        expect(screen.queryByTestId('routines-tab')).toBeNull()
     })
 })
