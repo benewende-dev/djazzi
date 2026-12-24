@@ -4,6 +4,7 @@ import { extractAllFrontmatterValues, buildFrontmatter } from '@/lib/frontmatter
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Reveal } from '@/components/kit/reveal'
+import { say } from '@/lib/say'
 
 interface FrontmatterPropertiesProps {
   raw: string | null
@@ -105,7 +106,8 @@ export function FrontmatterProperties({ raw, onRawChange, editable = true }: Fro
           className={`frontmatter-chevron ${expanded ? 'expanded' : ''}`}
         />
         <span className="frontmatter-label">
-          Properties{count > 0 ? ` (${count})` : ''}
+          {/* DJAZZI(24/12/2026): shown inside the editor, where the translation layer never goes. */}
+          {say('Properties')}{count > 0 ? ` (${count})` : ''}
         </span>
       </RowButton>
 

@@ -22,6 +22,7 @@ import { EmailBlockExtension, EmailsBlockExtension } from '@/extensions/email-bl
 import { TranscriptBlockExtension } from '@/extensions/transcript-block'
 import { MermaidBlockExtension } from '@/extensions/mermaid-block'
 import { Markdown } from 'tiptap-markdown'
+import { say } from '@/lib/say'
 import { useEffect, useCallback, useMemo, useRef, useState, forwardRef, useImperativeHandle, type ReactNode } from 'react'
 import { Calendar, ChevronDown, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/kit/button'
@@ -821,7 +822,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         table: { resizable: false },
       }),
       Placeholder.configure({
-        placeholder,
+        // DJAZZI(24/12/2026): the translation layer never enters an editor.
+        placeholder: say(placeholder),
       }),
       Markdown.configure({
         html: true,
