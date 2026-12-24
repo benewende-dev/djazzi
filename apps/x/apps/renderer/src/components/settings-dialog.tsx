@@ -1994,7 +1994,8 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
 
   // Hybrid mode: the Models tab is shown in both modes — signed-in users can
   // pick gateway models AND bring their own providers/models alongside.
-  const visibleTabs = tabs
+  // DJAZZI(24/12/2026): the Sidebar page is for the upstream's sidebar; Djazzi's own does not read it.
+  const visibleTabs = tabs.filter((tab) => tab.id !== "sidebar")
 
   const activeTabConfig = visibleTabs.find((t) => t.id === activeTab) ?? visibleTabs[0]
   const isJsonTab = activeTab === "mcp" || activeTab === "security"

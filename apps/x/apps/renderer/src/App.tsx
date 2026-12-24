@@ -2966,13 +2966,15 @@ function App() {
     chat: { dismissBrowserOverlay, bindChatToRun, placeAssistantChat, assistantLayout, activateAssistantTab, newChatAt, dispatchAssistantLayout, chatTabsRef },
   })
   const {
-    currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
+    currentViewState, currentViewTitle: viewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
     openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openRoutines, openAppsView, openAppsGrid,
     openPromptsView, openBaarasseursView,
     openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
   } = navigation
+  // DJAZZI(24/12/2026): the header names the routine that is open.
+  const currentViewTitle = (currentViewState.type === 'bg-tasks' && bgTaskSummaries.find((t) => t.slug === bgTaskInitialSlug)?.name) || viewTitle
 
   // A to-do's source chip (2026-12-22, sprint T6): an email source opens its
   // thread, a calendar one its meeting in Meetings, anything else the file.
@@ -3922,6 +3924,7 @@ function App() {
                       onOpenSource={openTodoSource}
                       // DJAZZI(24/12/2026): the routines live on this page (validated mockup A).
                       onOpenRoutine={openRoutine}
+                      routineCount={bgTaskSummaries.length}
                       routines={(list) => (
                         <BgTasksView {...list} onOpenTask={openRoutine}
                           onCreateWithCopilot={(description) => submitFromPalette(buildBgTaskSetupPrompt(description), null)} />

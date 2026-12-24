@@ -24,10 +24,12 @@ export const DEFAULT_SIDEBAR_SECTIONS: SidebarSections = {
   projects: false,
   agents: false,
   apps: false,
-  email: false,
+  // DJAZZI(24/12/2026): Djazzi's own sidebar always shows Email, and Settings
+  // has no Sidebar page: off by default, the mail would silently never sync.
+  email: true,
 };
 
-/** Fills missing or malformed entries from the defaults (all off). */
+/** Fills missing or malformed entries from the defaults. */
 export function normalizeSidebarSections(raw: unknown): SidebarSections {
   const out: SidebarSections = { ...DEFAULT_SIDEBAR_SECTIONS };
   if (raw && typeof raw === 'object') {

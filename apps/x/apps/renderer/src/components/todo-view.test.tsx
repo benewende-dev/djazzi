@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cloneElement } from 'react'
 
 import { requestTodoView } from '@/lib/todo-view-request'
 import { TodoView } from './todo-view'
@@ -488,6 +489,16 @@ describe('what repeats', () => {
         requestTodoView('repeats')
         render(list())
         expect(await screen.findByTestId('routines-tab')).toBeInTheDocument()
+    })
+
+    it('counts the routines on All and Repeats, not on the free plan', async () => {
+        const { rerender } = render(cloneElement(list(), { routineCount: 4 }))
+        const option = (name: RegExp) => screen.getByRole('button', { name })
+        await waitFor(() => expect(option(/^All/)).toHaveTextContent('4'))
+        expect(option(/^Repeats/)).toHaveTextContent('4')
+        rerender(cloneElement(list(true), { routineCount: 4 }))
+        expect(option(/^All/)).not.toHaveTextContent('4')
+        expect(option(/^Repeats/)).not.toHaveTextContent('4')
     })
 
     it('keeps the to-dos on the free plan, and says the routines are paid', async () => {

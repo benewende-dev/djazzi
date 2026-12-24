@@ -108,7 +108,8 @@ export function useNavigation({
       case 'email': return 'Email'
       case 'meetings': return 'Meetings'
       case 'live-notes': return 'Live notes'
-      case 'bg-tasks': return 'Background tasks'
+      // DJAZZI(24/12/2026): this page shows one routine; App puts its name here.
+      case 'bg-tasks': return 'Todo'
       case 'apps': return 'Apps'
       case 'prompts': return 'Prompts'
       case 'baarasseurs': return 'Djazzi Bots'
