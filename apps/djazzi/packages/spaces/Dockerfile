@@ -13,7 +13,9 @@ FROM node:22-slim AS build
 RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
 WORKDIR /src
 COPY apps/harbor/package.json apps/harbor/pnpm-lock.yaml apps/harbor/pnpm-workspace.yaml apps/harbor/tsconfig.base.json apps/harbor/
+# One line per Harbor package (test/image.test.ts checks none is missing).
 COPY apps/harbor/packages/protocol/package.json apps/harbor/packages/protocol/
+COPY apps/harbor/packages/agent-runtime/package.json apps/harbor/packages/agent-runtime/
 COPY apps/harbor/packages/server/package.json apps/harbor/packages/server/
 RUN cd apps/harbor && pnpm install --frozen-lockfile
 COPY apps/harbor/packages apps/harbor/packages

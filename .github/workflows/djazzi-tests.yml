@@ -147,3 +147,10 @@ jobs:
           fs.writeFileSync('apps/x/apps/mobile/expo-env.d.ts', '/// <reference types="expo/types" />\n');
           JS
           pnpm --dir apps/x/apps/mobile exec tsc --noEmit --incremental false
+
+      # 24/12/2026: our pages replace the upstream's inside Harbor. Only a
+      # typecheck of the branded server sees that the two no longer agree.
+      - name: Apply and typecheck the Spaces server
+        run: |
+          node apps/djazzi/packages/desktop/scripts/brand.mjs --only harbor --yes
+          pnpm --dir apps/harbor/packages/server typecheck
