@@ -1059,6 +1059,9 @@ export function mobilePlan() {
       // DJAZZI(09/11/2026): in the browser those pages wear their own title (the desktop's): no phone header over them.
       edit(`${mobile}/src/app/_layout.tsx`, "  const colorScheme = useColorScheme();\n", "  const colorScheme = useColorScheme();\n  const webScreen = useWebScreen();\n"),
       edit(`${mobile}/src/app/_layout.tsx`, "import { WebFrame } from '@/components/djazzi-web-frame';\n", "import { WebFrame } from '@/components/djazzi-web-frame';\nimport { useWebScreen } from '@/components/djazzi-web-pages';\n"),
+      // DJAZZI(24/12/2026): the app's questions, drawn in the browser too (web-alert.tsx).
+      edit(`${mobile}/src/app/_layout.tsx`, "import { useWebScreen } from '@/components/djazzi-web-pages';\n", "import { useWebScreen } from '@/components/djazzi-web-pages';\nimport { WebAlert } from '@/components/djazzi-web-alert';\n"),
+      edit(`${mobile}/src/app/_layout.tsx`, "          <NotifyBanners />\n", "          <NotifyBanners />\n          <WebAlert />\n"),
       edit(`${mobile}/src/app/_layout.tsx`, "<Stack.Screen name=\"tasks\" options={{ title: 'Tasks' }} />", "<Stack.Screen name=\"tasks\" options={{ title: 'Tasks', headerShown: !webScreen }} />"),
       edit(`${mobile}/src/app/_layout.tsx`, "<Stack.Screen name=\"routines\" options={{ title: 'Routines' }} />", "<Stack.Screen name=\"routines\" options={{ title: 'Routines', headerShown: !webScreen }} />"),
       edit(`${mobile}/src/app/_layout.tsx`, "<Stack.Screen name=\"projects\" options={{ title: 'Projects' }} />", "<Stack.Screen name=\"projects\" options={{ title: 'Projects', headerShown: !webScreen }} />"),
@@ -1110,7 +1113,9 @@ export function mobilePlan() {
       edit(`${mobile}/src/app/chat.tsx`, "import { DjazziGreeting, ChatMenu, ChatTitle } from '@/components/chat-header';", "import { ChatTalk, ChatTitle, DjazziGreeting } from '@/components/chat-header';\nimport { BottomBar } from '@/components/djazzi-pill-tab-bar';\nimport { MenuButton } from '@/components/djazzi-side-menu';\nimport { useKeyboardVisible } from '@/lib/use-keyboard-visible';"),
       edit(`${mobile}/src/app/chat.tsx`, "import { __djazziT as sayName } from '@/djazzi-i18n/mobile/runtime';", "import { __djazziT as sayName, __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';"),
       edit(`${mobile}/src/app/chat.tsx`, "headerRight: () => <ChatMenu baarasseur={baarasseur} />, headerBackground", "headerLeft: () => (webWide ? null : <MenuButton />), headerRight: () => (webWide ? null : <ChatTalk baarasseur={baarasseur} disabled={!rpc || conversation !== 'off' || sending || latestStreaming || voice.state !== 'idle'} onPress={() => void startConversation()} />), headerBackground"),
-      edit(`${mobile}/src/app/chat.tsx`, "  const top = embedded ? 8 : insets.top + 60;", "  const top = embedded ? 8 : insets.top + 60;\n  // The phone's own screen: the bar at the foot, away while one writes.\n  const typing = useKeyboardVisible();\n  const phone = !embedded && !webWide;"),
+      edit(`${mobile}/src/app/chat.tsx`, "  const top = embedded ? 8 : insets.top + 60;", "  const top = embedded ? 8 : insets.top + 60;\n  // The phone's own screen: the bar at the foot, away while one writes.\n  const phone = !embedded && !webWide;"),
+      // Above the screen's early returns (the pairing still loading), as every hook.
+      edit(`${mobile}/src/app/chat.tsx`, "  const webWide = useWebWide() && !embedded;\n", "  const webWide = useWebWide() && !embedded;\n  const typing = useKeyboardVisible();\n"),
       edit(`${mobile}/src/app/chat.tsx`, "<SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>", "<SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={phone ? [] : ['bottom']}>"),
       edit(`${mobile}/src/app/chat.tsx`, "keyboardVerticalOffset={process.env.EXPO_OS === 'ios' ? 92 : 0}", "keyboardVerticalOffset={process.env.EXPO_OS === 'ios' && embedded ? 92 : 0}"),
       edit(`${mobile}/src/app/chat.tsx`, "            ...(webWide ? { alignSelf: 'center', width", "            ...(!webWide ? { marginHorizontal: 14, marginBottom: 6, backgroundColor: colors.secondaryBackground, borderWidth: 0, borderRadius: 26, paddingHorizontal: conversation !== 'off' ? 14 : 0, paddingTop: conversation !== 'off' ? 9 : 0, paddingBottom: conversation !== 'off' ? 9 : 0, boxShadow: undefined } : {}),\n            ...(webWide ? { alignSelf: 'center', width"),
@@ -1140,7 +1145,14 @@ export function mobilePlan() {
       edit(`${mobile}/src/components/turn-view.tsx`, "  promptTitle: { fontSize: 14, fontWeight: '500', color: '#888' },", "  promptTitle: { fontSize: 16, lineHeight: 22, fontWeight: '500' },"),
       edit(`${mobile}/src/components/turn-view.tsx`, "gap: 8, justifyContent: 'flex-end' },", "gap: 8, justifyContent: 'flex-start' },"),
       edit(`${mobile}/src/components/turn-view.tsx`, "    borderRadius: 8,\n    paddingHorizontal: 10,\n    paddingVertical: 7,\n    fontSize: 14,", "    borderRadius: 22,\n    minHeight: 44,\n    paddingHorizontal: 16,\n    paddingVertical: 7,\n    fontSize: 16,"),
-      edit(`${mobile}/src/app/baarasseurs/_layout.tsx`, "          headerLeft: () => <BackButton />,", "          headerLeft: () => <MenuButton />,"),
+      edit(`${mobile}/src/app/baarasseurs/_layout.tsx`, "          headerLeft: () => <BackButton />,", "          headerLeft: () => <View style={{ marginLeft: Platform.OS === 'web' ? 16 : 0 }}><MenuButton /></View>,"),
+      // A browser's header has no side margin of its own.
+      edit(`${mobile}/src/app/baarasseurs/_layout.tsx`, "borderRadius: 17, paddingHorizontal: 14, height: 34, justifyContent: 'center' }}>", "borderRadius: 17, paddingHorizontal: 14, height: 34, justifyContent: 'center', marginRight: Platform.OS === 'web' ? 16 : 0 }}>"),
+      edit(`${mobile}/src/app/baarasseurs/_layout.tsx`, "import { Pressable, Text, useColorScheme } from 'react-native';", "import { Platform, Pressable, Text, View, useColorScheme } from 'react-native';"),
+      // What a bot asks for shows on its line, not only as a dot on the bar.
+      edit(`${mobile}/src/app/baarasseurs/index.tsx`, "              <Text numberOfLines={1} style={{ fontSize: 15, color: colors.secondaryLabel }}>{last?.title || b.role}</Text>", "              {last?.latestTurnStatus === 'suspended'\n                ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: soft.orange }} /><Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontWeight: '600', color: colors.label }}>An action waits for your approval</Text></View>\n                : <Text numberOfLines={1} style={{ fontSize: 15, color: colors.secondaryLabel }}>{last?.title || b.role}</Text>}"),
+      edit(`${mobile}/src/app/baarasseurs/index.tsx`, "function PhoneBaarasseursScreen() {\n", "function PhoneBaarasseursScreen() {\n  const soft = useSoft();\n"),
+      edit(`${mobile}/src/app/baarasseurs/index.tsx`, "import { useColors } from '@/theme/colors';\n", "import { useColors } from '@/theme/colors';\nimport { useSoft } from '@/components/djazzi-soft';\n"),
       edit(`${mobile}/src/app/baarasseurs/_layout.tsx`, "import { BackButton } from '@/components/back-button';\n", "import { MenuButton } from '@/components/djazzi-side-menu';\n"),
       edit(`${mobile}/src/app/baarasseurs/index.tsx`, "  if (!wide) return <View style={{ flex: 1, backgroundColor: colors.background }}>{list}</View>;", "  if (!wide) return <View style={{ flex: 1, backgroundColor: colors.background }}><View style={{ flex: 1 }}>{list}</View><BottomBar current=\"bots\" here /></View>;"),
       edit(`${mobile}/src/app/baarasseurs/index.tsx`, "import { useConnection } from '@/lib/connection';\n", "import { useConnection } from '@/lib/connection';\nimport { BottomBar } from '@/components/djazzi-pill-tab-bar';\n"),
@@ -1215,7 +1227,11 @@ export function mobilePlan() {
       ['assets/mobile/web/metro.config.js', `${mobile}/metro.config.js`],
       ['assets/mobile/web/secure-store.js', `${mobile}/web-shims/secure-store.js`],
       ['assets/mobile/web/expo-image.js', `${mobile}/web-shims/expo-image.js`],
+      ['assets/mobile/web/swift-ui.js', `${mobile}/web-shims/swift-ui.js`],
+      ['assets/mobile/web/webrtc.js', `${mobile}/web-shims/webrtc.js`],
+      ['assets/mobile/web/media-library.js', `${mobile}/web-shims/media-library.js`],
       ['assets/mobile/web/web-frame.tsx', `${mobile}/src/components/djazzi-web-frame.tsx`],
+      ['assets/mobile/web/web-alert.tsx', `${mobile}/src/components/djazzi-web-alert.tsx`],
       ['assets/mobile/web/web-pages.tsx', `${mobile}/src/components/djazzi-web-pages.tsx`],
       ['assets/mobile/web/web-voice.ts', `${mobile}/src/lib/djazzi-web-voice.ts`],
       ['assets/mobile/turn-failure.ts', `${mobile}/src/lib/djazzi-turn-failure.ts`],

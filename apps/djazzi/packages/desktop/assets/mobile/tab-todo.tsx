@@ -14,7 +14,7 @@ import { isOverdue, viewOf } from '@/lib/todo-views';
 import { useWorkAccess } from '@/lib/work-access-provider';
 import { Empty, Segmented } from '@/components/djazzi-ui';
 import { MenuButton } from '@/components/djazzi-side-menu';
-import { ScreenTop, tap, useSoft } from '@/components/djazzi-soft';
+import { ScreenTop, WHITE_THUMB, tap, useSoft } from '@/components/djazzi-soft';
 import { WebOr, WebTasks } from '@/components/djazzi-web-pages';
 import { useColors } from '@/theme/colors';
 import { __djazziT as translate, interfaceText } from '@/djazzi-i18n/mobile/runtime';
@@ -169,7 +169,7 @@ function PhoneTasks() {
         <Image source="sf:repeat" style={{ width: 21, height: 21 }} tintColor={r.active ? soft.icon : colors.tertiaryLabel} />
         <Line title={r.name} note={busy ? translate('Djazzi is on it…') : r.active ? words : `${translate('Paused')} · ${words}`} alert={r.lastRunError ? translate('Last run failed') : undefined}
           onPress={() => setOpened(o => (o === r.slug ? null : r.slug))} expanded={opened === r.slug} />
-        <Switch value={r.active} onValueChange={v => void setActive(r, v)} accessibilityLabel={r.name} trackColor={{ true: soft.on, false: soft.raised }} />
+        <Switch value={r.active} onValueChange={v => void setActive(r, v)} accessibilityLabel={r.name} trackColor={{ true: soft.on, false: soft.raised }} {...WHITE_THUMB} />
       </View>
       {opened === r.slug ? <Actions>
         {report ? <Text numberOfLines={6} style={{ fontSize: 14, lineHeight: 20, color: r.lastRunError ? colors.destructive : colors.secondaryLabel }}>{report}</Text> : null}

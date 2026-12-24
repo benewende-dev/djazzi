@@ -5,6 +5,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Switch, Text
 import { baarasseurs as shared, sessions as sessionsShared } from '@x/shared';
 import type { backgroundTask, todo } from '@x/shared';
 import { DjazziMark } from '@/components/djazzi-mark';
+import { WHITE_THUMB } from '@/components/djazzi-soft';
 import { ChatComposer } from '@/components/chat-composer';
 import { ModelPill } from '@/components/model-picker';
 import { stageAttachments, useComposerAttachments } from '@/lib/composer-attachments';
@@ -409,7 +410,7 @@ function RoutineCard({ task: t, running, onRun, onToggle }: { task: Task; runnin
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <OutlineButton label={running ? translate('Running') : translate('Run now')} icon="play.fill" onPress={onRun} disabled={running} />
-        <Switch value={t.active} onValueChange={onToggle} accessibilityLabel={t.active ? translate('Pause') : translate('Resume')} />
+        <Switch value={t.active} onValueChange={onToggle} accessibilityLabel={t.active ? translate('Pause') : translate('Resume')} {...WHITE_THUMB} />
       </View>
     </Card>
   );

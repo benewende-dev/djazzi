@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { useColors } from '@/theme/colors';
 import { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';
@@ -19,6 +19,9 @@ const DAY: typeof NIGHT = { orange: '#F4925A', onOrange: '#1B120C', icon: '#B850
 export function useSoft(): typeof NIGHT {
   return useColors().isDark ? NIGHT : DAY;
 }
+
+/** A browser's switch is teal unless told otherwise; the phone draws its own white one. */
+export const WHITE_THUMB = Platform.OS === 'web' ? ({ thumbColor: '#ffffff', activeThumbColor: '#ffffff' } as object) : {};
 
 export const tap = () => { if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync(); };
 

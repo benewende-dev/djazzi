@@ -124,7 +124,7 @@ export function ChatComposer({ draft, onChange, placeholder, files, onRemove, on
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', minHeight: 52, paddingHorizontal: 4 }}>
         <PillButton icon={plusOpen ? 'sf:xmark' : 'sf:plus'} label={onPlus ? (plusOpen ? 'Close the menu' : 'Add files and more') : 'Add files'} onPress={onPlus ?? onAttach} disabled={!onPlus && (busy || picking)} />
         <TextInput ref={setRefs} value={draft} onChangeText={onChange} editable={!busy} multiline accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={colors.tertiaryLabel}
-          style={[{ flex: 1, minWidth: 0, fontSize: 16, lineHeight: 21, color: colors.label, maxHeight: 130, paddingTop: 15, paddingBottom: 15, paddingHorizontal: 4 }, Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none', height: Math.min(130, height + 30) } as object) : null]} />
+          style={[{ flex: 1, minWidth: 0, fontSize: 16, lineHeight: 21, color: colors.label, maxHeight: 130, paddingTop: 15, paddingBottom: 15, paddingHorizontal: 4 }, Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none', height: Math.min(130, Math.max(51, height)) } as object) : null]} />
         {busy && onStop ? <PillButton icon="sf:stop.fill" label="Stop" onPress={onStop} filled />
           : voiceActive && onVoice ? <PillButton icon="sf:stop.fill" label={voiceLabel ?? 'Finish dictation'} onPress={onVoice} filled />
             : ready || !onVoice ? <PillButton icon="sf:arrow.up" label={busy ? 'Sending…' : 'Send'} onPress={onSend} disabled={busy || picking || !ready} filled />

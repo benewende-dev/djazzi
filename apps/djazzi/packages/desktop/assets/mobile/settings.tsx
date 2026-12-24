@@ -17,7 +17,7 @@ import { UsagePanel } from '@/components/usage-panel';
 import { ModelPill } from '@/components/model-picker';
 import { DjazziMark } from '@/components/djazzi-mark';
 import { AgentShape, adaptive, useLook } from '@/components/agent-shape';
-import { RoundButton, ScreenTop, useSoft } from '@/components/djazzi-soft';
+import { RoundButton, ScreenTop, WHITE_THUMB, useSoft } from '@/components/djazzi-soft';
 import { say } from '@/lib/say';
 import { useColors } from '@/theme/colors';
 import * as analytics from '@/lib/analytics';
@@ -81,8 +81,9 @@ export default function SettingsScreen() {
   const go = (path: Path) => router.push(path);
   const pickTheme = () => Alert.alert(say('Appearance'), undefined, [
     ...THEMES.map(item => ({ text: `${say(item.title)}${theme === item.id ? '  ✓' : ''}`, onPress: () => { void choose(item.id).catch(() => Alert.alert(say('Theme'), say('The appearance could not be saved. Please try again.'))); } })),
-    { text: say('Cancel'), style: 'cancel' as const },
-  ]);
+    // Android shows three buttons at most: there, a tap beside closes it.
+    ...(process.env.EXPO_OS === 'android' ? [] : [{ text: say('Cancel'), style: 'cancel' as const }]),
+  ], { cancelable: true });
   const disconnect = () => Alert.alert(say('Unpair this phone?'), say('Your conversations remain available on your computer. You can reconnect this phone later.'), [
     { text: say('Cancel'), style: 'cancel' },
     { text: say('Unpair'), style: 'destructive', onPress: () => { analytics.mobileUnpaired('user'); void unpair().then(() => router.replace('/')).catch(() => Alert.alert(say('Unable to unpair'), say('Please try again.'))); } },
@@ -115,7 +116,7 @@ export default function SettingsScreen() {
       <View style={card}>
         <Row icon="sf:bell" label="Notifications" onPress={() => go('/notifications')} />
         <Row icon="sf:cpu" label="Default model" right={<ModelPill models={models} />} />
-        <Row icon="sf:speaker.wave.2" label="Read replies aloud" right={<Switch value={readAloud} onValueChange={setReadAloud} accessibilityLabel={say('Read replies aloud')} trackColor={{ true: soft.on, false: soft.raised }} />} />
+        <Row icon="sf:speaker.wave.2" label="Read replies aloud" right={<Switch value={readAloud} onValueChange={setReadAloud} accessibilityLabel={say('Read replies aloud')} trackColor={{ true: soft.on, false: soft.raised }} {...WHITE_THUMB} />} />
         <Row icon="sf:sun.max" label="Appearance" value={say(THEMES.find(item => item.id === theme)?.title ?? 'System')} onPress={pickTheme} />
         <Row icon="sf:globe" label="Language" value={phoneLang() === 'fr' ? 'Français' : 'English'} detail="The language follows your phone." />
         <Row icon="sf:desktopcomputer" label="Linked computer" value={pairing?.name ?? '—'} detail={status === 'connected' ? undefined : 'Reconnecting…'} />
