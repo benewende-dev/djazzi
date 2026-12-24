@@ -79,7 +79,7 @@ describe('the view commands', () => {
   it('offers each other tab by its number, and cycling', () => {
     const views = todoCommands({ ...ctx, view: 'today' }, true).filter((c) => c.group === 'Views')
     expect(views.map((c) => [c.label, c.badge.join(' ')])).toEqual([
-      ['Go to All', '1'], ['Go to Upcoming', '3'], ['Go to Someday', '4'], ['Go to Done', '5'], ['Next view', 'Tab'], ['Previous view', 'Shift Tab'],
+      ['Go to All', '1'], ['Go to Repeats', '3'], ['Go to Upcoming', '4'], ['Go to Done', '5'], ['Next view', 'Tab'], ['Previous view', 'Shift Tab'],
     ])
     expect(views.find((c) => c.id === 'prev-view')?.keys).toEqual([{ key: 'Tab', shift: true }])
   })

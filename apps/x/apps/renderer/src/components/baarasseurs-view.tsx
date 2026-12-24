@@ -17,7 +17,7 @@ import { appLang } from '@/lib/prompt-library'
 import { cn } from '@/lib/utils'
 import {
   HOURS, TEMPLATES, TOOLS, WEEKDAYS, describeSystem, duplicateOf, templateOf, idFor, idForNew, parseDescribed, templateToBaarasseur, tint,
-  markBaarasseurSeen, runBotNow, scheduleLabel, tokensWords, useApprovals, useBaarasseurs, useBaarasseurUnread, useBotUsage,
+  latestByAgent, markBaarasseurSeen, runBotNow, scheduleLabel, tokensWords, useApprovals, useBaarasseurs, useBaarasseurUnread, useBotUsage,
   type Baarasseur, type BaarasseurApproval, type BaarasseurSchedule,
 } from '@/lib/baarasseurs'
 
@@ -82,16 +82,6 @@ function when(iso: string) {
 
 function blank(taken: string[]): Baarasseur {
   return { id: idFor('baarasseur', taken), name: '', role: '', mission: '', color: 'violet', shape: 'cloud', tools: [], schedule: null, memory: [], documents: [], createdAt: new Date().toISOString() }
-}
-
-/** The newest conversation of each baarasseur, by agent id. */
-function latestByAgent(runs: BaarasseurRun[]) {
-  const by = new Map<string, BaarasseurRun>()
-  for (const r of runs) {
-    const prev = by.get(r.agentId)
-    if (!prev || r.modifiedAt > prev.modifiedAt) by.set(r.agentId, r)
-  }
-  return by
 }
 
 const fileName = (path: string) => path.split('/').pop() ?? path

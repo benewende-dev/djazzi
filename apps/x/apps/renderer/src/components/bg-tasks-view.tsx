@@ -10,11 +10,13 @@ import { Textarea } from '@/components/kit/textarea'
 import {
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { BgTaskMenuItems } from '@/components/bg-task-menu-items'
 import { BgTaskCard } from '@/components/bg-task-card'
+import { DjazziRoutineRow } from '@/components/djazzi-routine-row'
 import { TASK_IDEAS, say } from '@/lib/task-ideas'
 import { TaskIdeasGallery } from '@/components/task-ideas-gallery'
 import {
@@ -38,7 +40,7 @@ import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/compone
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import { HtmlFileViewer } from '@/components/html-file-viewer'
 import { runFailure } from '@/lib/run-failure'
-import { EmptyState, ErrorState, LoadingState, Page, PaneHeader, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
 import { List, ListRow, ListRowTarget } from '@/components/kit/list'
 import { Keys } from '@/components/keys'
 
@@ -1735,9 +1737,21 @@ export interface BgTasksViewProps {
      * sidebar twice after navigating away inside the view).
      */
     slugVersion?: number
+    /**
+     * DJAZZI(24/12/2026): the list inside the Tasks page (validated mockup A).
+     * 'section' is the block under the to-dos, silent when there is none;
+     * 'tab' is the whole « Repeats » filter, with its states and ideas.
+     */
+    embedded?: 'section' | 'tab'
+    /** Embedded: a routine opens on its own page. */
+    onOpenTask?: (slug: string) => void
+    /** The page's back button returns to the Tasks page, not to a second list. */
+    onExit?: () => void
+    /** Opens the new-routine dialog with this written in; bump `n` to ask again. */
+    draft?: { text: string; n: number }
 }
 
-export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlug, slugVersion }: BgTasksViewProps = {}) {
+export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlug, slugVersion, embedded, onOpenTask, onExit, draft }: BgTasksViewProps = {}) {
     // Djazzi: the idea picked in the gallery, handed to the new-task dialog.
     const [ideaPrefill, setIdeaPrefill] = useState<string | undefined>(undefined)
     const startFromIdea = (prompt: string) => { setIdeaPrefill(say(prompt)); setShowNewDialog(true) }
@@ -1761,6 +1775,14 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
     const [startingSlugs, setStartingSlugs] = useState<Set<string>>(new Set())
     const startingSlugsRef = useRef(new Set<string>())
     const [detailsTask, setDetailsTask] = useState<BackgroundTaskSummary | null>(null)
+    const openTask = onOpenTask ?? setSelectedSlug
+    const appliedDraftRef = useRef(0)
+    useEffect(() => {
+        if (!draft || appliedDraftRef.current === draft.n) return
+        appliedDraftRef.current = draft.n
+        setIdeaPrefill(draft.text || undefined)
+        setShowNewDialog(true)
+    }, [draft])
     const [deleteTarget, setDeleteTarget] = useState<BackgroundTaskSummary | null>(null)
     const agentStatus = useBackgroundTaskAgentStatus()
 
@@ -1768,7 +1790,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         setLoading(true)
         try {
             const result = await window.ipc.invoke('bg-task:list', { limit: 200 })
-            setItems(result.items)
+            setItems(result.items ?? [])
             setError(null)
         } catch (err) {
             console.error('Failed to load background tasks:', err)
@@ -1858,15 +1880,95 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
             <TaskDetail
                 slug={selectedSlug}
                 onBack={() => {
+                    // The routine stays selected behind: Back in the history finds it again.
+                    if (onExit) { onExit(); return }
                     setSelectedSlug(null)
                     void load()
                 }}
                 onDeleted={() => {
                     setSelectedSlug(null)
+                    if (onExit) { onExit(); return }
                     void load()
                 }}
                 onEditWithCopilot={onEditWithCopilot}
             />
+        )
+    }
+
+    const dialogs = (
+        <>
+            <NewTaskDialog
+                open={showNewDialog}
+                initialDescription={ideaPrefill}
+                onClose={() => { setShowNewDialog(false); setIdeaPrefill(undefined) }}
+                onCreated={(slug) => {
+                    setShowNewDialog(false)
+                    void load()
+                    void window.ipc.invoke('bg-task:run', { slug })
+                    openTask(slug)
+                }}
+                onCreateWithCopilot={onCreateWithCopilot}
+            />
+
+            <TaskDetailsDialog summary={detailsTask} onClose={() => setDetailsTask(null)} />
+
+            <ConfirmDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }} onConfirm={handleDelete}
+                title={<>Delete &ldquo;{deleteTarget?.name}&rdquo;?</>}
+                description="This permanently removes the task, its output, and all run history. This can’t be undone."
+                confirmLabel="Delete" destructive />
+        </>
+    )
+
+    if (embedded) {
+        if (embedded === 'section' && items.length === 0) return dialogs
+        return (
+            <div>
+                {embedded === 'section' && <div className="px-2 pb-1"><SectionTitle size="sm" tone="muted">Repeats</SectionTitle></div>}
+                {loading && items.length === 0 ? (
+                    <LoadingState size="sm" />
+                ) : error ? (
+                    <ErrorState title="Could not load background tasks" onRetry={() => void load()}>{error}</ErrorState>
+                ) : items.length > 0 ? (
+                    <List>
+                        {items.map(task => {
+                            const running = agentStatus.get(task.slug)?.status === 'running'
+                            const updating = updatingSlugs.has(task.slug)
+                            return (
+                                <DjazziRoutineRow key={task.slug} task={task} lastRun={relativeLabel(task.lastRunAt)} running={running} updating={updating}
+                                    onOpen={() => openTask(task.slug)}
+                                    onToggleActive={(checked) => { void handleToggleActive(task.slug, checked) }}
+                                    menu={
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <IconButton label={`Options for ${task.name}`}><MoreVertical /></IconButton>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end" className="w-44">
+                                                {running && (
+                                                    <DropdownMenuItem disabled={stoppingSlugs.has(task.slug)} onSelect={() => { void handleStop(task.slug) }}>
+                                                        <Square className="size-3.5" /> Stop
+                                                    </DropdownMenuItem>
+                                                )}
+                                                <BgTaskMenuItems active={task.active} updating={updating}
+                                                    busy={running || stoppingSlugs.has(task.slug) || startingSlugs.has(task.slug)}
+                                                    onOpen={() => openTask(task.slug)}
+                                                    onDetails={() => setDetailsTask(task)}
+                                                    onToggleActive={() => { void handleToggleActive(task.slug, !task.active) }}
+                                                    onRun={() => { void handleRunNow(task.slug) }}
+                                                    onDelete={() => setDeleteTarget(task)} />
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    } />
+                            )
+                        })}
+                    </List>
+                ) : (
+                    <EmptyState size="sm" icon={<Repeat />} title="Nothing repeats yet">
+                        Write below what Djazzi should do, and when: “every Monday at 9, summarize my emails”.
+                    </EmptyState>
+                )}
+                {embedded === 'tab' && !loading && <TaskIdeasGallery onPick={startFromIdea} />}
+                {dialogs}
+            </div>
         )
     }
 
@@ -1910,7 +2012,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                             active: task.active,
                             busy: isRunning || isStopping || startingSlugs.has(task.slug),
                             updating: isUpdating,
-                            onOpen: () => setSelectedSlug(task.slug),
+                            onOpen: () => openTask(task.slug),
                             onDetails: () => setDetailsTask(task),
                             onToggleActive: () => { void handleToggleActive(task.slug, !task.active) },
                             onRun: () => { void handleRunNow(task.slug) },
@@ -1956,25 +2058,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                 </div>
             )}
 
-            <NewTaskDialog
-                open={showNewDialog}
-                initialDescription={ideaPrefill}
-                onClose={() => { setShowNewDialog(false); setIdeaPrefill(undefined) }}
-                onCreated={(slug) => {
-                    setShowNewDialog(false)
-                    void load()
-                    void window.ipc.invoke('bg-task:run', { slug })
-                    setSelectedSlug(slug)
-                }}
-                onCreateWithCopilot={onCreateWithCopilot}
-            />
-
-            <TaskDetailsDialog summary={detailsTask} onClose={() => setDetailsTask(null)} />
-
-            <ConfirmDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }} onConfirm={handleDelete}
-                title={<>Delete &ldquo;{deleteTarget?.name}&rdquo;?</>}
-                description="This permanently removes the task, its output, and all run history. This can’t be undone."
-                confirmLabel="Delete" destructive />
+            {dialogs}
         </Page>
     )
 }

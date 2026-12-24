@@ -106,8 +106,10 @@ describe('apply on this checkout', () => {
     const footer = '{/* Bottom: who is signed in';
     expect(branded.slice(branded.indexOf(footer))).toBe(original.slice(original.indexOf(footer)));
     // DJAZZI(07/11/2026): no Chat/Work switch; the everyday pages, then « More ».
-    // 30/11/2026: Email, Code and Djazzi Bots first, the order of the phone's bar.
-    expect(branded).toContain("['email', 'code', 'coworkers', 'routines', 'todo', 'library']");
+    // 24/12/2026 (validated mockup A): the bots in their own block above, the
+    // routines on the Tasks page.
+    expect(branded).toContain("['email', 'todo', 'code', 'library']");
+    expect(branded.indexOf('botsBlock(')).toBeLessThan(branded.indexOf("['email', 'todo', 'code', 'library']"));
     expect(branded).toContain("['meetings', 'prompts']");
     expect(branded).not.toContain("workspace.mode === 'work'");
     expect(branded).not.toContain('<SpacesSidebarSection');

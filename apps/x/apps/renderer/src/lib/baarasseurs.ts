@@ -265,3 +265,13 @@ export function tokensWords(n: number): string {
   const text = v >= 10 ? String(Math.round(v)) : v.toFixed(1)
   return `${fr ? text.replace('.', ',') : text}\u00a0${unit}`
 }
+
+/** The newest conversation of each bot, by agent id. */
+export function latestByAgent<R extends { agentId: string; modifiedAt: string }>(runs: R[]): Map<string, R> {
+  const by = new Map<string, R>()
+  for (const r of runs) {
+    const prev = by.get(r.agentId)
+    if (!prev || r.modifiedAt > prev.modifiedAt) by.set(r.agentId, r)
+  }
+  return by
+}

@@ -21,8 +21,12 @@
             onOpenSpace={(orgId, spaceId) => onOpenSpace?.(orgId, spaceId)} onOpenSpaces={onOpenSpaces} />,
         )
       }
+    } else if (row.id === 'coworkers') {
+      flushMenu()
+      sidebarBlocks.push(botsBlock(row.label))
     } else {
       menuRun.push(renderPage(row))
     }
   }
+  menuRun.push(extras)
   flushMenu()

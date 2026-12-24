@@ -29,7 +29,7 @@ import { BgTasksView } from '@/components/bg-tasks-view';
 import { AppsView } from '@/components/apps/apps-view';
 import { PromptsView } from '@/components/prompts-view';
 import { BaarasseursView } from '@/components/baarasseurs-view';
-import { noteChatAgent, noteRunAgents, useBaarasseurUnread } from '@/lib/baarasseurs';
+import { latestByAgent, noteChatAgent, noteRunAgents, useBaarasseurUnread } from '@/lib/baarasseurs';
 import { KeepAliveSection } from '@/components/keep-alive-section';
 import { boardPathById } from '@/hooks/use-space-boards';
 import { findSpace, getSpacesOrgs, refreshSpacesOrgs, useSpacesOrgs } from '@/hooks/use-spaces';
@@ -2261,7 +2261,8 @@ function App() {
   useEffect(() => { noteRunAgents(runs) }, [runs])
   // The Djazzi Bots page (validated mockup, 08/10/2026): what moved since each was last opened (the badges).
   const baarasseurUnread = useBaarasseurUnread(runs)
-  const baarasseursUnreadTotal = useMemo(() => [...baarasseurUnread.values()].reduce((sum, n) => sum + n, 0), [baarasseurUnread])
+  const latestBotRuns = useMemo(() => latestByAgent(runs), [runs])
+  const botsLastSeen = useMemo(() => new Map([...latestBotRuns].map(([agent, run]) => [agent, run.modifiedAt])), [latestBotRuns])
 
   // Background tasks: the bg-task summaries and the scheduled agents (app/use-background-tasks.ts).
   const { backgroundTasks, bgTaskSummaries, loadBgTaskSummaries, loadBackgroundTasks, handleToggleBackgroundTask } = useBackgroundTasks()
@@ -2967,7 +2968,7 @@ function App() {
   const {
     currentViewState, currentViewTitle, navigateToView, navigateToViewRef, navigateBack, navigateForward,
     canNavigateBack, canNavigateForward, navigateToFile, switchFileTab, closeFileTabs, openNoteFromEmail,
-    openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openAppsView, openAppsGrid,
+    openAssistantRun, openAssistant, openProjects, openEmailView, openBgTasksView, openRoutines, openAppsView, openAppsGrid,
     openPromptsView, openBaarasseursView,
     openSpace, openBrowse, openActivity, openAgents, openChart, openSpaces, openMeetingsView, openCodeView,
     appMode, selectAppMode,
@@ -3443,7 +3444,7 @@ function App() {
             case 'meetings': openMeetingsView(); break
             case 'brain': knowledgeActions.openKnowledgeView(); break
             case 'apps': openAppsGrid(); break
-            case 'bg-tasks': openBgTasksView(); break
+            case 'bg-tasks': openRoutines(); break
             case 'projects': knowledgeActions.openWorkspaceAt(); break
             case 'chat-history': void navigateToView({ type: 'chat-history' }); break
             case 'live-notes': void navigateToView({ type: 'live-notes' }); break
@@ -3524,7 +3525,7 @@ function App() {
         knowledgeActions.openKnowledgeView()
         break
       case 'agents':
-        openBgTasksView()
+        openRoutines()
         break
       case 'apps':
         openAppsGrid()
@@ -3533,7 +3534,7 @@ function App() {
         knowledgeActions.openWorkspaceAt()
         break
     }
-  }, [openAssistant, openSpaces, navigateToView, openEmailView, openMeetingsView, openCodeView, knowledgeActions, openBgTasksView, openAppsGrid])
+  }, [openAssistant, openSpaces, navigateToView, openEmailView, openMeetingsView, openCodeView, knowledgeActions, openRoutines, openAppsGrid])
 
   const meetings = useMeetingRecording({ meetingTranscription, handleVoiceNoteCreated })
   const { meetingSummarizing, showMeetingPermissions, setShowMeetingPermissions, recordingMeetingSource, checkingPermission,
@@ -3685,6 +3686,7 @@ function App() {
 
   // Everything the left navigation needs, shared by its two forms: the
   // expanded panel sidebar and the collapsed floating dock.
+  const openRoutine = (slug: string | null) => { setBgTaskInitialSlug(slug); setBgTaskSlugVersion((v) => v + 1); openBgTasksView() }
   const baarasseurFocus = section === 'baarasseurs' && openBaarasseur !== null
   const sidebarNavProps = {
     tree,
@@ -3701,11 +3703,10 @@ function App() {
     ) as NavKey | null,
     onOpenMeetings: openMeetingsView,
     onOpenCode: openCodeView,
-    onOpenBgTasks: () => { setBgTaskInitialSlug(null); setBgTaskSlugVersion((v) => v + 1); openBgTasksView() },
+    onOpenBgTasks: openRoutines,
     onOpenApps: openAppsGrid,
     onOpenPrompts: openPromptsView,
     onOpenBaarasseurs: openBaarasseursView,
-    baarasseursUnread: baarasseursUnreadTotal,
     onOpenApp: (folder: string) => { setAppInitialId(folder); setAppIdVersion((v) => v + 1); openAppsView() },
     recentRuns: chatRuns,
     onOpenRun: openAssistantRun,
@@ -3761,9 +3762,15 @@ function App() {
               // DJAZZI(23/11/2026): the « Groupes » section opens a group in place.
               onOpenSpace={openSpace}
               onOpenSpaces={() => { void openSpaces() }}
+              // DJAZZI(24/12/2026): the bots' own block (validated mockup A).
+              onOpenBot={(agentId) => { openBaarasseursView(); showBaarasseurChat(agentId, latestBotRuns.get(agentId)?.id ?? null) }}
+              onOpenBaarasseurs={() => { setOpenBaarasseur(null); openBaarasseursView() }}
+              onNewBot={() => { setOpenBaarasseur(null); openBaarasseursView() }}
+              botsUnread={baarasseurUnread}
+              botsLastSeen={botsLastSeen}
               activeSpace={spaceSelection}
               onSelectFile={toggleExpand}
-              onOpenAgent={(slug) => { setBgTaskInitialSlug(slug); setBgTaskSlugVersion((v) => v + 1); openBgTasksView() }}
+              onOpenAgent={openRoutine}
               onVoiceNoteCreated={handleVoiceNoteCreated}
             />
             {/* Only the ⌥/⌃+Tab switcher; the collapsed tray it also draws
@@ -3913,6 +3920,12 @@ function App() {
                       onFocusComposer={() => setHomeComposerFocusSignal((n) => n + 1)}
                       onOpenNote={(path) => navigateToFile(path)}
                       onOpenSource={openTodoSource}
+                      // DJAZZI(24/12/2026): the routines live on this page (validated mockup A).
+                      onOpenRoutine={openRoutine}
+                      routines={(list) => (
+                        <BgTasksView {...list} onOpenTask={openRoutine}
+                          onCreateWithCopilot={(description) => submitFromPalette(buildBgTaskSetupPrompt(description), null)} />
+                      )}
                       // The item's session in the sidebar, not the full page.
                       onOpenInChat={openRunInSidebar}
                       onOpenAppSearch={() => setIsSearchOpen(true)}
@@ -3980,6 +3993,7 @@ function App() {
                   <BgTasksView
                     initialSlug={bgTaskInitialSlug}
                     slugVersion={bgTaskSlugVersion}
+                    onExit={openRoutines}
                     onCreateWithCopilot={(description) => {
                       submitFromPalette(buildBgTaskSetupPrompt(description), null)
                     }}
