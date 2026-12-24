@@ -9,6 +9,7 @@ import { icons } from 'lucide-react';
 export * from 'expo-image/src/index';
 
 const SF = {
+  'house': 'House', 'repeat': 'Repeat', 'phone': 'Phone', 'chart.bar': 'ChartColumn', 'paintpalette': 'Palette', 'person': 'User', 'cpu': 'Cpu',
   'xmark': 'X', 'checkmark': 'Check', 'person.2': 'Users', 'magnifyingglass': 'Search', 'folder': 'Folder',
   'chevron.right': 'ChevronRight', 'chevron.left': 'ChevronLeft', 'chevron.down': 'ChevronDown', 'chevron.up.chevron.down': 'ChevronsUpDown',
   'plus': 'Plus', 'doc.text': 'FileText', 'doc': 'File', 'doc.on.doc': 'Copy', 'waveform': 'AudioLines',

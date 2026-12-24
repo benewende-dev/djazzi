@@ -5,6 +5,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Switch, Text
 import { baarasseurs as shared, sessions as sessionsShared } from '@x/shared';
 import type { backgroundTask, todo } from '@x/shared';
 import { DjazziMark } from '@/components/djazzi-mark';
+import { WHITE_THUMB } from '@/components/djazzi-soft';
 import { ChatComposer } from '@/components/chat-composer';
 import { ModelPill } from '@/components/model-picker';
 import { stageAttachments, useComposerAttachments } from '@/lib/composer-attachments';
@@ -399,7 +400,7 @@ function RoutineCard({ task: t, running, onRun, onToggle }: { task: Task; runnin
         <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>{t.name}</Text>
         {summary ? <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: colors.secondaryLabel }}>{summary}</Text> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, marginTop: 2 }}>
-          <Text style={{ fontSize: 12.5, color: colors.tertiaryLabel }}>{interfaceText(scheduleWords(t.triggers))}</Text>
+          <Text style={{ fontSize: 12.5, color: colors.tertiaryLabel }}>{scheduleWords(t.triggers).map(interfaceText).join(' · ')}</Text>
           <Text style={{ fontSize: 12.5, color: colors.tertiaryLabel }}>{last ? `${translate('Last run')} ${last}` : translate('Never run')}</Text>
           {running ? <Badge tone="busy" label={translate('Running')} />
             : failed ? <Badge tone="warn" icon="exclamationmark.circle" label={translate('Last run failed')} />
@@ -409,7 +410,7 @@ function RoutineCard({ task: t, running, onRun, onToggle }: { task: Task; runnin
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <OutlineButton label={running ? translate('Running') : translate('Run now')} icon="play.fill" onPress={onRun} disabled={running} />
-        <Switch value={t.active} onValueChange={onToggle} accessibilityLabel={t.active ? translate('Pause') : translate('Resume')} />
+        <Switch value={t.active} onValueChange={onToggle} accessibilityLabel={t.active ? translate('Pause') : translate('Resume')} {...WHITE_THUMB} />
       </View>
     </Card>
   );

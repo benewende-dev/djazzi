@@ -47,7 +47,7 @@ export function AttachmentChips({ files, onRemove, disabled }: { files: Composer
 // expose useful actions without crowding the input or enlarging the model.
 // DJAZZI(07/11/2026): `onTalk` puts « Talk » where « Send » is while nothing
 // is written, as Grok's « Speak »: one tap from the home to a conversation.
-export function ChatComposer({ draft, onChange, placeholder, files, onRemove, onAttach, picking, busy, onSend, onStop, onVoice, voiceLabel, voiceActive, onTalk, leading, extra, inputRef, embedded = false, menu, chips, onAttachType, onInsert, onFiles, menuBelow = false }: {
+export function ChatComposer({ draft, onChange, placeholder, files, onRemove, onAttach, picking, busy, onSend, onStop, onVoice, voiceLabel, voiceActive, onTalk, leading, extra, inputRef, embedded = false, menu, chips, onAttachType, onInsert, onFiles, menuBelow = false, pill = false, onPlus, plusOpen = false }: {
   draft: string; onChange: (text: string) => void; placeholder: string; files: ComposerAttachment[];
   onRemove: (id: string) => void; onAttach: () => void; picking?: boolean; busy?: boolean;
   onSend: () => void; onStop?: () => void; onVoice?: () => void; voiceLabel?: string; voiceActive?: boolean; onTalk?: () => void;
@@ -64,9 +64,15 @@ export function ChatComposer({ draft, onChange, placeholder, files, onRemove, on
   onFiles?: (files: Array<Blob & { name?: string }>) => void;
   /** The « + » menu opens under the composer (high on its page, as on Code). */
   menuBelow?: boolean;
+  /** On the phone: one line, « + » on the left and the microphone on the right (24/12/2026). */
+  pill?: boolean;
+  /** With `pill`: what « + » opens in place of the file picker (`extra` shows it). */
+  onPlus?: () => void;
+  plusOpen?: boolean;
 }) {
   const colors = useColors();
-  const web = useWebScreen() && !!menu;
+  const webScreen = useWebScreen();
+  const web = webScreen && !!menu;
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const box = useRef<View>(null);
@@ -111,6 +117,22 @@ export function ChatComposer({ draft, onChange, placeholder, files, onRemove, on
     else if (inputRef && typeof inputRef === 'object') (inputRef as { current: TextInput | null }).current = node;
   };
   const pickKind = (type: string | string[]) => (onAttachType ? onAttachType(type) : onAttach());
+  if (pill && !webScreen) {
+    const ready = Boolean(draft.trim() || files.length);
+    return <View style={{ gap: 4, paddingVertical: files.length || extra ? 4 : 0 }}>
+      {files.length ? <View style={{ paddingHorizontal: 10 }}><AttachmentChips files={files} onRemove={onRemove} disabled={busy} /></View> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', minHeight: 52, paddingHorizontal: 4 }}>
+        <PillButton icon={plusOpen ? 'sf:xmark' : 'sf:plus'} label={onPlus ? (plusOpen ? 'Close the menu' : 'Add files and more') : 'Add files'} onPress={onPlus ?? onAttach} disabled={!onPlus && (busy || picking)} />
+        <TextInput ref={setRefs} value={draft} onChangeText={onChange} editable={!busy} multiline accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={colors.tertiaryLabel}
+          style={[{ flex: 1, minWidth: 0, fontSize: 16, lineHeight: 21, color: colors.label, maxHeight: 130, paddingTop: 15, paddingBottom: 15, paddingHorizontal: 4 }, Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none', height: Math.min(130, Math.max(51, height)) } as object) : null]} />
+        {busy && onStop ? <PillButton icon="sf:stop.fill" label="Stop" onPress={onStop} filled />
+          : voiceActive && onVoice ? <PillButton icon="sf:stop.fill" label={voiceLabel ?? 'Finish dictation'} onPress={onVoice} filled />
+            : ready || !onVoice ? <PillButton icon="sf:arrow.up" label={busy ? 'Sending…' : 'Send'} onPress={onSend} disabled={busy || picking || !ready} filled />
+              : <PillButton icon="sf:mic" label={voiceLabel ?? 'Dictate a message'} onPress={onVoice} disabled={busy} />}
+      </View>
+      {extra}
+    </View>;
+  }
   return <View ref={box} style={{ padding: embedded ? 0 : 12, gap: web ? 6 : 8, borderRadius: 22, borderCurve: 'continuous', borderWidth: embedded ? 0 : 0.5, borderColor: colors.separator, backgroundColor: colors.background, ...(dragging ? ({ outlineStyle: 'dashed', outlineWidth: 2, outlineColor: colors.secondaryLabel, outlineOffset: 6 } as object) : {}) }}>
     <AttachmentChips files={files} onRemove={onRemove} disabled={busy} />
     <TextInput ref={setRefs} value={draft} onChangeText={onChange} editable={!busy} multiline accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={colors.tertiaryLabel}
@@ -145,6 +167,32 @@ export function ChatComposer({ draft, onChange, placeholder, files, onRemove, on
       [{ icon: 'sf:link', label: 'Connectors', onPress: () => router.push('/connect') }],
       menu ?? [],
     ]} /> : null}
+  </View>;
+}
+
+/** A button of the one-line composer: 44 points to touch, a filled disc for the one that acts. */
+function PillButton({ icon, label, onPress, disabled, filled = false }: { icon: string; label: string; onPress: () => void; disabled?: boolean; filled?: boolean }) {
+  const colors = useColors();
+  return <Pressable accessibilityRole="button" accessibilityLabel={translate(label)} accessibilityState={{ disabled }} onPress={onPress} disabled={disabled}
+    style={({ pressed }) => ({ width: 44, height: 52, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}>
+    <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: filled ? colors.accent : 'transparent' }}>
+      <Image source={icon} style={{ width: filled ? 17 : 21, height: filled ? 17 : 21 }} tintColor={filled ? colors.onAccent : colors.secondaryLabel} />
+    </View>
+  </Pressable>;
+}
+
+export type ComposerOption = { icon: string; label: string; onPress?: () => void; on?: boolean; right?: ReactNode };
+
+/** What the « + » of the one-line composer opens under it: a line each, with its tick when it is on. */
+export function ComposerOptions({ options }: { options: ComposerOption[] }) {
+  const colors = useColors();
+  return <View style={{ paddingHorizontal: 6, paddingBottom: 6 }}>
+    {options.map(o => <Pressable key={o.label} accessibilityRole={o.onPress ? 'button' : undefined} accessibilityState={o.on === undefined ? undefined : { selected: o.on }} disabled={!o.onPress} onPress={o.onPress}
+      style={({ pressed }) => ({ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 9, opacity: pressed ? 0.6 : 1 })}>
+      <Image source={o.icon} style={{ width: 20, height: 20 }} tintColor={colors.label} />
+      <Text style={{ flex: 1, fontSize: 16, color: colors.label }}>{translate(o.label)}</Text>
+      {o.right ?? (o.on ? <Image source="sf:checkmark" style={{ width: 16, height: 16 }} tintColor={colors.label} /> : null)}
+    </Pressable>)}
   </View>;
 }
 

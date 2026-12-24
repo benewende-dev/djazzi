@@ -8,6 +8,11 @@ const WEB = {
   'expo-secure-store': shim('secure-store.js'),
   // The iPhone symbols drawn with Lucide (web-shims/expo-image.js), which the desktop app already ships.
   'expo-image': shim('expo-image.js'),
+  'expo-media-library': shim('media-library.js'),
+  'expo-media-library/legacy': shim('media-library.js'),
+  'react-native-webrtc': shim('webrtc.js'),
+  '@expo/ui/swift-ui': shim('swift-ui.js'),
+  '@expo/ui/swift-ui/modifiers': shim('swift-ui.js'),
   'lucide-react': require.resolve('lucide-react', { paths: [path.join(__dirname, '../renderer')] }),
 };
 const resolve = config.resolver.resolveRequest;

@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Appearance } from 'react-native';
 
+import '@/lib/web-appearance';
+
 type Theme = 'system' | 'light' | 'dark';
 const Context = createContext<{ theme: Theme; choose: (theme: Theme) => Promise<void> } | null>(null);
 const KEY = 'djazzi.appearance';
