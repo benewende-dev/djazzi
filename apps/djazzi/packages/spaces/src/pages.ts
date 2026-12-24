@@ -59,11 +59,10 @@ const TEXT = {
     expiredTitle: 'Invitation expirée',
     revokedTitle: 'Invitation retirée',
     askAgain: 'Demandez un nouveau lien à la personne qui vous l’a envoyé.',
-    joinTitle: (space: string) => `Rejoindre ${space}`,
-    messageTitle: (person: string) => `Écrire à ${person}`,
-    invited: (space: string) => `Invitation à rejoindre ${space}`,
-    invitedByPerson: (person: string) => `${person} vous invite à lui écrire`,
-    invitedTo: (server: string) => `Invitation sur ${server}`,
+    joinTitle: (org: string) => `Rejoindre ${org}`,
+    invited: (org: string) => `Invitation à rejoindre ${org}`,
+    joins: (spaces: string) => `Vous rejoindrez ${spaces}`,
+    and: 'et',
     by: (who: string) => `De la part de ${who}`,
     noApp: (link: string) => `Pas encore Djazzi ? ${link}, puis rouvrez ce lien.`,
     download: 'Téléchargez l’app',
@@ -79,11 +78,10 @@ const TEXT = {
     expiredTitle: 'Invite expired',
     revokedTitle: 'Invite revoked',
     askAgain: 'Ask whoever sent it for a new link.',
-    joinTitle: (space: string) => `Join ${space}`,
-    messageTitle: (person: string) => `Message ${person}`,
-    invited: (space: string) => `You’re invited to ${space}`,
-    invitedByPerson: (person: string) => `${person} invited you to message them`,
-    invitedTo: (server: string) => `You’re invited to ${server}`,
+    joinTitle: (org: string) => `Join ${org}`,
+    invited: (org: string) => `You’re invited to ${org}`,
+    joins: (spaces: string) => `You’ll join ${spaces}`,
+    and: 'and',
     by: (who: string) => `Invited by ${who}`,
     noApp: (link: string) => `Don’t have Djazzi? ${link}, then open this link again.`,
     download: 'Download it',
@@ -133,17 +131,25 @@ export function landingPage(o: Openers): string {
 
 export type InvitePage =
   | { state: 'expired' | 'revoked' }
-  | ({ state: 'ok'; space?: string; person?: string; server: string; invitedBy?: string | null } & Openers);
+  | ({ state: 'ok'; spaces: string[]; org: string; invitedBy?: string } & Openers);
 
-/** /join/<token> opened in a browser (http.ts invitePage): an invite to one space, or someone's link. */
+/** « a », « a et b », « a, b et c ». */
+function listNames(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${TEXT[language()].and} ${names[names.length - 1]}`;
+}
+
+/**
+ * /join/<token> opened in a browser (http.ts invitePage). An invite is to the
+ * organization, and may open none, one or several of its spaces (upstream,
+ * 19/10/2026): the organization is the headline, the spaces the line under it.
+ */
 export function invitePage(page: InvitePage): string {
   const t = TEXT[language()];
   if (page.state !== 'ok') {
     const expired = page.state === 'expired';
     return `${head(expired ? t.expiredTitle : t.revokedTitle)}<main><h1>${expired ? t.expired : t.revoked}</h1><p class="m">${t.askAgain}</p></main>`;
   }
-  const headline = page.space ? t.invited(page.space) : page.person ? t.invitedByPerson(page.person) : t.invitedTo(page.server);
-  const title = page.space ? t.joinTitle(page.space) : page.person ? t.messageTitle(page.person) : t.invitedTo(page.server);
-  const by = page.space && page.invitedBy ? `<p class="m">${escapeHtml(t.by(page.invitedBy))}</p>` : '';
-  return `${head(title)}<main><h1>${escapeHtml(headline)}</h1>${by}${openerLinks(page)}</main>`;
+  const joins = page.spaces.length > 0 ? `<p class="m">${escapeHtml(t.joins(listNames(page.spaces)))}</p>` : '';
+  const by = page.invitedBy ? `<p class="m">${escapeHtml(t.by(page.invitedBy))}</p>` : '';
+  return `${head(t.joinTitle(page.org))}<main><h1>${escapeHtml(t.invited(page.org))}</h1>${joins}${by}${openerLinks(page)}</main>`;
 }

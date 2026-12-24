@@ -22,8 +22,9 @@ describe('the pages', () => {
   const deep = 'rowboat://open?type=spaces&server=spaces.djazzi.com&invite=t1';
 
   it('hands an invite to the app, in French, under our name only', async () => {
-    const page = await withLanguage('fr', async () => invitePage({ state: 'ok', space: 'Ventes', server: 'Djazzi', invitedBy: 'Awa', deep }));
-    expect(page).toContain('Invitation à rejoindre Ventes');
+    const page = await withLanguage('fr', async () => invitePage({ state: 'ok', org: 'Atelier', spaces: ['Ventes'], invitedBy: 'Awa', deep }));
+    expect(page).toContain('Invitation à rejoindre Atelier');
+    expect(page).toContain('Vous rejoindrez Ventes');
     expect(page).toContain('De la part de Awa');
     expect(page).toContain('Ouvrir dans Djazzi');
     expect(page).toContain('https://djazzi.com/#telecharger');
@@ -31,21 +32,23 @@ describe('the pages', () => {
     expect(page).not.toMatch(/Rowboat|rowboatlabs/);
   });
 
-  it('names the person whose link it is', async () => {
-    const page = await withLanguage('fr', async () => invitePage({ state: 'ok', person: 'Fatou', server: 'Djazzi', deep }));
-    expect(page).toContain('Fatou vous invite à lui écrire');
+  it('names every space the invite opens, or none', async () => {
+    const page = (spaces: string[], lang: string) => withLanguage(lang, async () => invitePage({ state: 'ok', org: 'Atelier', spaces, deep }));
+    expect(await page(['Ventes', 'Stock', 'Paie'], 'fr')).toContain('Vous rejoindrez Ventes, Stock et Paie');
+    expect(await page(['Ventes', 'Stock'], 'en')).toContain('You’ll join Ventes and Stock');
+    expect(await page([], 'fr')).not.toContain('Vous rejoindrez');
   });
 
   it('launches nothing on a phone, and offers the browser when there is a web app', async () => {
     const web = 'https://app.djazzi.com/open?type=spaces';
-    const page = await withLanguage('fr', async () => invitePage({ state: 'ok', space: 'Ventes', server: 'Djazzi', deep, web, phone: true }));
+    const page = await withLanguage('fr', async () => invitePage({ state: 'ok', org: 'Atelier', spaces: ['Ventes'], deep, web, phone: true }));
     expect(page).toContain('Ouvrir dans l’app Djazzi');
     expect(page).toContain(web);
     expect(page).not.toContain('location.replace');
   });
 
   it('never lets a name write into the page', async () => {
-    const page = await withLanguage('en', async () => invitePage({ state: 'ok', space: '<img src=x onerror=alert(1)>', server: 'O', deep }));
+    const page = await withLanguage('en', async () => invitePage({ state: 'ok', org: '<img src=x onerror=alert(1)>', spaces: ['<img src=y>'], deep }));
     expect(page).not.toContain('<img');
     expect(page).toContain('You’re invited to &lt;img');
   });
