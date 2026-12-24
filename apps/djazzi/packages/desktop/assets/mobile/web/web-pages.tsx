@@ -399,7 +399,7 @@ function RoutineCard({ task: t, running, onRun, onToggle }: { task: Task; runnin
         <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>{t.name}</Text>
         {summary ? <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: colors.secondaryLabel }}>{summary}</Text> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, marginTop: 2 }}>
-          <Text style={{ fontSize: 12.5, color: colors.tertiaryLabel }}>{interfaceText(scheduleWords(t.triggers))}</Text>
+          <Text style={{ fontSize: 12.5, color: colors.tertiaryLabel }}>{scheduleWords(t.triggers).map(interfaceText).join(' · ')}</Text>
           <Text style={{ fontSize: 12.5, color: colors.tertiaryLabel }}>{last ? `${translate('Last run')} ${last}` : translate('Never run')}</Text>
           {running ? <Badge tone="busy" label={translate('Running')} />
             : failed ? <Badge tone="warn" icon="exclamationmark.circle" label={translate('Last run failed')} />

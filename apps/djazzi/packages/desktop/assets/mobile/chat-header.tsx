@@ -1,52 +1,66 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
-import { ActionSheetIOS, Alert, Pressable, Text, View, useColorScheme } from 'react-native';
+import { useState } from 'react';
+import { ActionSheetIOS, Alert, Modal, Platform, Pressable, Text, View, useColorScheme } from 'react-native';
 import { baarasseurs as shared } from '@x/shared';
 
 import { DjazziMark } from '@/components/djazzi-mark';
 import { AgentShape, adaptive, useLook } from '@/components/agent-shape';
 import { BaarasseurAvatar, type Baarasseur } from '@/lib/baarasseurs';
+import { RoundButton } from '@/components/djazzi-soft';
 import { useColors } from '@/theme/colors';
 import { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';
 
-// DJAZZI(07/11/2026): Grok Bot's conversation header (the founder's call):
-// whom you talk to in a pill in the middle, « … » on the right.
+// DJAZZI(24/12/2026): the conversation's header (mockup « Téléphone
+// simplifié », claude.ai/artifact/7KLR9ZRXNCnyzYPVXZVr9M): whom you talk to in
+// the middle, a tap opens the choices « … » used to hold; on the right, the
+// button to talk instead of writing. The other chats are in the menu, on the
+// left of the same line.
 
 const profile = (b: Baarasseur | null) => b
   ? router.push({ pathname: '/baarasseurs/recruit', params: { id: b.id } })
-  : router.push('/settings');
+  : router.push('/look');
 
 export function ChatTitle({ baarasseur }: { baarasseur: Baarasseur | null }) {
   const colors = useColors();
   const look = useLook();
   const dark = useColorScheme() === 'dark';
-  return <Pressable accessibilityRole="button" accessibilityLabel={translate('View profile')} onPress={() => profile(baarasseur)}
-    style={{ height: 44, paddingLeft: 6, paddingRight: 16, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.secondaryBackground }}>
-    {baarasseur ? <BaarasseurAvatar b={baarasseur} size={32} /> : look ? <AgentShape shape={look.shape} color={adaptive(look.color, dark)} size={32} /> : <DjazziMark size={32} />}
-    <Text numberOfLines={1} style={{ maxWidth: 180, fontSize: 17, fontWeight: '500', color: colors.label }}>{baarasseur?.name ?? 'Djazzi'}</Text>
-  </Pressable>;
-}
-
-export function ChatMenu({ baarasseur }: { baarasseur: Baarasseur | null }) {
-  const colors = useColors();
-  const fresh = () => router.replace({ pathname: '/chat', params: { id: '', agent: baarasseur ? shared.baarasseurAgentId(baarasseur.id) : undefined } });
+  const name = baarasseur?.name ?? 'Djazzi';
+  // The browser has no system sheet (React Native's Alert does nothing there): ours.
+  const [listed, setListed] = useState(false);
   const choices = [
     { label: translate('View profile'), run: () => profile(baarasseur) },
-    { label: translate('New conversation'), run: fresh },
-    { label: translate('All conversations'), run: () => router.navigate('/(tabs)/home') },
+    { label: translate('New conversation'), run: () => router.replace({ pathname: '/chat', params: { id: '', agent: baarasseur ? shared.baarasseurAgentId(baarasseur.id) : undefined } }) },
   ];
   const open = () => {
-    if (process.env.EXPO_OS === 'ios') {
+    if (Platform.OS === 'web') setListed(true);
+    else if (process.env.EXPO_OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions({ options: [...choices.map(c => c.label), translate('Cancel')], cancelButtonIndex: choices.length },
         index => choices[index]?.run());
     } else {
-      Alert.alert(baarasseur?.name ?? 'Djazzi', undefined, [...choices.map(c => ({ text: c.label, onPress: c.run })), { text: translate('Cancel'), style: 'cancel' }]);
+      Alert.alert(name, undefined, [...choices.map(c => ({ text: c.label, onPress: c.run })), { text: translate('Cancel'), style: 'cancel' }]);
     }
   };
-  return <Pressable accessibilityRole="button" accessibilityLabel={translate('More')} onPress={open}
-    style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-    <Image source="sf:ellipsis" style={{ width: 18, height: 18 }} tintColor={colors.label} />
-  </Pressable>;
+  return <><Pressable accessibilityRole="button" accessibilityLabel={name} accessibilityHint={translate('Open the choices of this conversation')} onPress={open}
+    style={({ pressed }) => ({ height: 44, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.6 : 1 })}>
+    {baarasseur ? <BaarasseurAvatar b={baarasseur} size={28} /> : look ? <AgentShape shape={look.shape} color={adaptive(look.color, dark)} size={28} /> : <DjazziMark size={28} />}
+    <Text numberOfLines={1} style={{ maxWidth: 170, fontSize: 17, fontWeight: '600', color: colors.label }}>{name}</Text>
+    <Image source="sf:chevron.down" style={{ width: 14, height: 14 }} tintColor={colors.tertiaryLabel} />
+  </Pressable>
+  {listed && <Modal transparent visible animationType="none" onRequestClose={() => setListed(false)}>
+    <Pressable accessibilityRole="button" accessibilityLabel={translate('Close the menu')} onPress={() => setListed(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+    <View accessibilityRole="menu" style={{ position: 'absolute', top: 60, alignSelf: 'center', minWidth: 240, padding: 6, borderRadius: 20, backgroundColor: colors.secondaryBackground, borderWidth: 1, borderColor: colors.separator }}>
+      {choices.map(c => <Pressable key={c.label} accessibilityRole="menuitem" onPress={() => { setListed(false); c.run(); }}
+        style={({ pressed }) => ({ minHeight: 46, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 14, backgroundColor: pressed ? colors.background : 'transparent' })}>
+        <Text style={{ fontSize: 16, color: colors.label }}>{c.label}</Text>
+      </Pressable>)}
+    </View>
+  </Modal>}</>;
+}
+
+/** « Talk to … »: the same conversation, aloud. */
+export function ChatTalk({ baarasseur, onPress, disabled }: { baarasseur: Baarasseur | null; onPress: () => void; disabled?: boolean }) {
+  return <RoundButton icon="sf:phone" label={translate('Talk to $1', [baarasseur?.name ?? 'Djazzi'])} onPress={onPress} disabled={disabled} />;
 }
 
 /** The empty conversation with Djazzi: its greeting the first time (home passes `first`), else a hint. */

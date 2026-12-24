@@ -7773,6 +7773,15 @@ export const FR: Dictionary = {
     "Everything there is to do, by you or by Djazzi, once or on a schedule.": "Tout ce qu’il y a à faire, par vous ou par Djazzi, une fois ou régulièrement.",
     "Add a to-do, or “every Monday…”": "Ajouter une tâche, ou « chaque lundi… »",
     "Views": "Vues",
+    // 24/12/2026 : le téléphone simplifié (accueil, Plus, menu, conversation).
+    "Connected apps": "Applications connectées",
+    "Pages": "Pages",
+    "No results": "Aucun résultat",
+    "Search everywhere": "Rechercher partout",
+    "Search your chats": "Rechercher dans vos discussions",
+    "Close the search": "Fermer la recherche",
+    "Hand to Djazzi": "Confier à Djazzi",
+    "Open the choices of this conversation": "Ouvrir les choix de cette conversation",
   },
   // Lines about people (apps/x renderer lib/spaces-membership.ts): the names
   // stay as written. Neutral wording, a name says nothing of a gender.
@@ -8951,5 +8960,10 @@ export const FR: Dictionary = {
     "Every Saturday at $1": "Chaque samedi à $1",
     "Every Sunday at $1": "Chaque dimanche à $1",
     "Weekdays at $1:$2 GMT": "En semaine à $1:$2 GMT",
+    "$1 is waiting for your approval": "$1 attend votre accord",
+    "Talk to $1": "Parler à $1",
+    "Write to $1": "Écrire à $1",
+    "Today $1": "Aujourd’hui $1",
+    "Tomorrow $1": "Demain $1",
   },
 };

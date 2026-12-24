@@ -13,7 +13,8 @@ export function canUseWork(info: {
   return info.subscriptionStatus === 'trialing' && Boolean(info.trialExpiresAt) && Date.parse(info.trialExpiresAt!) > now;
 }
 
-export const WORK_ROUTES = ['/more', '/projects', '/apps', '/routines', '/baarasseurs', '/studio', '/email', '/meetings', '/spaces'] as const;
+// 24/12/2026: « More » itself is free, a padlock is on its paid cards (work-home.tsx).
+export const WORK_ROUTES = ['/projects', '/apps', '/routines', '/baarasseurs', '/studio', '/email', '/meetings', '/spaces'] as const;
 export function isWorkRoute(path: string): boolean {
   const clean = path.replace('/(tabs)', '').split('?')[0];
   return WORK_ROUTES.some(route => clean === route || clean.startsWith(`${route}/`));

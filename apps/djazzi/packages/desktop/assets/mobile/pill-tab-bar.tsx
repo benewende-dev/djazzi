@@ -1,77 +1,82 @@
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
-import * as Haptics from 'expo-haptics';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { baarasseurs as team } from '@x/shared';
 
+import { BaarasseurAvatar, useBaarasseurs } from '@/lib/baarasseurs';
+import { useChats } from '@/lib/chats';
 import { useConnection } from '@/lib/connection';
 import { useSpacesAccount } from '@/lib/spaces/account';
 import { useWebWide } from '@/components/djazzi-web-frame';
-import { useColors } from '@/theme/colors';
 import { DjazziBotsGlyph } from '@/components/djazzi-bots-glyph';
+import { tap, useSoft } from '@/components/djazzi-soft';
+import { useColors } from '@/theme/colors';
 import { __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';
 
-// DJAZZI(23/11/2026): the bar at the foot, a pill as in the new Claude app
-// (the founder's call, mockup artboards Tel-Accueil and Tel-Groupes at
-// claude.ai/artifact/MMrtTpNSjyPBNFvscbxm6F): the four everyday places one
-// touch away; the rest is in the menu on the left (side-menu.tsx). Shown on a
-// tab's first screen only, and not in Groups once signed in: Spaces has its
-// own bar there (spaces/(tabs)/_layout.tsx), two would stack.
-// DJAZZI(30/11/2026): Djazzi, Email, Code and Djazzi Bots, in place of
-// Djazzi, Groups, Tasks and Studio (the founder's choice N4 in the soft-style
-// mockup, claude.ai/artifact/2xeKbLgiwoHEKwbsLMRHUK); Groups, Meetings, Tasks
-// and Studio move to the menu on the left. Email is a tab; Code (the projects)
-// and Djazzi Bots are screens of their own, opened over the tabs as Studio
-// was. All three are paid pages: their routes carry the padlock (work-gate.tsx).
+// DJAZZI(24/12/2026): the bar at the foot, three icons and no words (mockup
+// « Téléphone simplifié », claude.ai/artifact/7KLR9ZRXNCnyzYPVXZVr9M): the
+// home, Djazzi Bots with the face of the last bot spoken to, « More » for all
+// the rest. It replaces the four labelled places of 30/11/2026. An orange dot
+// on Djazzi Bots says that one of them waits for an answer. Djazzi Bots is a
+// screen of its own over the tabs: it shows this same bar (BottomBar).
 
-type Place = { name: string; label: string; icon: string; active: string; opens?: '/projects' | '/baarasseurs' };
+export type Place = 'home' | 'bots' | 'more';
 
-const PLACES: Place[] = [
-  { name: 'home', label: 'Djazzi', icon: 'sf:bubble.left', active: 'sf:bubble.left.fill' },
-  { name: 'email', label: 'Email', icon: 'sf:envelope', active: 'sf:envelope.fill' },
-  { name: 'code', label: 'Code', icon: 'sf:chevron.left.forwardslash.chevron.right', active: 'sf:chevron.left.forwardslash.chevron.right', opens: '/projects' },
-  { name: 'bots', label: 'Djazzi Bots', icon: 'djazzi-d', active: 'djazzi-d', opens: '/baarasseurs' },
-];
-const SHOWN_ON = new Set(['home', 'email']);
+/** To one of the three places. Off the tabs, what was opened over them is closed. */
+export function goPlace(place: Place, onTabs: boolean): void {
+  if (place === 'bots') { if (onTabs) router.push('/baarasseurs'); else router.dismissTo('/baarasseurs'); return; }
+  const path = place === 'home' ? '/(tabs)/home' : '/(tabs)/more';
+  if (onTabs) router.navigate(path); else router.dismissTo(path);
+}
 
-export function PillTabBar({ state, navigation }: BottomTabBarProps) {
+/** The last bot spoken to (else the first of the team), and whether one of them waits for an answer. */
+export function useLastBot() {
+  const { team: bots } = useBaarasseurs();
+  const { entries } = useChats();
+  const botOf = (agentId: string | undefined) => bots?.find(b => b.id === team.baarasseurIdOf(agentId));
+  const last = entries.map(e => botOf(e.lastAgentId)).find(Boolean) ?? bots?.[0] ?? null;
+  const waiting = entries.some(e => e.latestTurnStatus === 'suspended' && botOf(e.lastAgentId));
+  return { bot: last, waiting };
+}
+
+/** `here`: the place's own first screen is shown, so its icon leads nowhere; `onTabs`: the bar belongs to the tabs. */
+export function BottomBar({ current, onTabs = false, here = false }: { current: Place; onTabs?: boolean; here?: boolean }) {
   const colors = useColors();
+  const soft = useSoft();
   const insets = useSafeAreaInsets();
   const { pairing } = useConnection();
   const account = useSpacesAccount();
   const webWide = useWebWide();
-
-  const focused = state.routes[state.index];
-  // Deeper than a tab's first screen (a group's chat, an email): no bar.
-  const nested = (focused.state?.index ?? 0) > 0;
+  const { bot, waiting } = useLastBot();
   // Nobody signed in yet (onboarding, the sign-in screen): nothing to switch to.
-  const someone = Boolean(pairing) || account.status === 'signedIn';
-  const ownBar = focused.name === 'spaces' && account.status === 'signedIn';
-  if (webWide || !SHOWN_ON.has(focused.name) || nested || !someone || ownBar) return null;
+  if (webWide || !(pairing || account.status === 'signedIn')) return null;
 
-  return <View style={{ paddingHorizontal: 14, paddingTop: 4, paddingBottom: Math.max(insets.bottom, 10), backgroundColor: colors.background }}>
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 5, borderRadius: 34, backgroundColor: colors.secondaryBackground, borderWidth: 0.5, borderColor: colors.separator }}>
-      {PLACES.map((place) => {
-        const route = state.routes.find((r) => r.name === place.name);
-        if (!place.opens && !route) return null;
-        const selected = route ? state.routes[state.index]?.key === route.key : false;
-        const tint = selected ? colors.label : colors.secondaryLabel;
-        const onPress = () => {
-          if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
-          // Code and Djazzi Bots are paid pages: the free plan sees their padlock (work-gate.tsx).
-          if (place.opens) { router.push(place.opens); return; }
-          if (!route) return;
-          const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (event.defaultPrevented) return;
-          navigation.navigate(route.name);
-        };
-        return <Pressable key={place.name} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={translate(place.label)}
-          style={{ flex: 1, minHeight: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: selected ? colors.separator : 'transparent' }}>
-          {place.icon === 'djazzi-d' ? <DjazziBotsGlyph size={22} color={tint} /> : <Image source={selected ? place.active : place.icon} style={{ width: 22, height: 22 }} tintColor={tint} />}
-          <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: selected ? '600' : '500', color: tint }}>{translate(place.label)}</Text>
-        </Pressable>;
-      })}
-    </View>
+  const places: Array<{ id: Place; label: string }> = [{ id: 'home', label: 'Home' }, { id: 'bots', label: 'Djazzi Bots' }, { id: 'more', label: 'More' }];
+  return <View accessibilityRole="tablist" style={{ flexDirection: 'row', justifyContent: 'space-around', paddingTop: 6, paddingHorizontal: 40, paddingBottom: Math.max(insets.bottom - 8, 10), backgroundColor: colors.background }}>
+    {places.map(({ id, label }) => {
+      const selected = current === id;
+      const name = translate(label);
+      return <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={id === 'bots' && waiting ? `${name}, ${translate('Waiting for your approval')}` : name}
+        onPress={() => { tap(); if (!selected || !here) goPlace(id, onTabs); }}
+        style={({ pressed }) => ({ width: 68, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? soft.raised : 'transparent', opacity: pressed ? 0.6 : 1 })}>
+        {id === 'bots' ? (bot ? <BaarasseurAvatar b={bot} size={26} /> : <DjazziBotsGlyph size={24} color={colors.label} />)
+          : <Image source={id === 'home' ? 'sf:house' : 'sf:square.grid.2x2'} style={{ width: 23, height: 23 }} tintColor={colors.label} />}
+        {id === 'bots' && waiting ? <View style={{ position: 'absolute', top: 6, right: 16, width: 9, height: 9, borderRadius: 5, backgroundColor: soft.orange }} /> : null}
+      </Pressable>;
+    })}
   </View>;
+}
+
+/** The tabs that show the bar, and the place each belongs to; the others keep their own foot. */
+const SHOWN_ON: Record<string, Place> = { home: 'home', more: 'more', todo: 'more', email: 'more' };
+
+export function PillTabBar({ state }: BottomTabBarProps) {
+  const focused = state.routes[state.index];
+  // Deeper than a tab's first screen (an email): no bar.
+  const nested = (focused.state?.index ?? 0) > 0;
+  const current = SHOWN_ON[focused.name];
+  if (!current || nested) return null;
+  return <BottomBar current={current} onTabs here={focused.name === current} />;
 }
