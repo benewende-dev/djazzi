@@ -147,7 +147,7 @@ function Row({ icon, label, value, detail, onPress, danger, external, open, righ
     {icon ? <Image source={icon} style={{ width: 21, height: 21 }} tintColor={colors.label} /> : null}
     <View style={{ flex: 1, gap: 2 }}>
       <Text style={{ color: danger ? colors.destructive : colors.label, fontSize: 16.5 }}>{say(label)}</Text>
-      {detail ? <Text numberOfLines={1} style={{ color: colors.tertiaryLabel, fontSize: 13.5 }}>{say(detail)}</Text> : null}
+      {detail ? <Text numberOfLines={2} style={{ color: colors.tertiaryLabel, fontSize: 13.5 }}>{say(detail)}</Text> : null}
     </View>
     {value ? <Text numberOfLines={1} style={{ maxWidth: '50%', textAlign: 'right', color: colors.secondaryLabel, fontSize: 15.5 }}>{value}</Text> : null}
     {right}
