@@ -955,7 +955,7 @@ export function mobilePlan() {
       edit(`${mobile}/src/app/chat.tsx`, "import { Redirect, router, useLocalSearchParams } from 'expo-router';", "import { Redirect, router, useLocalSearchParams, useFocusEffect } from 'expo-router';"),
       edit(`${mobile}/src/app/chat.tsx`, "  // Opened by the voice button of the home tab: listening at once, once.", "  useFocusEffect(useCallback(() => () => {\n    if (conversationOn.current) endConversation();\n    void voiceRef.current.cancel();\n  }, [endConversation, rpc]));\n\n  // Opened by the voice button of the home tab: listening at once, once."),
       edit(`${mobile}/src/components/model-picker.tsx`, "        onPress={() => setOpen(true)}", "        accessibilityRole=\"button\"\n        accessibilityLabel={display?.name ?? 'Choose model'}\n        hitSlop={{ top: 7, bottom: 7 }}\n        onPress={() => setOpen(true)}"),
-      edit(`${mobile}/src/components/model-picker.tsx`, "borderCurve: 'continuous', paddingHorizontal: 12, height: 30,", "borderCurve: 'continuous', paddingHorizontal: 9, height: 28, maxWidth: 144, alignSelf: 'flex-start', flexShrink: 1,"),
+      edit(`${mobile}/src/components/model-picker.tsx`, "borderCurve: 'continuous', paddingHorizontal: 12, height: 30,", "borderCurve: 'continuous', paddingHorizontal: 9, height: 28, maxWidth: 144, alignSelf: 'center', flexShrink: 1,"),
       edit(`${mobile}/src/components/model-picker.tsx`, "fontSize: 13, fontWeight: '500', color: colors.secondaryLabel", "fontSize: 12, fontWeight: '500', color: colors.secondaryLabel, flexShrink: 1"),
       edit(`${mobile}/src/app/chat.tsx`, "import { ModelPill } from '@/components/model-picker';", "import { ModelPill } from '@/components/model-picker';\nimport { ChatComposer, ComposerButton } from '@/components/chat-composer';\nimport { useComposerAttachments } from '@/lib/composer-attachments';\nimport { attachmentContent } from '@/lib/attachment-content';"),
       edit(`${mobile}/src/app/chat.tsx`, "talk?: string; submit?: string", "talk?: string; submit?: string; attachments?: string"),
@@ -1114,6 +1114,9 @@ export function mobilePlan() {
       edit(`${mobile}/src/app/chat.tsx`, "import { __djazziT as sayName } from '@/djazzi-i18n/mobile/runtime';", "import { __djazziT as sayName, __djazziT as translate } from '@/djazzi-i18n/mobile/runtime';"),
       edit(`${mobile}/src/app/chat.tsx`, "headerRight: () => <ChatMenu baarasseur={baarasseur} />, headerBackground", "headerLeft: () => (webWide ? null : <View style={{ marginLeft: Platform.OS === 'web' ? 16 : 0 }}><MenuButton /></View>), headerRight: () => (webWide ? null : <View style={{ marginRight: Platform.OS === 'web' ? 16 : 0 }}><ChatTalk baarasseur={baarasseur} disabled={!rpc || conversation !== 'off' || sending || latestStreaming || voice.state !== 'idle'} onPress={() => void startConversation()} /></View>), headerBackground"),
       edit(`${mobile}/src/app/chat.tsx`, "  Keyboard,\n  Pressable,\n", "  Keyboard,\n  Platform,\n  Pressable,\n"),
+      // DJAZZI(24/12/2026): an answer that did not reach the computer says so.
+      edit(`${mobile}/src/app/chat.tsx`, "      void sessions?.respondToPermission(turnId, toolCallId, decision);", "      void sessions?.respondToPermission(turnId, toolCallId, decision).catch(() => Alert.alert(translate('Your answer was not sent'), translate('Please try again.')));"),
+      edit(`${mobile}/src/app/chat.tsx`, "      void sessions?.respondToAskHuman(turnId, toolCallId, answer);", "      void sessions?.respondToAskHuman(turnId, toolCallId, answer).catch(() => Alert.alert(translate('Your answer was not sent'), translate('Please try again.')));"),
       edit(`${mobile}/src/app/chat.tsx`, "  const top = embedded ? 8 : insets.top + 60;", "  const top = embedded ? 8 : insets.top + (Platform.OS === 'web' ? 76 : 60);\n  // The phone's own screen: the bar at the foot, away while one writes.\n  const phone = !embedded && !webWide;"),
       // Above the screen's early returns (the pairing still loading), as every hook.
       edit(`${mobile}/src/app/chat.tsx`, "  const webWide = useWebWide() && !embedded;\n", "  const webWide = useWebWide() && !embedded;\n  const typing = useKeyboardVisible();\n"),
@@ -1233,6 +1236,7 @@ export function mobilePlan() {
       ['assets/mobile/web/media-library.js', `${mobile}/web-shims/media-library.js`],
       ['assets/mobile/web/web-frame.tsx', `${mobile}/src/components/djazzi-web-frame.tsx`],
       ['assets/mobile/web/web-alert.tsx', `${mobile}/src/components/djazzi-web-alert.tsx`],
+      ['assets/mobile/web/web-appearance.ts', `${mobile}/src/lib/web-appearance.ts`],
       ['assets/mobile/web/web-pages.tsx', `${mobile}/src/components/djazzi-web-pages.tsx`],
       ['assets/mobile/web/web-voice.ts', `${mobile}/src/lib/djazzi-web-voice.ts`],
       ['assets/mobile/turn-failure.ts', `${mobile}/src/lib/djazzi-turn-failure.ts`],
