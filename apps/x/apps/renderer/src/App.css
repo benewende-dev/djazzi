@@ -1453,6 +1453,14 @@
   -webkit-app-region: no-drag;
 }
 
+/* DJAZZI(25/12/2026): a folded sidebar stays in place, only clipped
+   (components/ui/sidebar.tsx), and a drag region ignores clip-path: its header
+   kept taking the clicks of whatever shows there, « ‹ Djazzi Bots » first.
+   `none`, not `no-drag`, which would also pierce the real title bar. */
+[data-slot="sidebar"][data-collapsible="offcanvas"] .titlebar-drag-region {
+  -webkit-app-region: none;
+}
+
 .graph-view {
   background-color: var(--ground-soft);
   user-select: none;

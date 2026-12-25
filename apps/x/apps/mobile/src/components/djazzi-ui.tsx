@@ -82,6 +82,19 @@ export function Empty({ title, text }: { title: string; text?: string }) {
   );
 }
 
+/** DJAZZI(25/12/2026): a list that could not be read says so, with a way to ask again; « Nothing here » is for an empty one. */
+export function LoadFailed({ title, onRetry }: { title: string; onRetry: () => void }) {
+  const colors = useColors();
+  return (
+    <View style={{ alignItems: 'center', gap: 4, paddingHorizontal: 32, marginVertical: 24 }}>
+      <Text accessibilityRole="alert" style={{ fontSize: 17, fontWeight: '600', color: colors.label, textAlign: 'center' }}>{title}</Text>
+      <Pressable onPress={onRetry} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 20, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+        <Text style={{ fontSize: 15, fontWeight: '600', color: colors.accent }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function IconButton({ icon, label, onPress, filled }: { icon: string; label: string; onPress: () => void; filled?: boolean }) {
   const colors = useColors();
   return (
