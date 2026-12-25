@@ -97,6 +97,13 @@ describe('seedWorkdir', () => {
     // The request before any style of ours (22/12/2026).
     expect(design).toContain('There is no default style');
     expect(design.indexOf('A style named by the user wins')).toBeLessThan(design.indexOf('| Direction |'));
+    // Ready-made parts (25/12/2026): options after the project's own, and nothing installed without a yes.
+    expect(design).toContain('never a house style');
+    expect(design).toContain('wait for the yes before installing');
+    // Seen on the before/after pages of 25/12/2026: cut tables, invented ratings.
+    expect(design).toContain('do not invent proof');
+    expect(design).toContain('the last column shows whole');
+    for (const name of ['shadcn/ui', 'Fluid Functionalism', 'Magic UI', 'Aceternity UI', 'React Bits', 'Rare UI', 'Uiverse', 'Motion', 'GSAP']) expect(design).toContain(`[${name}](https://`);
     expect(design).toMatch(/^---\nname: App design\ndescription: .+\ntools: \[file-readText, file-writeText, file-mkdir\]\n---\n/);
     expect(skill).toMatch(/^---\nname: .+\ndescription: .+\ntools: \[listMcpTools, executeMcpTool\]\n---/);
     expect(skill).toContain('`djazzi-media` MCP server');

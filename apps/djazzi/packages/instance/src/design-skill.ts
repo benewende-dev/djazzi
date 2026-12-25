@@ -3,7 +3,10 @@
 // look of the screens they liked among others, the flows behind them, and the
 // system-design basics an app needs once it has users. The request comes
 // before any of them (22/12/2026, the founder: no default style, the agent
-// does well whatever it is asked). Written in our own
+// does well whatever it is asked). Section 4, the ready-made parts, came on
+// 25/12/2026: redrawing every button from nothing gives the average of the
+// web, so every app looks the same. The libraries are named, never shipped:
+// several licences forbid passing their components on. Written in our own
 // words, rewritten on every boot like the Images skill (seed.ts). A disk
 // skill may only name existing builtins (core disk-loader.ts).
 
@@ -17,7 +20,7 @@ tools: [file-readText, file-writeText, file-mkdir]
 
 # App design
 
-Two parts: how the screens look and flow, then how the system behind them holds up. Answer in the user's language.
+How the screens look and flow, which ready-made parts to build them from, then how the system behind them holds up. Answer in the user's language.
 
 ## 1. The look: what the user asks comes first
 
@@ -71,16 +74,38 @@ Whatever the direction: one idea per screen, one main action, two typefaces at m
 ## 3. Mockups: real, never invented
 
 - Build the mockup as a single HTML file (inline CSS, no build step) the user can open, at phone width (390 × 844) unless asked otherwise, and save it with \`file-writeText\`.
-- Use the user's real data when they have given it. Otherwise write example data and say plainly, on the mockup or in your answer, that it is an example. Never present a made-up figure as a fact.
+- Use the user's real data when they have given it. Otherwise write example data and say plainly, on the mockup or in your answer, that it is an example. Never present a made-up figure as a fact. On a public page, do not invent proof: no rating, review, customer count or percentage the user did not give; say what the business does instead, or leave a marked gap to fill.
 - Show one screen per frame, side by side for a flow or for several directions. Then ask what to change before building anything.
 - Before you answer, read your file again as the person who will use it, and fix what you find:
   - every point the user asked for is there, and nothing they refused;
   - grids are full: no lonely card or empty cell on the last row (change the number of columns, or let the last one span);
   - tables breathe: rows at least 40 px high (32 px if the user wants it dense), 12 px or more between columns, figures aligned to the right, no text cut or stuck to its neighbour, a horizontal scroll rather than crushed columns on a phone;
+  - a wide table gets the width it needs: past four or five columns no panel sits beside it on a 1280 px screen (put the panel below, or merge columns), the column with the longest text takes the free space, and the last column shows whole;
+  - the page itself never scrolls sideways at 390 px: grid and flex children that hold a table or a row of pills get \`min-width: 0\`, and only that block scrolls;
   - text keeps a contrast of at least 4.5:1, touch targets are at least 44 px, and nothing important hides under a floating bar;
   - words in a language you are not sure of are marked as to be proofread by a speaker.
 
-## 4. The system behind it, once people use it
+## 4. The parts: start from good ones, do not redraw everything
+
+An interface redrawn from nothing ends up as the average of the web. Take well-made parts for what everybody needs, and spend the effort on what belongs to this subject alone. What the user or their project already uses comes first: read its \`package.json\`, keep its library and its look. Every library below is an option, never a house style.
+
+| Need | Start from | Good to know |
+|---|---|---|
+| The calm base of a React app: buttons, forms, dialogs, menus, tables | [shadcn/ui](https://ui.shadcn.com), or [Fluid Functionalism](https://www.fluidfunctionalism.com) (same system, softer hover and state changes) | both MIT; left as they come, shadcn apps all look alike: set the project's own type, colours, radius and density |
+| One strong moment on a landing page | [Magic UI](https://magicui.design) (MIT), [Aceternity UI](https://ui.aceternity.com) | Aceternity: partly paid, not for templates to sell |
+| One unusual animated piece | [React Bits](https://reactbits.dev), [Rare UI](https://www.rareui.com) | fine inside a finished app or site, never passed on or sold as components; Rare UI also asks for a visible credit link |
+| A small button, loader or switch in plain HTML and CSS | [Uiverse](https://uiverse.io) | very uneven: check contrast, keyboard use and touch size |
+| Movement in React (enter, leave, reorder, drag) | [Motion](https://motion.dev) (MIT) | a simple hover or fade only needs CSS |
+| A story told by scrolling on a website | [GSAP](https://gsap.com) | free, but not for a no-code animation tool; never in Djazzi's own motion design videos |
+
+- **One base, one strong piece.** One library for the whole interface, then at most one spectacular element per page, tied to what the page says. Everything else stays quiet. A tool used all day may need none.
+- **The strong piece is not always an animation**: a real photo, a large figure, the shape of the product, an unusual layout often do more, and load faster on a small phone.
+- **In a single HTML mockup nothing is installed**: write the parts by hand to the same standard. Every control has its hover, focus, pressed, disabled and loading states; menus and dialogs open, close with Escape and give the focus back. Do not copy a library's code into it.
+- **In a real project**: say which library you want to add and why in one sentence, and wait for the yes before installing. Read the component's current page or source instead of writing its code from memory, check its licence, and give the credit it asks for.
+- **Movement explains a change** (where this came from, what was saved) and stops for people who ask for less motion (\`prefers-reduced-motion\`). On React Native these web libraries do not work: use the project's own animation library.
+- For more depth, one playbook from the Skill library when it is there: \`library/design/impeccable\` (critique, polish), \`library/design/pick-ui-library\` (toasts, drawers, charts), \`library/design/break-ui\` (long names, empty lists).
+
+## 5. The system behind it, once people use it
 
 Start simple; add each piece only when a measure says it is needed.
 
