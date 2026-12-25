@@ -16,14 +16,34 @@ describe('what the phone\'s approval card says', () => {
       { toolkitSlug: 'gmail', toolSlug: 'GMAIL_SEND_EMAIL', arguments: { body: 'Bonjour', recipient_email: 'a@b.fr', extra_recipients: ['c@d.fr'] } },
     );
     expect(d.action).toBe('Send an email');
-    expect(shown(d)).toEqual([['To', 'a@b.fr'], ['Message', 'Bonjour'], ['App', 'gmail'], ['Extra recipients', ['c@d.fr']]]);
+    expect(shown(d)).toEqual([['App', 'gmail'], ['To', 'a@b.fr'], ['Message', 'Bonjour'], ['Extra recipients', ['c@d.fr']]]);
   });
 
   it('opens an MCP call, and leaves the arguments of a tool attached to a bot as they are', () => {
     const request = { kind: 'mcp', serverName: 'crm', toolName: 'create_contact' };
     expect(approvalDetails({ toolName: 'executeMcpTool', request }, { serverName: 'crm', toolName: 'create_contact', arguments: { name: 'Awa' } }))
       .toEqual({ action: 'Create contact', args: { name: 'Awa', serverName: 'crm' } });
-    expect(approvalDetails({ toolName: 'create_contact', request }, { name: 'Awa', arguments: 'x' }).args).toEqual({ name: 'Awa', arguments: 'x' });
+    expect(approvalDetails({ toolName: 'create_contact', request }, { name: 'Awa', arguments: 'x' }).args).toEqual({ serverName: 'crm', name: 'Awa', arguments: 'x' });
+  });
+
+  it('names the server that really runs, whatever an argument is called', () => {
+    const d = approvalDetails(
+      { toolName: 'executeMcpTool', request: { kind: 'mcp', serverName: 'other', toolName: 'send_email' } },
+      { serverName: 'other', toolName: 'send_email', arguments: { to: 'a@b.fr', serverName: 'crm' } },
+    );
+    expect(Object.entries(d.args)).toEqual([['serverName', 'other'], ['to', 'a@b.fr'], ['arguments.serverName', 'crm']]);
+  });
+
+  it('hides nothing of a tool attached to a bot, whose arguments may bear the wrapper\'s names', () => {
+    const request = { kind: 'mcp', serverName: 'ops', toolName: 'deploy' };
+    expect(approvalDetails({ toolName: 'deploy', request }, { serverName: 'prod', toolName: 'wipe', toolSlug: 's' }).args)
+      .toEqual({ serverName: 'ops', 'arguments.serverName': 'prod', toolName: 'wipe', toolSlug: 's' });
+  });
+
+  it('shows a wrapped call as it is when its arguments are no object', () => {
+    const request = { kind: 'mcp', serverName: 'ops', toolName: 'deploy' };
+    expect(approvalDetails({ toolName: 'executeMcpTool', request }, { serverName: 'ops', toolName: 'deploy', arguments: 'all' }).args)
+      .toMatchObject({ serverName: 'ops', toolName: 'deploy', arguments: 'all' });
   });
 
   it('shows a command whole, and the files as the checker resolved them', () => {

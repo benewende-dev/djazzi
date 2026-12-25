@@ -7,7 +7,7 @@
 export interface ApprovalDetails {
   /** In English: the view translates it. */
   action: string;
-  /** Every argument, the ones that say where it goes first. None is left out. */
+  /** Where it runs, then every argument, the ones that say where it goes first. None is left out. */
   args: Record<string, unknown>;
 }
 
@@ -53,13 +53,24 @@ function actionOf(toolName: string, request: Bag): string {
 export function approvalDetails(pending: { toolName: string; request?: unknown }, input: unknown): ApprovalDetails {
   const request = bag(pending.request);
   const call = bag(input);
-  // These two carry the real tool's arguments inside their own; what surrounds them stays shown.
-  const wraps = (request.kind === 'composio' || request.kind === 'mcp') && ('toolSlug' in call || 'serverName' in call);
+  // These two carry the real tool's arguments inside their own. A tool attached
+  // to a bot has the same `mcp` request, but is called by its own name: its
+  // arguments are left as they are, even when one is called `toolName`.
+  const wraps = (request.kind === 'composio' || (request.kind === 'mcp' && pending.toolName !== request.toolName))
+    && (call.arguments === undefined || (typeof call.arguments === 'object' && call.arguments !== null && !Array.isArray(call.arguments)));
   const { arguments: inner, toolSlug: _slug, toolName: _name, ...around } = call;
-  let args: Bag = wraps ? { ...bag(inner) } : { ...call };
-  if (wraps) for (const [name, value] of Object.entries(around)) if (!(name in args)) args[name] = value;
+  const own: Bag = wraps ? bag(inner) : call;
+  // Where it really runs comes first, from the checker, and no argument can take its name.
+  let args: Bag = { ...(wraps ? around : {}) };
+  for (const name of ['toolkitSlug', 'serverName']) if (typeof request[name] === 'string') args[name] = request[name];
+  const outer = Object.keys(args);
+  for (const [name, value] of Object.entries(own)) {
+    let key = name;
+    while (key in args) key = `arguments.${key}`;
+    args[key] = value;
+  }
   // Input that is no object, still being what will run.
-  if (!Object.keys(args).length && input !== undefined && input !== null && typeof input !== 'object') args = { input };
+  if (input !== undefined && input !== null && typeof input !== 'object') args.input = input;
   // The files the checker resolved, which a relative path in the call does not say.
   if (request.kind === 'file' && Array.isArray(request.paths) && request.paths.length) {
     delete args.path;
@@ -67,6 +78,6 @@ export function approvalDetails(pending: { toolName: string; request?: unknown }
   }
   return {
     action: actionOf(pending.toolName, request),
-    args: Object.fromEntries(Object.entries(args).sort(([a], [b]) => rank(a) - rank(b))),
+    args: Object.fromEntries(Object.entries(args).sort(([a], [b]) => (outer.includes(a) ? -1 : rank(a)) - (outer.includes(b) ? -1 : rank(b)))),
   };
 }
