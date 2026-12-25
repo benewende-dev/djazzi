@@ -4,8 +4,9 @@ import { ActivityIndicator, FlatList, RefreshControl, Text, View } from 'react-n
 import type { z } from 'zod';
 import type { workspace } from '@x/shared';
 
-import { Empty, Row, Separator, when } from '@/components/djazzi-ui';
+import { Empty, LoadFailed, Row, Separator, when } from '@/components/djazzi-ui';
 import { useConnection } from '@/lib/connection';
+import { emptyIfMissing, NOT_LOADED, readList, type Loaded } from '@/lib/loaded';
 import { useColors } from '@/theme/colors';
 
 // DJAZZI(06/10/2026): the meetings on the phone (validated mockup): the
@@ -22,17 +23,18 @@ function title(e: DirEntry): string {
 export default function MeetingsScreen() {
   const colors = useColors();
   const { rpc } = useConnection();
-  const [entries, setEntries] = useState<DirEntry[] | null>(null);
+  const [{ items: entries, failed }, setMeetings] = useState<Loaded<DirEntry>>(NOT_LOADED);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     if (!rpc) return;
-    try {
-      setEntries(await rpc.call('workspace:readdir', { path: 'knowledge/Meetings', opts: { recursive: true, includeStats: true } }));
-    } catch {
-      setEntries([]);
-    }
+    // Before the first meeting the folder is not there.
+    setMeetings(await readList(() => emptyIfMissing(rpc.call('workspace:readdir', { path: 'knowledge/Meetings', opts: { recursive: true, includeStats: true } }))));
   }, [rpc]);
+  const retry = () => {
+    setMeetings((before) => ({ ...before, failed: false }));
+    void load();
+  };
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const notes = useMemo(
@@ -48,9 +50,12 @@ export default function MeetingsScreen() {
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
         ListHeaderComponent={
-          <Text style={{ marginHorizontal: 16, marginBottom: 10, fontSize: 15, lineHeight: 21, color: colors.secondaryLabel }}>
-            The minutes of your meetings: decisions, tasks and who said what. Record a meeting in Djazzi on your computer.
-          </Text>
+          <View>
+            <Text style={{ marginHorizontal: 16, marginBottom: 10, fontSize: 15, lineHeight: 21, color: colors.secondaryLabel }}>
+              The minutes of your meetings: decisions, tasks and who said what. Record a meeting in Djazzi on your computer.
+            </Text>
+            {failed ? <LoadFailed title="Could not load meeting notes" onRetry={retry} /> : null}
+          </View>
         }
         ItemSeparatorComponent={() => <Separator />}
         renderItem={({ item: e }) => (
@@ -61,7 +66,7 @@ export default function MeetingsScreen() {
             onPress={() => router.push({ pathname: '/notes/view', params: { path: e.path } })}
           />
         )}
-        ListEmptyComponent={entries === null ? <ActivityIndicator style={{ marginTop: 32 }} /> : <Empty title="No meeting yet" />}
+        ListEmptyComponent={failed ? null : entries === null ? <ActivityIndicator style={{ marginTop: 32 }} /> : <Empty title="No meeting yet" />}
       />
     </View>
   );

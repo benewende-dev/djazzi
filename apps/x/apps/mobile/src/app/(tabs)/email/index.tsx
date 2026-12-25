@@ -1,11 +1,12 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import type { blocks } from '@x/shared';
 
-import { Empty, Row, Segmented, Separator, senderName, when } from '@/components/djazzi-ui';
+import { Empty, LoadFailed, Row, Segmented, Separator, senderName, when } from '@/components/djazzi-ui';
 import { useConnection } from '@/lib/connection';
 import { setOpenThread } from '@/lib/email-thread';
+import { NOT_LOADED, readList, type Loaded } from '@/lib/loaded';
 import { useColors } from '@/theme/colors';
 
 // DJAZZI(06/10/2026): the mailbox on the phone (validated mockup): the
@@ -19,31 +20,36 @@ export default function EmailScreen() {
   const colors = useColors();
   const { rpc, status } = useConnection();
   const [box, setBox] = useState<Box>('important');
-  const [threads, setThreads] = useState<Thread[] | null>(null);
+  const [{ items: threads, failed }, setMail] = useState<Loaded<Thread>>(NOT_LOADED);
+  // The latest read alone counts: a slow box must not land in the next one.
+  const latest = useRef(0);
   const [connected, setConnected] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     if (!rpc) return;
+    const turn = ++latest.current;
     try {
       const state = (await rpc.call('gmail:getConnectionStatus', {})) as { connected?: boolean } | null;
-      if (state && state.connected === false) { setConnected(false); setThreads([]); return; }
+      if (turn !== latest.current) return;
+      if (state && state.connected === false) { setConnected(false); setMail({ items: [], failed: false }); return; }
     } catch {
       // older Macs: assume connected and let the list speak
     }
-    try {
+    const next = await readList<Thread>(async () => {
       const res = box === 'drafts'
         ? await rpc.call('gmail:getDrafts', {})
         : await rpc.call(box === 'important' ? 'gmail:getImportant' : 'gmail:getEverythingElse', { limit: 50 });
-      setThreads(res.threads ?? []);
-      setConnected(true);
-    } catch {
-      setThreads([]);
-    }
+      return res.threads ?? [];
+    });
+    if (turn !== latest.current) return;
+    setConnected(true);
+    setMail(next);
   }, [rpc, box]);
 
   useEffect(() => {
-    setThreads(null);
+    latest.current += 1;
+    setMail(NOT_LOADED);
     if (status === 'connected') void load();
   }, [load, status]);
 
@@ -51,6 +57,11 @@ export default function EmailScreen() {
   useFocusEffect(useCallback(() => {
     if (!connected && status === 'connected') void load();
   }, [connected, status, load]));
+
+  const retry = () => {
+    setMail((before) => ({ ...before, failed: false }));
+    void load();
+  };
 
   const refresh = async () => {
     setRefreshing(true);
@@ -71,11 +82,14 @@ export default function EmailScreen() {
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
         ListHeaderComponent={
-          <Segmented<Box>
-            items={[{ value: 'important', label: 'Important' }, { value: 'all', label: 'All' }, { value: 'drafts', label: 'Drafts' }]}
-            value={box}
-            onChange={setBox}
-          />
+          <View>
+            <Segmented<Box>
+              items={[{ value: 'important', label: 'Important' }, { value: 'all', label: 'All' }, { value: 'drafts', label: 'Drafts' }]}
+              value={box}
+              onChange={setBox}
+            />
+            {failed ? <LoadFailed title="Could not load your emails" onRetry={retry} /> : null}
+          </View>
         }
         ItemSeparatorComponent={() => <Separator inset={34} />}
         renderItem={({ item: t }) => (
@@ -97,7 +111,8 @@ export default function EmailScreen() {
           />
         )}
         ListEmptyComponent={
-          threads === null ? <ActivityIndicator style={{ marginTop: 32 }} />
+          failed ? null
+          : threads === null ? <ActivityIndicator style={{ marginTop: 32 }} />
           : !connected ? (
             <View>
               <Empty title="No mailbox connected" text="Connect Gmail or Outlook: your emails show up here." />

@@ -2,8 +2,9 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
-import { Empty, Row, Separator, when } from '@/components/djazzi-ui';
+import { Empty, LoadFailed, Row, Separator, when } from '@/components/djazzi-ui';
 import { useConnection } from '@/lib/connection';
+import { NOT_LOADED, readList, type Loaded } from '@/lib/loaded';
 import { useColors } from '@/theme/colors';
 
 // DJAZZI(06/10/2026): the projects on the phone (validated mockup, under the
@@ -15,17 +16,17 @@ type Project = { id: string; name: string; path: string; chats: Array<{ id: stri
 export default function ProjectsScreen() {
   const colors = useColors();
   const { rpc } = useConnection();
-  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [{ items: projects, failed }, setProjects] = useState<Loaded<Project>>(NOT_LOADED);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     if (!rpc) return;
-    try {
-      setProjects((await rpc.call('projects:list', null)).projects);
-    } catch {
-      setProjects([]);
-    }
+    setProjects(await readList<Project>(async () => (await rpc.call('projects:list', null)).projects));
   }, [rpc]);
+  const retry = () => {
+    setProjects((before) => ({ ...before, failed: false }));
+    void load();
+  };
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const newChat = async (projectId: string) => {
@@ -40,8 +41,9 @@ export default function ProjectsScreen() {
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
     >
-      {projects === null ? <ActivityIndicator style={{ marginTop: 32 }} />
-        : projects.length === 0 ? <Empty title="No project yet" text="Create one in Djazzi on your computer: its files and chats show up here." />
+      {failed ? <LoadFailed title="Could not load projects" onRetry={retry} /> : null}
+      {projects === null ? failed ? null : <ActivityIndicator style={{ marginTop: 32 }} />
+        : projects.length === 0 ? failed ? null : <Empty title="No project yet" text="Create one in Djazzi on your computer: its files and chats show up here." />
         : projects.map((p) => (
           <View key={p.id} style={{ marginBottom: 18 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8 }}>
