@@ -25,9 +25,11 @@
        "ra-qm-team/skills": "compliance", "compliance-os/skills": "compliance",
        "engineering/skills": "code", "engineering-team/skills": "code"
      }},
-    {"repo": "pbakaus/impeccable", "commit": "2fc5e1459efbbf06d92c7306517c286bf12490cf", "license": "Apache-2.0", "licenseFile": "LICENSE",
+    {"repo": "pbakaus/impeccable", "commit": "d2467a4db581015a38ace64c73ed188ce4e1fd00", "license": "Apache-2.0", "licenseFile": "LICENSE",
+     "_maxSkill": "Its SKILL.md sends to some forty playbooks (new-work, polish, shape…): past 200 KB half of them were missing.",
+     "maxSkill": 450000,
      "take": {".claude/skills": "design"}},
-    {"repo": "emilkowalski/skills", "commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c", "license": "MIT", "licenseFile": "LICENSE",
+    {"repo": "emilkowalski/skills", "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95", "license": "MIT", "licenseFile": "LICENSE",
      "take": {"skills": "design"}},
     {"repo": "nextlevelbuilder/ui-ux-pro-max-skill", "commit": "11ca2b3bdd555649f278ee348c32a9302b24dcf1", "license": "MIT", "licenseFile": "LICENSE",
      "take": {".claude/skills": "design"}},

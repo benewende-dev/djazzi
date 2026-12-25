@@ -41,7 +41,7 @@ CATEGORIES = {
 TEXT = {".md", ".txt", ".csv", ".tsv", ".json", ".yaml", ".yml"}
 SKIP_DIRS = {"node_modules", ".git", "__pycache__", "evals", "tests", "test", "dist", "build"}
 MAX_FILE = 100_000      # bytes: anything bigger is data, not know-how
-MAX_SKILL = 200_000     # bytes per skill, SKILL.md first, then other .md, then the rest
+MAX_SKILL = 200_000     # bytes per skill, SKILL.md first, then other .md, then the rest; a source may raise it (maxSkill)
 MAX_SUMMARY = 220
 
 DJAZZI = """> **In Djazzi (read first).** This skill comes from the Djazzi skill library: {repo} ({license}), credited in `library/SOURCES.md`.
@@ -132,9 +132,11 @@ def copy_skill(folder: Path, dest: Path, src: dict) -> int:
         files.append(path)
     order = lambda p: (p.name != "SKILL.md", p.suffix != ".md", str(p))
     total = 0
+    left_out = []
     for path in sorted(files, key=order):
         size = path.stat().st_size
-        if path.name != "SKILL.md" and total + size > MAX_SKILL:
+        if path.name != "SKILL.md" and total + size > src.get("maxSkill", MAX_SKILL):
+            left_out.append(path.relative_to(folder).as_posix())
             continue
         target = dest / path.relative_to(folder)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -145,6 +147,9 @@ def copy_skill(folder: Path, dest: Path, src: dict) -> int:
         else:
             shutil.copyfile(path, target)
         total += size
+    # Said out loud: Impeccable lost half its playbooks this way without a word (25/12/2026).
+    if left_out:
+        print(f"over the size limit, left out of {src['repo']} {folder.name}: {', '.join(left_out)}", file=sys.stderr)
     return total
 
 
